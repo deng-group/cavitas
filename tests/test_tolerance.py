@@ -67,7 +67,9 @@ def test_a_relaxed_cell_keeps_the_grouping_it_was_built_with(ideal, settings):
     jittered = ideal.copy()
     jittered.perturb(0.001)
     cavities = settings.find(jittered).cavities
-    assert [cavity.label for cavity in cavities] == [
+    # The grouping is the point: two of family A and six of family B. They are listed widest first, and jittered,
+    # the two of a family are no longer exactly as wide as each other, so their order is not.
+    assert sorted(cavity.label for cavity in cavities) == [
         "A1", "A2", "B1", "B2", "B3", "B4", "B5", "B6"]
 
 

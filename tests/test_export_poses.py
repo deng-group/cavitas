@@ -193,7 +193,7 @@ def test_the_flat_table_locates_the_cavity_and_not_only_the_guest(exported):
     # Both are carried, the cavity's beside the guest's, though here they coincide: the large cavity's widest point is
     # the cell origin and the guest is placed centred on it.
     assert {f"cavity_fractional_{axis}" for axis in "xyz"} <= set(rows[0])
-    assert {f"centroid_fractional_{axis}" for axis in "xyz"} <= set(rows[0])
+    assert {f"translation_{axis}" for axis in "xyz"} <= set(rows[0])
 
 
 @pytest.mark.heavy

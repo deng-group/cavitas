@@ -1,3 +1,4 @@
+import { Regions } from "./regions";
 
 
 import type { Drawer, DrawerContext } from "./drawer-context";
@@ -14,5 +15,6 @@ export async function drawerFor(canvas: HTMLCanvasElement, redraw: () => void = 
   Object.defineProperties(ctx, setup);
   Object.defineProperties(ctx, drawerResources(ctx));
   Object.defineProperties(ctx, drawerEncode(ctx));
+  ctx.regions = new Regions(ctx);
   return drawerHandle(ctx);
 }

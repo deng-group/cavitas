@@ -213,7 +213,7 @@ shared venv. Example shell setup:
 
 ```sh
 export PYTHONPATH="$PWD/rust/cavitas-py/python:$PWD"
-PY=/Applications/Research/cavitas/.venv/bin/python
+PY=.venv/bin/python
 export CARGO_TARGET_DIR="$PWD/rust/target"
 PYO3_PYTHON="$PY" ~/.cargo/bin/cargo rustc --manifest-path rust/Cargo.toml \
   --release -p cavitas-py --features cavity-gpu -- \

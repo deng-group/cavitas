@@ -1,5 +1,7 @@
+import { cellOrigin } from "./origin";
 import type { SceneDocument } from "../types";
 import type { CavityOverride, Cell, Settings } from "../types";
+import { planeOf } from "./cut-plane";
 import { muted } from "../lib/color";
 import { cavitiesOnFrame, cavityTrack, searchedFrame } from "../state/cavity-track";
 import { blockFloats } from "../document/codec";
@@ -35,6 +37,7 @@ export function shapeMeshes(document: SceneDocument): HullMesh[] {
 export function regionVolume(document: SceneDocument, settings: Settings, drawn: readonly Cell[] = [],
                              overrides: Record<string, CavityOverride> = {}): RegionVolume | null {
   if (!settings.showCavities || settings.cavityMode === "spheres") return null;
+  const cut = planeOf(document.lattice, settings, drawn);
   const opacity = Math.max(settings.cavityOpacity, 0.05);
   const inverse = settings.cavityMode === "channels"
     ? { color: muted(settings.channelWallColor, settings.saturation), opacity } : undefined;
@@ -62,7 +65,7 @@ export function regionVolume(document: SceneDocument, settings: Settings, drawn:
   const perFrame = cavityTrack(document)?.regions;
   if (perFrame) {
     return {
-      matrix: document.lattice.matrix,
+      matrix: document.lattice.matrix, origin:cellOrigin(settings), cut,
       cells,
       outline,
       inverse,
@@ -78,7 +81,7 @@ export function regionVolume(document: SceneDocument, settings: Settings, drawn:
   const own = document.cavityRegions;
   if (!own?.grid) return null;
   const painted = own.regions.map((region) => paint(region.label, region.color));
-  return { matrix: document.lattice.matrix, cells, outline, inverse,
+  return { matrix: document.lattice.matrix, origin:cellOrigin(settings), cells, outline, inverse, cut,
     frames: [{ grid: own.grid, colors: painted.map((one) => one.tone), opacities: painted.map((one) => one.opacity) }] };
 }
 

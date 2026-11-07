@@ -291,13 +291,14 @@ export function drawerResources(ctx: DrawerContext) {
     for (const buffer of targets.owned) buffer.destroy();
   };
 
-  const targetsFor = (width: number, height: number, depthFormat: GPUTextureFormat): Targets => {
-    if (targets && targets.width === width && targets.height === height && targets.depthFormat === depthFormat) return targets;
+  const targetsFor = (width: number, height: number, depthFormat: GPUTextureFormat, culling: boolean, transient = false): Targets => {
+    transient &&= !culling && SAMPLES > 1 && typeof GPUTextureUsage.TRANSIENT_ATTACHMENT === "number";
+    if (targets && targets.width === width && targets.height === height && targets.depthFormat === depthFormat && targets.culling === culling && targets.transient === transient) return targets;
     dropTargets();
     const sizes: [number, number][] = [];
     const table = new Uint32Array(LEVELS * 4);
     let total = 0;
-    for (let w = width, h = height; sizes.length < LEVELS; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
+    for (let w = width, h = height; culling && sizes.length < LEVELS; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
       table.set([w, h, total, 0], sizes.length * 4);
       sizes.push([w, h]);
       total += w * h;
@@ -305,8 +306,8 @@ export function drawerResources(ctx: DrawerContext) {
     }
     table[3] = sizes.length;
     const depth = ctx.device.createTexture({ size: [width, height], sampleCount: SAMPLES, format: depthFormat,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-    const pyramid = blank(total * 4, ctx.U.STORAGE);
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | (transient ? GPUTextureUsage.TRANSIENT_ATTACHMENT : GPUTextureUsage.TEXTURE_BINDING) });
+    const pyramid = blank(Math.max(16, total * 4), ctx.U.STORAGE);
     const levels = filled(table, ctx.U.UNIFORM);
     const owned = [pyramid, levels];
     // One sample a pixel culls nothing, so no pyramid reads the depth (whose binding wants a multisampled texture).
@@ -321,9 +322,9 @@ export function drawerResources(ctx: DrawerContext) {
       ] });
     });
     targets = {
-      width, height, depth, depthFormat, pyramid, levels, sizes, steps, owned,
+      width, height, depth, depthFormat, culling, transient, pyramid, levels, sizes, steps, owned,
       parts: null,
-      colour: ctx.device.createTexture({ size: [width, height], sampleCount: SAMPLES, format: ctx.format, usage: GPUTextureUsage.RENDER_ATTACHMENT }),
+      colour: ctx.device.createTexture({ size: [width, height], sampleCount: SAMPLES, format: ctx.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | (transient ? GPUTextureUsage.TRANSIENT_ATTACHMENT : 0) }),
     };
     return targets;
   };

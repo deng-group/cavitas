@@ -131,7 +131,7 @@ export class RegionOutlinePass {
         tones: { value: null },
         window: { value: new Vector4(0, 0, 1, 1) },
         radius: { value: 1 },
-        folds: { value: 1 },
+        folds: { value: 1 }, cutEdges:{value:0},
         foldDepth: { value: 1 },
         lineColour: { value: new Vector3(0, 0, 0) },
         ownColour: { value: 0 },
@@ -151,6 +151,7 @@ export class RegionOutlinePass {
         uniform vec4 window;
         uniform float radius;
         uniform float folds;
+        uniform float cutEdges;
         uniform float foldDepth;
         uniform vec3 lineColour;
         uniform float ownColour;
@@ -173,6 +174,7 @@ export class RegionOutlinePass {
           float firstApart = abs(c.r - q.r) > 0.5 ? 1.0 : 0.0;
           float secondApart = abs(c.g - q.g) > 0.5 ? 1.0 : 0.0;
           float apart = mix(firstApart, secondApart, across);
+          if(cutEdges>0.5 && abs(c.a-q.a)>0.5)return 1.0;
           if (folds < 0.5) return apart;
           // A face the cell box cuts open, against the wall.
           if (abs(c.a - q.a) > 0.5) return 1.0;
@@ -232,6 +234,8 @@ export class RegionOutlinePass {
         }
       `,
     });
+    this.material.userData.regionEdge = true;
+    this.material.userData.releaseRegionTarget = () => this.release();
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = OUTLINE_ORDER;
@@ -265,7 +269,10 @@ export class RegionOutlinePass {
     if (matrix && this.style) {
       for (const surface of surfaces) {
         for (let bits = 0; bits < 8; bits += 1) {
-          const f = [0, 1, 2].map((axis) => (bits >> axis) & 1);
+          const u=(surface.material as ShaderMaterial).uniforms;
+          const low=(u?.regionLow?.value as Vector3 | undefined)?.toArray() ?? [0,0,0];
+          const high=(u?.regionHigh?.value as Vector3 | undefined)?.toArray() ?? [1,1,1];
+          const f = [0, 1, 2].map(axis => (bits>>axis)&1 ? high[axis]:low[axis]);
           corners.push(new Vector3(...[0, 1, 2].map((axis) =>
             f[0] * matrix[0][axis] + f[1] * matrix[1][axis] + f[2] * matrix[2][axis] + surface.position.getComponent(axis))));
         }
@@ -274,6 +281,7 @@ export class RegionOutlinePass {
     this.corners = corners;
     if (!this.style) return;
     const uniforms = this.material.uniforms;
+    uniforms.cutEdges.value=source?.uniforms.regionInvert.value ?? 0;
     uniforms.folds.value = this.style.edges ? 1 : 0;
     uniforms.foldDepth.value = FOLD_STEPS * step;
     const rgb = this.style.color ? channels(this.style.color) : null;

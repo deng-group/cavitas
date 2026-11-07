@@ -164,11 +164,12 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       }
       if (ctx.targets) {
         const pixels = ctx.targets.width * ctx.targets.height;
-        add("colour", pixels * SAMPLES * 4);
-        add("depth", pixels * SAMPLES * (ctx.targets.depthFormat === "depth32float" ? 4 : 8));
+        add(ctx.targets.transient ? "transient colour capacity" : "colour", pixels * SAMPLES * 4);
+        add(ctx.targets.transient ? "transient depth capacity" : "depth", pixels * SAMPLES * (ctx.targets.depthFormat === "depth32float" ? 4 : 8));
         add("pyramid", ctx.targets.pyramid.size);
         if (ctx.targets.parts) add("parts", pixels * 4);
       }
+      for (const [name, size] of Object.entries(ctx.regions.held())) add(name, size);
       if (ctx.splatter) add("splat", ctx.splatter.held());
       for (const [name, size] of Object.entries(ctx.pointer?.held() ?? {})) add(name, size);
       return bytes;
@@ -179,6 +180,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       ctx.dropTargets();
       ctx.splatter?.dispose();
       ctx.pointer?.dispose();
+      ctx.regions.dispose();
       for (const buffer of [ctx.frameBuffer, ctx.groupBuffer, ctx.noList, ctx.noPositions, ctx.stampsResolved]) buffer?.destroy();
       for (const held of ctx.atlases.values()) held.texture.destroy();
       for (const held of ctx.packed.values()) held.buffer.destroy();

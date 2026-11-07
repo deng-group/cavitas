@@ -34,7 +34,7 @@ export async function drawerSetup(ctx: DrawerContext) {
 
   device.onuncapturederror = (event) => (error ??= event.error.message);
 
-  void device.lost.then((info) => (error ??= `device lost: ${info.reason} ${info.message}`));
+  void device.lost.then((info) => { error ??= `device lost: ${info.reason} ${info.message}`; ctx.redraw(); });
 
   const context = ctx.canvas.getContext("webgpu");
 
@@ -121,7 +121,7 @@ export async function drawerSetup(ctx: DrawerContext) {
     let made = pipelines.get(key);
     if (!made) {
       // A points scene draws through `viewer/points/`, never through a pipeline of these.
-      const kind = item.kind as Exclude<Item["kind"], "points">;
+      const kind = item.kind as Exclude<Item["kind"], "points" | "regions" | "region-edge">;
       const module = { atoms: full ? sphereFull : sphere, bonds: full ? stickFull : stick, badges: badge, surfaces: surface, lines: surface }[kind];
       const vertex = { atoms: "atomVertex", bonds: "stickVertex", badges: "badgeVertex", surfaces: "surfaceVertex", lines: "surfaceVertex" }[kind];
       const fragment = { atoms: "atomFragment", bonds: "stickFragment", badges: "badgeFragment", surfaces: "surfaceFragment", lines: "lineFragment" }[kind];

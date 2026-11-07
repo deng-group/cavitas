@@ -254,11 +254,11 @@ function* buildField(grid: RegionGridDocument): Generator<void, Uint8Array> {
     if (!label) {
       for (let axis = 0; axis < 3 && !label; axis += 1) {
         const place = Math.floor(at / strides[axis]) % counts[axis];
-        if (place > 0) label = labels[at - strides[axis]];
-        if (!label && place < counts[axis] - 1) label = labels[at + strides[axis]];
+        label = labels[place === 0 ? at + (counts[axis]-1)*strides[axis] : at-strides[axis]];
+        if (!label) label = labels[place === counts[axis]-1 ? at-(counts[axis]-1)*strides[axis] : at+strides[axis]];
       }
     }
-    field[4 * at] = Math.round(255 * Math.max(inside[at], labels[at] ? LABELLED : 0));
+    field[4 * at] = label ? Math.round(255 * Math.max(inside[at], labels[at] ? LABELLED : 0)) : 0;
     field[4 * at + 1] = label & 255;
     let own = 0;
     if (label) {
@@ -353,10 +353,10 @@ fn pack(@builtin(global_invocation_id) id: vec3u) {
   var label = own;
   for (var axis = 0u; axis < 3u && label == 0u; axis++) {
     let place = (at / strides[axis]) % counts[axis];
-    if (place > 0u) { label = labels[at - strides[axis]]; }
-    if (label == 0u && place < counts[axis] - 1u) { label = labels[at + strides[axis]]; }
+    label = labels[select(at - strides[axis], at + (counts[axis]-1u)*strides[axis], place == 0u)];
+    if (label == 0u) { label = labels[select(at + strides[axis], at-(counts[axis]-1u)*strides[axis], place == counts[axis]-1u)]; }
   }
-  let inside = max(source[at], select(0.0, grid.labelled, own != 0u));
+  let inside = select(0.0, max(source[at], select(0.0, grid.labelled, own != 0u)), label != 0u);
   var share = 0u;
   if (label != 0u) {
     let i = at / strides[0];

@@ -1,3 +1,4 @@
+import type { Regions } from "./regions";
 import type { TextureEventMap, NormalBufferAttributes, BufferGeometryEventMap } from "three";
 import type { Splatter } from "./splat";
 import type { Unpacker } from "./unpack";
@@ -14,7 +15,7 @@ import type { PASSES, PassName } from "./pass-timing";
  * rows or vertices, and where it stands to the camera.
  */
 export interface Item {
-  readonly kind: "atoms" | "bonds" | "badges" | "surfaces" | "lines" | "points";
+  readonly kind: "atoms" | "bonds" | "badges" | "surfaces" | "lines" | "points" | "regions" | "region-edge";
   readonly material: ShaderMaterial;
   readonly rows: DataTexture | null;
   readonly geometry: BufferGeometry | null;
@@ -35,6 +36,7 @@ export interface FrameView {
   readonly projection: Matrix4;
   readonly width: number;
   readonly height: number;
+  readonly cssHeight?: number;
   /** The clear colour, 0 to 1 a channel, and its alpha. */
   readonly background: readonly [number, number, number, number];
   /**
@@ -156,6 +158,8 @@ export interface Drawer {
     colour: GPUTexture;
     depth: GPUTexture;
     depthFormat: GPUTextureFormat;
+    culling: boolean;
+    transient: boolean;
     /** The edged parts' depth for `edge_through="parts"`, one sample a pixel; made only for a frame with such parts. */
     parts: GPUTexture | null;
     pyramid: GPUBuffer;
@@ -167,6 +171,7 @@ export interface Drawer {
 
   export type Uniforms = Record<string, { value: unknown }>;
 export interface DrawerContext {
+  regions: Regions;
   canvas: HTMLCanvasElement;
   redraw: () => void;
   adapter: any;
@@ -257,7 +262,7 @@ export interface DrawerContext {
   keptFor: (item: Item, held: Held) => Kept;
   targets: Targets | null;
   dropTargets: () => void;
-  targetsFor: (width: number, height: number, depthFormat: GPUTextureFormat) => Targets;
+  targetsFor: (width: number, height: number, depthFormat: GPUTextureFormat, culling: boolean, transient?: boolean) => Targets;
   eye: Matrix4;
   value: (uniforms: Record<string, { value: unknown; }>, name: string, otherwise?: number) => number;
   vector: (uniforms: Record<string, { value: unknown; }>, name: string, length: number) => number[];

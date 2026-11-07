@@ -122,6 +122,17 @@ function itemsOf(scene: Object3D, camera: Camera): Found[] | string {
     if (!material || (!partsWriter && (Array.isArray(material) ? material.every((one) => !one.visible) : !material.visible))) return;
     // A pass that writes nothing (the hook the parts depth hangs off) draws nothing.
     if (!Array.isArray(material) && !material.colorWrite && !material.depthWrite && !material.stencilWrite) return;
+    if (!Array.isArray(material) && material.userData.regionEdge) {
+      items.push({ kind: "region-edge", material, rows: null, geometry: null, topology: null,
+        count: 3, culled: false, partsWriter: false, mesh: object as Mesh, modelView: new Matrix4() });
+      return;
+    }
+    if (!Array.isArray(material) && material.userData.region) {
+      items.push({ kind: "regions", material, rows: null, geometry: (object as Mesh).geometry,
+        topology: "triangle-list", count: 3, culled: false, partsWriter: false,
+        mesh: object as Mesh, modelView: new Matrix4() });
+      return;
+    }
     const kind = Array.isArray(material) ? undefined
       : (material.userData.imposter as "sphere" | "cylinder" | "badge" | "surface" | "line" | "coverage" | "points" | undefined);
     if (kind === "points") {
@@ -210,6 +221,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
   canvas.dataset.backend = "webgpu";
   Object.assign(canvas.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", pointerEvents: "none", display: "none" });
   let drawer: Drawer | null = null;
+  let disposed = false;
   let failed = lazy ? "auto: no points scene" : "starting";
   // Until the device answers, WebGL lays each frame and draws nothing: a frame it drew would upload every row and
   // position texture to the card, where they would stay beside WebGPU's own copies for the life of the page.
@@ -226,6 +238,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     failed = "starting";
     drawerFor(canvas, () => wrapped.draw()).then(
       (made) => {
+        if (disposed) { made?.dispose(); return; }
         drawer = made;
         starting = false;
         failed = made ? "" : "no WebGPU adapter";
@@ -243,6 +256,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
   /** The items and view of the last frame WebGPU drew, for a tiled picture to draw again tile by tile. */
   let laid: { items: Item[]; view: FrameView } | null = null;
   let exporting = 0;
+  let glHasDrawn = false;
 
   const copyOf = (source: HTMLCanvasElement): HTMLCanvasElement => {
     const copy = document.createElement("canvas");
@@ -300,6 +314,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     show(false);
     lastDrawn = { backend: "webgl", reason, batches: 0 };
     gl.draw(exact);
+    glHasDrawn = true;
   };
   /**
    * WebGL's own copies of the subject's textures, uploaded to draw an export, given back once it is drawn while WebGPU
@@ -309,6 +324,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     if (!drawer || exporting) return;
     gl.subject.traverse((object) => {
       for (const material of [(object as Mesh).material ?? []].flat()) {
+        material.userData.releaseRegionTarget?.();
         for (const uniform of Object.values((material as ShaderMaterial).uniforms ?? {})) {
           if ((uniform.value as Texture | null)?.isTexture) (uniform.value as Texture).dispose();
         }
@@ -362,6 +378,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
       gl.background(color, alpha);
     },
     draw(exact = false) {
+      if (disposed) return;
       if (exporting) return drawGl(true, "export");
       if (lazy && !drawer && !starting && failed === "auto: no points scene") {
         if (!holdsPoints(gl.subject)) return drawGl(exact, failed);
@@ -369,11 +386,14 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
       }
       // A points scene has no WebGL picture to fall back on: its lost or failed device is asked for again, and its
       // columns put on the new card (`viewer/points/frame.ts`), rather than the WebGL scene built.
-      if (drawer?.error && restarts < POINTS_RESTARTS && holdsPoints(gl.subject)) {
+      const regionLost = drawer?.error?.startsWith("device lost:") && typeof itemsOf(gl.scene, gl.camera) !== "string" &&
+        (itemsOf(gl.scene, gl.camera) as Found[]).some(item => item.kind === "regions");
+      if (drawer?.error && restarts < POINTS_RESTARTS && (holdsPoints(gl.subject) || regionLost)) {
         restarts += 1;
         const lost = drawer;
         drawer = null;
         lost.dispose();
+        if (regionLost) for (const rebuild of rebuilds) rebuild();
         start();
       }
       if (!drawer && starting) {
@@ -407,6 +427,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
           projection: gl.camera.projectionMatrix,
           width: gl.canvas.width,
           height: gl.canvas.height,
+          cssHeight: gl.camera.userData.cssHeight as number | undefined,
           background: [ground.color.r, ground.color.g, ground.color.b, ground.alpha],
         },
       };
@@ -421,6 +442,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         : null;
       timed("submit", () => drawer!.draw(laid!.items, laid!.view, !CULLS, timing ?? profiled ?? undefined));
       timing = null;
+      if (glHasDrawn) { releaseGl(); glHasDrawn = false; }
       // The groups' rows now live on the card alone.
       drawer.letGo(found.filter((item) => item.mesh.userData.batch || item.mesh.userData.batchOfTwin)
         .flatMap((item) => (item.rows ? [item.rows] : [])), aliveRows());
@@ -493,6 +515,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
       }
     },
     dispose() {
+      disposed = true;
       drawer?.dispose();
       canvas.remove();
       gl.dispose();

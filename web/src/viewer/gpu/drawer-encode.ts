@@ -1,3 +1,4 @@
+import { htmlBoot } from "../../state/html-boot";
 
 
 import { type Texture } from "three";
@@ -40,6 +41,9 @@ export function drawerEncode(ctx: DrawerContext) {
   const encode = (items: readonly Item[], view: FrameView, resolve: GPUTextureView, whole: boolean, encoder: GPUCommandEncoder, again = false): void => {
     // At one sample nothing is culled, and the groups' uniforms must say so too (`listed` 0), whoever asks.
     whole ||= SAMPLES === 1;
+    // A few hundred framework rows cost less than a full-resolution depth pyramid and two extra passes.
+    // Drawing them whole is exact, and leaves the region march and its composite in one tile render pass.
+    whole ||= items.some(item => item.kind === "regions") && items.reduce((sum, item) => sum + (item.culled ? item.count : 0), 0) < 4096;
     ctx.keepOnly(items);
     const pointed = items.filter((item) => item.points);
     const points = pointed.length ? ctx.pointerFor() : null;
@@ -49,10 +53,17 @@ export function drawerEncode(ctx: DrawerContext) {
     const splatted = new Map(splatting.map((item) => [item, (splatBase += item.count) - item.count]));
     ctx.writeUniforms(items, view, whole, splatted);
     const depthFormat = ctx.depthFormatOf(items);
-    const frameTargets = ctx.targetsFor(...drawnSize(view), depthFormat);
+    ctx.regions.prepare(items, view, depthFormat);
+    // Opt-in diagnostic splits measure each draw at the cost of extra multisample store/load cycles.
+    const regionItems = htmlBoot("__CAVITAS_REGION_PASSES__") === true || ctx.regions.streamed ? items.filter(item => item.kind === "regions") : [];
+    const needsCulling = !whole && items.some(item => item.culled);
+    const transient = !needsCulling && !splatting.length && !regionItems.length && htmlBoot("__CAVITAS_TRANSIENT__") !== false;
+    const frameTargets = ctx.targetsFor(...drawnSize(view), depthFormat, needsCulling, transient);
     const { colour, depth } = frameTargets;
+    const hasSurface = ctx.regions.surface(encoder);
+
     const [r, g, b, a] = view.background;
-    const pass = (name: "resolve" | "seeds" | "drawn", first: boolean, last: boolean) => encoder.beginRenderPass({
+    const pass = (name: "resolve" | "seeds" | "drawn" | "region-fill" | "region-edge", first: boolean, last: boolean, stamped = true) => encoder.beginRenderPass({
       colorAttachments: [SAMPLES === 1
         ? { view: last ? resolve : colour.createView(), loadOp: first ? "clear" : "load", storeOp: "store", clearValue: { r: r * a, g: g * a, b: b * a, a } }
         : { view: colour.createView(), resolveTarget: last ? resolve : undefined,
@@ -60,7 +71,7 @@ export function drawerEncode(ctx: DrawerContext) {
       depthStencilAttachment: { view: depth.createView(), depthLoadOp: first ? "clear" : "load", depthStoreOp: last ? "discard" : "store",
         depthClearValue: 1,
         ...(depthFormat === ctx.STENCILLED ? { stencilLoadOp: first ? "clear" : "load", stencilStoreOp: last ? "discard" : "store", stencilClearValue: 0 } : {}) },
-      timestampWrites: stampsFor(name),
+      timestampWrites: stamped ? stampsFor(name) : undefined,
     });
     const live = items.filter((item) => item.count > 0).map((item) => ({
       item, offset: items.indexOf(item) * GROUP_BYTES, held: item.kind === "atoms" || item.kind === "bonds" ? ctx.heldFor(item) : null,
@@ -93,6 +104,9 @@ export function drawerEncode(ctx: DrawerContext) {
     ] });
     const everyRow = (into: GPURenderPassEncoder, n: number) => {
       const { item, offset } = live[n];
+      if (item.kind === "regions") { ctx.regions.fill(into, item); return; }
+      if (item.kind === "region-edge") { ctx.regions.edge(into); return; }
+      into.setScissorRect(0, 0, ...drawnSize(view));
       if (item.points) {
         points?.draw(into, pointsFrame(n));
         return;
@@ -152,17 +166,54 @@ export function drawerEncode(ctx: DrawerContext) {
     const cleared = splats.length > 0;
     const indices = live.map((_, n) => n).filter((n) => !live[n].item.partsWriter);
     const opaque = indices.filter((n) => !live[n].item.material.transparent);
-    const translucent = indices.filter((n) => live[n].item.material.transparent);
+    const transparent = indices.filter((n) => live[n].item.material.transparent);
+    const regionStart = regionItems.length ? transparent.findIndex(n => live[n].item.kind === "regions") : -1;
+    const translucent = regionStart < 0 ? transparent : transparent.slice(0, regionStart);
+    const afterRegions = regionStart < 0 ? [] : transparent.slice(regionStart);
     const culled = whole ? [] : opaque.filter((n) => live[n].item.culled);
     lastRan = [...(pointing.length ? ["points"] : []), ...(stale.length ? ["shapes"] : []), ...(cleared ? ["splat", "resolve"] : []),
       ...(culled.length ? ["seeds", "pyramid", "cull", "drawn"] : ["drawn"])];
+    if (hasSurface) lastRan.unshift("region-surface", ...(ctx.regions.computesEdges ? ["region-edge-compute"] : []));
+    const finishRegions = () => {
+      if (!regionItems.length) return;
+      if (ctx.regions.streamed) {
+        const cells = afterRegions.filter(n => live[n].item.kind === "regions");
+        const lastCell = afterRegions.indexOf(cells[cells.length - 1]);
+        let cell = 0;
+        for (const n of afterRegions.slice(0, lastCell + 1)) {
+          const item = live[n].item;
+          if (item.kind === "regions") ctx.regions.buildCell(encoder, item, cell === 0, cell === cells.length-1);
+          const fill = pass("region-fill", false, false, false);
+          everyRow(fill, n); fill.end();
+          if (item.kind === "regions") {
+            ctx.regions.gatherCell(encoder, item, cell === 0, cell === cells.length - 1); cell++;
+          }
+        }
+        const edge = pass("region-edge", false, true);
+        for (const n of afterRegions.slice(lastCell + 1)) everyRow(edge, n);
+        edge.end(); lastRan.push("region-surface", "region-edge");
+        return;
+      }
+      const fill = pass("region-fill", false, !ctx.regions.hasOutline);
+      const edgeAt = afterRegions.findIndex(n => live[n].item.kind === "region-edge");
+      for (const n of edgeAt < 0 ? afterRegions : afterRegions.slice(0, edgeAt)) everyRow(fill, n);
+      fill.end();
+      lastRan.push("region-fill");
+      if (ctx.regions.hasOutline) {
+        const edge = pass("region-edge", false, true);
+        for (const n of afterRegions.slice(edgeAt)) everyRow(edge, n);
+        edge.end();
+        lastRan.push("region-edge");
+      }
+    };
     if (!culled.length) lastCulled = [];
     if (!culled.length) {
-      const drawn = pass("drawn", !cleared, true);
+      const drawn = pass("drawn", !cleared, !regionItems.length);
       for (const n of opaque) everyRow(drawn, n);
       covered(drawn);
       for (const n of translucent) everyRow(drawn, n);
       drawn.end();
+      finishRegions();
       return;
     }
     const kept = new Map(culled.map((n) => [n, ctx.keptFor(live[n].item, live[n].held as Held)]));
@@ -228,7 +279,7 @@ export function drawerEncode(ctx: DrawerContext) {
     }
     // (4) Over (1), in order, the rows kept now that it did not draw and the opaque items after the first culled one;
     // then everything translucent.
-    const drawn = pass("drawn", false, true);
+    const drawn = pass("drawn", false, !regionItems.length);
     opaque.forEach((n, at) => {
       const one = kept.get(n);
       if (!one) {
@@ -245,6 +296,7 @@ export function drawerEncode(ctx: DrawerContext) {
     covered(drawn);
     for (const n of translucent) everyRow(drawn, n);
     drawn.end();
+    finishRegions();
   };
 return {
     last: { enumerable: true, get: () => last, set: (value: DrawerContext["last"]) => { last = value; } },

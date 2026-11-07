@@ -1,6 +1,6 @@
 {
   "name": "@cavitas/studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The cavitas studio component: embeddable viewer, workspace and custom elements",
   "license": "MIT",
   "type": "module",

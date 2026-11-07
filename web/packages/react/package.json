@@ -1,0 +1,24 @@
+{
+  "name": "@cavitas/react",
+  "version": "0.2.0",
+  "description": "Cavitas custom element wrapper for React 18 and 19",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "THIRD-PARTY.md"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@cavitas/studio": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "cavitas-example-core",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs"
+  },
+  "dependencies": {
+    "@cavitas/core": "file:../../../web/artifacts/cavitas-core-0.2.0.tgz"
+  },
+  "pnpm": {
+    "overrides": {
+      "@cavitas/core": "file:../../../web/artifacts/cavitas-core-0.2.0.tgz"
+    }
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "26.3.0"
+  }
+}

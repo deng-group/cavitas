@@ -1,0 +1,11 @@
+import { chromium } from "playwright";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' });
+const tab = await (await browser.newContext({ viewport: { width: 620, height: 220 }, deviceScaleFactor: 2 })).newPage();
+tab.on("console", (m) => console.log("size:", m.text()));
+await tab.goto(pathToFileURL(join(tmpdir(), "badge.html")).href);
+await tab.waitForTimeout(400);
+await tab.locator("canvas").screenshot({ path: process.argv[2] });
+await browser.close();

@@ -1,0 +1,46 @@
+name: Desktop build (manual, unsigned)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundles: nsis
+          - os: macos-latest
+            bundles: app,dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install frontend dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Build HTML, library, npm packages and desktop frontend
+        working-directory: web
+        run: |
+          pnpm build
+          pnpm build:lib
+          pnpm build:packages
+          pnpm typecheck:desktop
+          pnpm build:desktop
+      - name: Test window-independent desktop core
+        working-directory: rust
+        run: cargo test --locked -p cavitas-desktop -p cavitas-io -p cavitas-geometry -p cavitas-store
+      - name: Build platform app without signing credentials
+        working-directory: web
+        run: pnpm desktop:build --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cavitas-${{ matrix.os }}-unsigned
+          path: rust/target/release/bundle/

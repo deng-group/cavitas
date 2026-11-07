@@ -1,0 +1,4 @@
+# Every file in this repository is text, and the repository stores it as LF.
+# Without this, a checkout on Windows and one on Linux disagree about every
+# line of every file, and no diff after that describes a change anyone made.
+* text=auto eol=lf

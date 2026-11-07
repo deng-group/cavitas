@@ -1,0 +1,162 @@
+
+import { Object3D, Scene, type Camera, type DataTexture } from "three";
+
+import type { Detail } from "./detail";
+
+import { type CurvePass } from "./curve-pass";
+
+import { type Band } from "./camera-math";
+import { narrowness, railShift } from "../frame";
+
+/** What a view is read against when it travels between panes; see `gl/camera-math.ts`. */
+export function bandOf(canvas: HTMLCanvasElement): Band {
+  return { height: Math.max(1, canvas.getBoundingClientRect().height), narrowness: narrowness(canvas), shift: railShift(canvas) };
+}
+
+/**
+ * The scene, the camera and the one call that draws them.
+ *
+ * **The camera contract is public and is reproduced exactly rather than
+ * redesigned.** `[mx, my, mz, distance, qx, qy, qz, qw]` is what
+ * `viewer.getView()` has always returned and what `camera_angles`,
+ * `camera_offset` and `camera_zoom` are converted into; people have written
+ * those into scripts, `frame.ts` converts between them and typed numbers, the
+ * orientation gizmo reads the quaternion directly, and `pivot.ts` does its
+ * arithmetic on the vector itself. Changing the meaning of any of the eight
+ * would silently re-aim every saved figure in existence, so the transform chain
+ * below is the one 3Dmol used, written out:
+ *
+ * ```
+ *   world -> subject (translate by mx, my, mz)
+ *         -> orientation (rotate by q, then translate z by distance)
+ *         -> camera, sitting at z = CAMERA_Z and looking at the origin, unless
+ *            that is inside the drawn structure: then it stands back and
+ *            narrows its view instead (`stance` in `gl/camera-math.ts`)
+ * ```
+ *
+ * Two consequences that are easy to get wrong by building it any other way.
+ * `distance` is negative -- it pulls the scene back from the camera rather than
+ * pushing the camera away -- and the subject translation is applied *before*
+ * the rotation, which is what makes the scene turn about the pivot the
+ * translation names rather than about the world origin.
+ *
+ * **`CAMERA_Z` is 150 because it was 150.** It is the camera's fixed distance
+ * from the rotation centre, and the fitted `distance` for a given structure is
+ * derived from it, so a different value would rescale every stored zoom.
+ */
+
+export { CAMERA_Z, FIELD_OF_VIEW } from "./camera-math";
+
+/** The eight numbers a camera is, as every caller of `getView` already knows. */
+export type View = number[];
+
+export interface Renderer {
+  readonly canvas: HTMLCanvasElement;
+  /** Whether the last draw drew every row as it stands at rest: no detail plan left any out. */
+  readonly drawnWhole: boolean;
+  /** Everything drawn hangs off this, so it moves with the subject. */
+  readonly subject: Object3D;
+  readonly scene: Scene;
+  readonly camera: Camera;
+  getView(): View;
+  setView(view: View): void;
+  /**
+   * Measure the size rule's whole meshes against a picture `height` device pixels tall, as a tiled picture does, until
+   * given null: for a picture another backend draws in tiles.
+   */
+  pictureHeight(height: number | null): void;
+  /** The density a pane draws at in the page's shared canvas, which its stills take; null for a viewer with a canvas of its own. */
+  paneRatio(): number | null;
+  /** Whether the camera is orthographic, which the imposters also need to know. */
+  projection(kind: "perspective" | "orthographic"): void;
+  /** The near and far walls of the drawn slab, either side of the rotation centre. */
+  getSlab(): { near: number; far: number };
+  setSlab(near: number, far: number): void;
+  /**
+   * How far the drawn surfaces reach towards the camera from the rotation centre, measured under the view about to
+   * be drawn, or null: the camera stands no nearer than that (`spec/rendering/zoom.md`).
+   */
+  reach(front: number | null): void;
+  /** How far the camera stands from the rotation centre, which the view's depth is unless that is inside the structure. */
+  readonly standoff: number;
+  /** Put the camera where the last fit stood it, for a projection asked between draws. */
+  place(): void;
+  /** Draw in the next animation frame: the page's, for a pane drawing into its page's canvas. Returns how to take it back. */
+  frame(draw: () => void): () => void;
+  resize(width: number, height: number, pixelRatio?: number): void;
+  background(color: string, alpha?: number): void;
+  /**
+   * Draw the scene as it stands. A no-op while the GPU has taken the context.
+   *
+   * Within the frame budget unless `exact`, which draws every row at full
+   * detail in this frame whatever it costs: the draw an export reads back.
+   */
+  draw(exact?: boolean): void;
+  /**
+   * Compile every program the scene as it stands draws with, and resolve once
+   * all of them can be used without the draw waiting on the card. Where the
+   * card compiles in parallel (`KHR_parallel_shader_compile`) this frees the
+   * page while it does. Null where there is nothing to wait for: a card
+   * without the extension, or a pane drawing into its page's context, which
+   * compiles each program once for every pane.
+   */
+  compile(): Promise<void> | null;
+  prepare(signal: AbortSignal): Promise<void>;
+  /** Have this scene's detail planned before every frame. Returns the way to stop. */
+  detail(detail: Detail): () => void;
+  /**
+   * Whether a hand is on the camera. While one is, a frame over budget spends
+   * less than the budget, so the frame rate has room to spare for the hand;
+   * the picture it gives up comes back when the hand rests.
+   */
+  hand(on: boolean): void;
+  /**
+   * Hold the budget at a number of quads, or give it back to what the frames
+   * teach with null. For a check that has to see a large scene drawn within a
+   * budget on a machine that could afford all of it.
+   */
+  pin(quads: number | null): void;
+  /**
+   * The picture as a canvas of its own, drawn exactly by `drawExact`. Copied
+   * off this viewer's canvas after it, or, for a pane drawing into its page's
+   * canvas, drawn by it straight into a target of its own and read back from
+   * that: one draw either way. Pixels, not a PNG: a still is solved, cut and
+   * captioned before it is encoded once.
+   */
+  snapshot(drawExact?: () => void): Promise<HTMLCanvasElement>;
+  /** Draw a full-resolution view through bounded drawing buffers and join its pixels. */
+  tiledPicture(across: number, down: number, tileSize: number, draw: () => void): Promise<HTMLCanvasElement>;
+  /** What the page asks of a pane when it has cleared the pane's rectangle. */
+  whenRedrawn(handler: () => void): void;
+  /** Send rows of a position texture to the card alone (`gl/positions.ts` `RowSender`); false where none was sent. */
+  sendSlice(texture: DataTexture, first: number, count: number): boolean;
+  /** The pass that writes a played pose into one texture (`gl/curve-pass.ts`), for textures of `shape`; null where there is none. */
+  curvePass(shape: readonly [number, number]): CurvePass | null;
+  /** Whether the GPU has taken this canvas's context away. */
+  readonly lost: boolean;
+  /** Run this when a taken context comes back. Returns the way to stop. */
+  whenRestored(handler: () => void): () => void;
+  dispose(): void;
+}
+
+/**
+ * How deep the drawn slab is by default, either side of the rotation centre.
+ *
+ * Wide enough that nothing in a normal structure is clipped by it, because the
+ * slab is a depth-cue instrument here and not a way of cutting the scene up:
+ * `viewer/fog.ts` reads these walls to place the fog band and nothing else
+ * moves them. A structure larger than this asks for them to be widened rather
+ * than for the scene to be cut.
+ */
+export const SLAB = 999;
+
+/** The share of the budget a frame spends while a hand is on the camera; a scene under the floor is drawn whole regardless. */
+export const HAND = 0.7;
+
+export function copyOf(source: HTMLCanvasElement): HTMLCanvasElement {
+  const copy = window.document.createElement("canvas");
+  copy.width = source.width;
+  copy.height = source.height;
+  copy.getContext("2d")!.drawImage(source, 0, 0);
+  return copy;
+}

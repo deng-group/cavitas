@@ -1,0 +1,21 @@
+(written by ASE)
+
+3 atoms
+3 atom types
+
+0.0                       8  xlo xhi
+0.0                       9  ylo yhi
+0.0                      10  zlo zhi
+                      1                     0.5                       1  xy xz yz
+
+Masses
+
+1      12.010999996910238 # C
+2      1.0079999997406976 # H
+3      15.998999995884349 # O
+
+Atoms # atomic
+
+     1   1                       1                       2                       3
+     2   3                       2                       3                       4
+     3   2                       3                       4                       5

@@ -1,0 +1,20 @@
+{
+  "light": {
+    "background_color": "#ffffff",
+    "image_transparent": true,
+    "cell_color": "#555b66",
+    "guest_edge_color": "#ffffff"
+  },
+  "dark": {
+    "background_color": "#181818",
+    "image_transparent": false,
+    "cell_color": "#c9cdd4",
+    "guest_edge_color": "#181818"
+  },
+  "print": {
+    "background_color": "#ffffff",
+    "image_transparent": true,
+    "cell_color": "#000000",
+    "guest_edge_color": "#ffffff"
+  }
+}

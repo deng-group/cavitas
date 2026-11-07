@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = ["cavitas-core", "cavitas-io", "cavitas-geometry", "cavitas-store", "cavitas-py", "cavitas-scene", "cavitas-desktop", "cavitas-agent", "cavitas-settings"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+
+[workspace.dependencies]
+cavitas-core = { path = "cavitas-core" }
+cavitas-io = { path = "cavitas-io" }
+cavitas-geometry = { path = "cavitas-geometry" }
+cavitas-store = { path = "cavitas-store" }
+pyo3 = { version = "0.30", features = ["abi3-py311"] }
+numpy = "0.30"
+
+[profile.release]
+# As polars, pydantic-core and tokenizers ship: whole-program optimisation, one unit, no symbols in what is
+# shipped. Panics still unwind, so a fault surfaces as a Python exception rather than ending the kernel.
+lto = "fat"
+codegen-units = 1
+strip = true

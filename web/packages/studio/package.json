@@ -1,0 +1,21 @@
+{
+  "name": "@cavitas/studio",
+  "version": "0.2.0",
+  "description": "The cavitas studio component: embeddable viewer, workspace and custom elements",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "THIRD-PARTY.md"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@cavitas/core": "workspace:*"
+  }
+}

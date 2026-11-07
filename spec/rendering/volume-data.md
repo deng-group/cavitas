@@ -1,0 +1,87 @@
+# Rendering: a probability density as data (`cavitas.Density`, `volume=`)
+
+## Demand
+
+- **Where a guest lands, seen in the scene from a viewpoint.** *(user, 2026-10-29, on one guest
+  molecule in a pillared framework at 298 K: "ideally u can plot guest center of mass distribution with cavitas on a
+  view point so that we can actually see where it lands")*
+- **Transparency, contour lines, and dots like an electron cloud; as other products do it.** *(user, 2026-10-29: "I
+  want transparency, contour line support, and maybe draw it in a way that is like how people draw electron cloud,
+  ie, semi transparent dots distributed in a way to reflect actual density. check how other products are doing")*
+- **Visible in 3-D while a run plays, spline frames included.** *(user, 2026-10-29: "ideally the thing is visible in
+  animation in 3D, which means, should fit with the spline animation as well")*
+- The design was approved by the user 2026-10-29: one `volume=` layer, three modes (cloud,
+  surface, contours), levels as fractions of the global peak, raw samples by default, meshes and lines computed in
+  Python and sent prepared, weighted blended transparency inside the layer.
+
+## Behaviour
+
+- `cavitas.Density(grid, cell=cell, origin=origin, samples=samples)` or `cavitas.Density(samples=samples,
+  cell=cell)` is the one record. `cell` is the 3 × 3 lattice (rows **a**, **b**, **c**, Å) or anything with a
+  `.matrix` (pymatgen `Lattice`, ase `Cell`). `grid` is a 3-D array of values on the periodic grid: `grid[i, j, k]`
+  is the density at the cartesian point `origin + (i/nₐ) a + (j/n_b) b + (k/n_c) c`. `origin` (Å, default the cell's
+  corner) is where a bin-centred histogram says its half-bin shift. `samples` are `(N, 3)` cartesian points, Å, one
+  per observation (for 55i the guest's centre of mass, from a molecule made whole first), all with equal weight.
+- **Normalised to integral one.** The density between grid points is the periodic trilinear interpolant of `grid`;
+  its integral over the cell is `mean(grid) × V`. The record keeps `integral` (what was given) and stores
+  `grid / integral`, in Å⁻³. No smoothing is ever applied by cavitas: a grid is drawn as given.
+- **Refused by name**, with what is wrong: a grid that is not 3-D, has a side shorter than 2, holds a non-finite or
+  negative value, or sums to zero; a cell that is not 3 × 3, is not finite or has a volume under 10⁻⁶ Å³; samples
+  that are not `(N, 3)` or not finite; neither a grid nor samples; an `origin` not of 3 finite numbers.
+- **Periodic geometry.** Everything the layer draws lies in the half-open fundamental cell, fractional `[0, 1)³`, as
+  the atoms of the central cell do. Samples are wrapped into it (fractional coordinate mod 1). Surfaces and contours
+  are extracted across the periodic boundary (the grid padded by its own first plane on each axis) and clipped at the
+  cell's faces, every piece beyond a face translated back by one lattice vector: a density straddling a face (site I
+  at a ≈ 0 in 55i) is whole, with no wall where the cell ends and no doubled sheet.
+- **Repeats.** Every cell the viewer draws carries a copy, translated by that cell's offset and faded with it, the
+  arithmetic every repeated atom goes through. A copy is the same probability per cell, not more observations.
+- **The lattice window.** A slid window (`spec/rendering/lattice-window.md`) re-tiles the layer on the card: dots are
+  wrapped into it, triangles and contour bars are drawn at the lattice shifts that cover it and cut at its faces per
+  fragment, so the window shows one whole period of the density as it shows one whole period of atoms. Density does not follow the guest's keep-whole rule.
+- **Playback.** The density is of the whole run, so it stands still while frames play: it is drawn on every played
+  frame, interpolated (spline) frames included, under the moving atoms. Nothing in it is rebuilt while a run plays.
+- `View(structure, volume=field, volume_style={...})`; `save_frames` and `stills` take the same two keywords when
+  they build their view. `volume_style` keys: `mode` (`"cloud"`, `"surface"`, `"contours"`; default `"surface"` with
+  a grid, `"cloud"` with samples alone), `opacity` (0.35), `color` (`"#c2255c"`), `levels` (fractions of the peak,
+  `(0.1, 0.5)`), `source`
+  (`"grid"` by default with a grid, or `"samples"`), `density` (the dot count), `scale` (`"linear"` or `"log"`), `seed` (0), `dot` (a dot's diameter, CSS pixels, 1.5). An unknown key is refused by name.
+  `mode`, `opacity` and `color` become the view's settings (`volumeMode`, `volumeOpacity`, `volumeColor`); the rest
+  decide what is prepared.
+- **What travels.** The document carries `volume`: the cell, the peak, the integral, the grid's shape and spacing,
+  the cloud's points, each surface level's mesh and enclosed probability (the contours are drawn from the meshes), as
+  packed blocks. The grid itself does not travel. All three representations that the data allows are prepared, so
+  the panel switches mode without Python.
+- `plane` is refused with what replaced it: contours follow the view (`figure/density-contours.md`).
+- A mode the data cannot give is refused at the call: `mode="surface"` or `"contours"` without a grid.
+- `scikit-image` (marching cubes and squares) is the `[volume]` extra; without it a grid is refused with
+  `pip install 'cavitas[volume]'`. Samples alone need nothing beyond numpy.
+
+## Never
+
+- **The interim cavity-marker workaround**: each sample drawn as a 0.12 Å `Cavity` of family "P". It shows where a
+  guest went but is not a density, and floods the labels.
+- **`density=` as the keyword**: `Stills.still(density=...)` already means output pixel density.
+- **Wrapping mesh vertices one by one**: a triangle across a face would stretch over the whole cell.
+
+## Status
+
+- A cube-file reader (`Density.read`) is not built.
+- A points scene (`spec/rendering/points-kernel.md`, drawn only by WebGPU) draws no volume layer.
+- The negative control "a cavity mask erases density" is not built: it needs a page whose depth pass takes every
+  depth writer, which the bundle offers no switch for. The positive check (the coverage with a marker in front,
+  `tests/test_volume_picture.py`) stands.
+
+## Where it lives
+
+`cavitas/volume.py` (`Density`, preparation), `cavitas/studio/volume_layer.py` (the document record and the
+keywords), `web/src/viewer/volume.ts` (the record as arrays; the window's shifts and span), `web/src/viewer/gl/volume-layer.ts`
+(the draws, the clip on the card, the blending), `web/src/viewer/viewport-volume.ts`, `web/src/panels/tabs/VolumeSettings.tsx`.
+
+## Checks
+
+`tests/test_volume.py`: normalisation, refusals, wrapping, periodic straddle, the triclinic transform.
+`tests/test_volume_controls.py`: the negative controls, each breaking one rule of `cavitas/volume.py` (named as a
+function there) so that its check must fail: no periodic padding (the straddling surface is not whole), transposed
+axes (vertices leave their level), normals left in grid-index space (0.986 against 0.998 alignment), uniform jitter in
+a voxel (the octant test inside voxels fails), nearest-point voxel mass (the per-voxel test fails).
+`web/scripts/volume.test.ts`: the window's shifts and span, counted. `tests/test_volume_picture.py`: the drawn layer.

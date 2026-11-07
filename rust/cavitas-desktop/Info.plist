@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- A notebook's linked view offers itself as cavitas-view://open?url=... (spec/desktop/app.md). -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>org.cavitas.desktop.linked-view</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>cavitas-view</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

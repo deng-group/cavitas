@@ -1,0 +1,17 @@
+[package]
+name = "cavitas-scene"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+[dependencies]
+cavitas-core.workspace = true
+cavitas-io.workspace = true
+cavitas-geometry.workspace = true
+cavitas-store.workspace = true
+serde_json = "1"
+base64 = "0.22"
+sha2 = "0.10"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+rayon = "1.12"
+libz-sys = "1"

@@ -1,0 +1,1215 @@
+{
+  "environment": {
+    "machine": "Apple M1, 8 cores, 16 GB",
+    "date": "2026-11-07",
+    "python": "3.12",
+    "gpu_in_search": false,
+    "base": "78374e4a",
+    "original": "4525f1b2",
+    "stage_timing": "exclusive perf_counter; nearest query total is nested scipy-only diagnostic"
+  },
+  "paired": {
+    "path": "md_N10.traj",
+    "frames": 61,
+    "threads": 1,
+    "gpu": false,
+    "wall": {
+      "old": 63.51077212661039,
+      "new": 28.849303585127927
+    },
+    "stages": {
+      "old": {
+        "Delaunay": 2.1268659608904272,
+        "nearest query total": 48.715728557435796,
+        "tangent spheres": 4.066282420186326,
+        "triangles": 0.22724412474781275,
+        "windows": 1.6303332054521888,
+        "ascent": 37.47942790866364,
+        "widest points": 2.5308145460439846,
+        "overlap lines": 7.256604706402868,
+        "map other": 1.674700842355378,
+        "grid clearance": 4.32958491705358,
+        "grid owners": 1.497733581927605,
+        "grid other": 0.04987916594836861,
+        "view/cavities": 0.6358745854813606
+      },
+      "new": {
+        "Delaunay": 2.1244618695927784,
+        "nearest query total": 3.749813690315932,
+        "tangent spheres": 3.4761744155548513,
+        "triangles": 0.22645174886565655,
+        "windows": 1.6324447105871513,
+        "ascent": 12.432634667842649,
+        "widest points": 1.9846180790336803,
+        "overlap lines": 1.420785958878696,
+        "map other": 1.353349345154129,
+        "grid clearance": 2.0205223391531035,
+        "grid owners": 1.49420562654268,
+        "grid other": 0.04934311343822628,
+        "view/cavities": 0.6291114658815786
+      }
+    },
+    "counts": {
+      "old": {
+        "tangent spheres clearance points": 896249,
+        "nearest k=6 points": 10423507,
+        "nearest k=6 calls": 5582,
+        "nearest k=24 points": 13214014,
+        "nearest k=24 calls": 10282,
+        "map other clearance points": 274835,
+        "walkers": 314817,
+        "surface points": 4567898,
+        "ascent rounds (fresh batches)": 4984,
+        "ascent round batches": 5216,
+        "walker rounds": 8188046,
+        "ascent clearance points": 4306368,
+        "widest points clearance points": 314817,
+        "overlap lines clearance points": 2399389,
+        "grid other clearance points": 2231849
+      },
+      "new": {
+        "tangent spheres clearance points": 896249,
+        "nearest k=6 points": 481138,
+        "nearest k=6 calls": 2267,
+        "nearest k=24 points": 966254,
+        "nearest k=24 calls": 4404,
+        "map other clearance points": 274835,
+        "walkers": 314817,
+        "surface points": 1155647,
+        "ascent rounds (fresh batches)": 4413,
+        "ascent round batches": 4655,
+        "walker rounds": 1515172,
+        "ascent clearance points": 792738,
+        "widest points clearance points": 314817,
+        "line samples": 2399389,
+        "sampled lines": 29610,
+        "grid other clearance points": 2231849
+      }
+    },
+    "differences": {
+      "centre": 0.0,
+      "radius": 8.881784197001252e-16,
+      "node": 0.0,
+      "height": 8.881784197001252e-16,
+      "region_voxels": 0
+    },
+    "oracle_differences_A": {
+      "centre": 0.0,
+      "radius": 2.5579538487363607e-13,
+      "node": 0.0,
+      "height": 1.802114013571554e-12
+    },
+    "sizes": [
+      {
+        "nodes": 273,
+        "cavities": 8,
+        "grid_points": 37107,
+        "periodic_atoms": 3073
+      },
+      {
+        "nodes": 262,
+        "cavities": 10,
+        "grid_points": 36518,
+        "periodic_atoms": 3067
+      },
+      {
+        "nodes": 277,
+        "cavities": 9,
+        "grid_points": 36518,
+        "periodic_atoms": 3081
+      },
+      {
+        "nodes": 294,
+        "cavities": 9,
+        "grid_points": 35712,
+        "periodic_atoms": 3076
+      },
+      {
+        "nodes": 281,
+        "cavities": 7,
+        "grid_points": 34596,
+        "periodic_atoms": 3158
+      },
+      {
+        "nodes": 289,
+        "cavities": 11,
+        "grid_points": 35712,
+        "periodic_atoms": 3149
+      },
+      {
+        "nodes": 301,
+        "cavities": 12,
+        "grid_points": 36518,
+        "periodic_atoms": 3170
+      },
+      {
+        "nodes": 287,
+        "cavities": 9,
+        "grid_points": 37696,
+        "periodic_atoms": 3164
+      },
+      {
+        "nodes": 286,
+        "cavities": 12,
+        "grid_points": 37696,
+        "periodic_atoms": 3177
+      },
+      {
+        "nodes": 281,
+        "cavities": 11,
+        "grid_points": 36518,
+        "periodic_atoms": 3210
+      },
+      {
+        "nodes": 267,
+        "cavities": 9,
+        "grid_points": 36518,
+        "periodic_atoms": 3237
+      },
+      {
+        "nodes": 282,
+        "cavities": 12,
+        "grid_points": 36518,
+        "periodic_atoms": 3222
+      },
+      {
+        "nodes": 280,
+        "cavities": 13,
+        "grid_points": 34596,
+        "periodic_atoms": 3215
+      },
+      {
+        "nodes": 273,
+        "cavities": 10,
+        "grid_points": 36288,
+        "periodic_atoms": 3201
+      },
+      {
+        "nodes": 286,
+        "cavities": 7,
+        "grid_points": 36288,
+        "periodic_atoms": 3200
+      },
+      {
+        "nodes": 273,
+        "cavities": 12,
+        "grid_points": 38304,
+        "periodic_atoms": 3184
+      },
+      {
+        "nodes": 268,
+        "cavities": 9,
+        "grid_points": 36518,
+        "periodic_atoms": 3169
+      },
+      {
+        "nodes": 267,
+        "cavities": 11,
+        "grid_points": 36518,
+        "periodic_atoms": 3135
+      },
+      {
+        "nodes": 278,
+        "cavities": 9,
+        "grid_points": 37696,
+        "periodic_atoms": 3125
+      },
+      {
+        "nodes": 254,
+        "cavities": 11,
+        "grid_points": 37696,
+        "periodic_atoms": 3144
+      },
+      {
+        "nodes": 269,
+        "cavities": 7,
+        "grid_points": 36518,
+        "periodic_atoms": 3159
+      },
+      {
+        "nodes": 265,
+        "cavities": 9,
+        "grid_points": 36518,
+        "periodic_atoms": 3146
+      },
+      {
+        "nodes": 281,
+        "cavities": 9,
+        "grid_points": 36518,
+        "periodic_atoms": 3148
+      },
+      {
+        "nodes": 289,
+        "cavities": 14,
+        "grid_points": 37696,
+        "periodic_atoms": 3146
+      },
+      {
+        "nodes": 273,
+        "cavities": 8,
+        "grid_points": 36518,
+        "periodic_atoms": 3143
+      },
+      {
+        "nodes": 287,
+        "cavities": 11,
+        "grid_points": 36518,
+        "periodic_atoms": 3202
+      },
+      {
+        "nodes": 277,
+        "cavities": 11,
+        "grid_points": 36518,
+        "periodic_atoms": 3143
+      },
+      {
+        "nodes": 267,
+        "cavities": 12,
+        "grid_points": 36518,
+        "periodic_atoms": 3142
+      },
+      {
+        "nodes": 277,
+        "cavities": 10,
+        "grid_points": 37696,
+        "periodic_atoms": 3196
+      },
+      {
+        "nodes": 268,
+        "cavities": 8,
+        "grid_points": 37696,
+        "periodic_atoms": 3204
+      },
+      {
+        "nodes": 279,
+        "cavities": 8,
+        "grid_points": 37696,
+        "periodic_atoms": 3201
+      },
+      {
+        "nodes": 282,
+        "cavities": 13,
+        "grid_points": 36288,
+        "periodic_atoms": 3210
+      },
+      {
+        "nodes": 286,
+        "cavities": 11,
+        "grid_points": 35712,
+        "periodic_atoms": 3235
+      },
+      {
+        "nodes": 295,
+        "cavities": 10,
+        "grid_points": 35154,
+        "periodic_atoms": 3237
+      },
+      {
+        "nodes": 312,
+        "cavities": 8,
+        "grid_points": 35712,
+        "periodic_atoms": 3218
+      },
+      {
+        "nodes": 289,
+        "cavities": 8,
+        "grid_points": 37696,
+        "periodic_atoms": 3204
+      },
+      {
+        "nodes": 287,
+        "cavities": 11,
+        "grid_points": 37696,
+        "periodic_atoms": 3212
+      },
+      {
+        "nodes": 313,
+        "cavities": 8,
+        "grid_points": 37696,
+        "periodic_atoms": 3213
+      },
+      {
+        "nodes": 307,
+        "cavities": 14,
+        "grid_points": 36518,
+        "periodic_atoms": 3247
+      },
+      {
+        "nodes": 290,
+        "cavities": 12,
+        "grid_points": 37696,
+        "periodic_atoms": 3210
+      },
+      {
+        "nodes": 314,
+        "cavities": 10,
+        "grid_points": 37696,
+        "periodic_atoms": 3162
+      },
+      {
+        "nodes": 309,
+        "cavities": 7,
+        "grid_points": 37696,
+        "periodic_atoms": 3121
+      },
+      {
+        "nodes": 304,
+        "cavities": 6,
+        "grid_points": 36518,
+        "periodic_atoms": 3189
+      },
+      {
+        "nodes": 302,
+        "cavities": 8,
+        "grid_points": 34596,
+        "periodic_atoms": 3203
+      },
+      {
+        "nodes": 297,
+        "cavities": 7,
+        "grid_points": 35712,
+        "periodic_atoms": 3219
+      },
+      {
+        "nodes": 296,
+        "cavities": 7,
+        "grid_points": 34596,
+        "periodic_atoms": 3241
+      },
+      {
+        "nodes": 298,
+        "cavities": 5,
+        "grid_points": 34596,
+        "periodic_atoms": 3267
+      },
+      {
+        "nodes": 314,
+        "cavities": 5,
+        "grid_points": 36518,
+        "periodic_atoms": 3195
+      },
+      {
+        "nodes": 302,
+        "cavities": 9,
+        "grid_points": 37696,
+        "periodic_atoms": 3148
+      },
+      {
+        "nodes": 284,
+        "cavities": 11,
+        "grid_points": 36518,
+        "periodic_atoms": 3136
+      },
+      {
+        "nodes": 319,
+        "cavities": 10,
+        "grid_points": 36518,
+        "periodic_atoms": 3150
+      },
+      {
+        "nodes": 301,
+        "cavities": 8,
+        "grid_points": 36518,
+        "periodic_atoms": 3136
+      },
+      {
+        "nodes": 265,
+        "cavities": 7,
+        "grid_points": 37696,
+        "periodic_atoms": 3139
+      },
+      {
+        "nodes": 280,
+        "cavities": 10,
+        "grid_points": 35712,
+        "periodic_atoms": 3115
+      },
+      {
+        "nodes": 285,
+        "cavities": 11,
+        "grid_points": 35154,
+        "periodic_atoms": 3153
+      },
+      {
+        "nodes": 265,
+        "cavities": 9,
+        "grid_points": 36288,
+        "periodic_atoms": 3141
+      },
+      {
+        "nodes": 294,
+        "cavities": 10,
+        "grid_points": 36288,
+        "periodic_atoms": 3119
+      },
+      {
+        "nodes": 292,
+        "cavities": 10,
+        "grid_points": 35712,
+        "periodic_atoms": 3087
+      },
+      {
+        "nodes": 281,
+        "cavities": 11,
+        "grid_points": 35712,
+        "periodic_atoms": 3052
+      },
+      {
+        "nodes": 273,
+        "cavities": 9,
+        "grid_points": 37696,
+        "periodic_atoms": 3057
+      },
+      {
+        "nodes": 277,
+        "cavities": 14,
+        "grid_points": 38304,
+        "periodic_atoms": 3066
+      }
+    ]
+  },
+  "single_frame": {
+    "threads": 8,
+    "gpu": false,
+    "repeats": 9,
+    "results": {
+      "md_N10.traj": {
+        "old": {
+          "median": {
+            "wall": 0.478962583001703,
+            "read": 0.451417057774961,
+            "search": 441.51620799675584,
+            "scene": 37.112166988663375
+          },
+          "samples": [
+            {
+              "wall": 0.4784959580283612,
+              "read": 0.4193750210106373,
+              "search": 440.9818749409169,
+              "scene": 36.883249995298684
+            },
+            {
+              "wall": 0.478962583001703,
+              "read": 0.42966706678271294,
+              "search": 441.51620799675584,
+              "scene": 36.80900007020682
+            },
+            {
+              "wall": 0.48541454202495515,
+              "read": 0.41408289689570665,
+              "search": 447.8685420472175,
+              "scene": 36.9223749730736
+            },
+            {
+              "wall": 0.4788618329912424,
+              "read": 0.47199998516589403,
+              "search": 440.9511659760028,
+              "scene": 37.1926249936223
+            },
+            {
+              "wall": 0.4784593749791384,
+              "read": 0.4378339508548379,
+              "search": 440.66766602918506,
+              "scene": 37.138374987989664
+            },
+            {
+              "wall": 0.48366237501613796,
+              "read": 0.451417057774961,
+              "search": 445.6560420803726,
+              "scene": 37.3444160213694
+            },
+            {
+              "wall": 0.4797867080196738,
+              "read": 0.4538750508800149,
+              "search": 441.8172499863431,
+              "scene": 37.30650001671165
+            },
+            {
+              "wall": 0.4785984579939395,
+              "read": 0.4775420529767871,
+              "search": 440.9792909864336,
+              "scene": 36.90787497907877
+            },
+            {
+              "wall": 0.4814534579636529,
+              "read": 0.4598330706357956,
+              "search": 443.65750008728355,
+              "scene": 37.112166988663375
+            }
+          ]
+        },
+        "new": {
+          "median": {
+            "wall": 0.30391462496481836,
+            "read": 0.4442500649020076,
+            "search": 266.0979999927804,
+            "scene": 37.05079201608896
+          },
+          "samples": [
+            {
+              "wall": 0.30421837500762194,
+              "read": 0.4427499370649457,
+              "search": 266.1592089571059,
+              "scene": 37.414834019728005
+            },
+            {
+              "wall": 0.3035555829992518,
+              "read": 0.4442500649020076,
+              "search": 266.0979999927804,
+              "scene": 36.80662496481091
+            },
+            {
+              "wall": 0.30223487492185086,
+              "read": 0.4443340003490448,
+              "search": 264.7333330241963,
+              "scene": 36.85220889747143
+            },
+            {
+              "wall": 0.30313816701527685,
+              "read": 0.4482079530134797,
+              "search": 265.4905829112977,
+              "scene": 36.95883310865611
+            },
+            {
+              "wall": 0.3126920840004459,
+              "read": 0.4327909555286169,
+              "search": 275.00400005374104,
+              "scene": 37.05079201608896
+            },
+            {
+              "wall": 0.30391462496481836,
+              "read": 0.4327499773353338,
+              "search": 265.8893339103088,
+              "scene": 37.358209025114775
+            },
+            {
+              "wall": 0.3041801250074059,
+              "read": 0.4790829261764884,
+              "search": 266.5743750985712,
+              "scene": 36.909540998749435
+            },
+            {
+              "wall": 0.3037466659443453,
+              "read": 0.4304590402171016,
+              "search": 265.9324170090258,
+              "scene": 37.16758405789733
+            },
+            {
+              "wall": 0.3061406670603901,
+              "read": 0.4552500322461128,
+              "search": 268.1117090396583,
+              "scene": 37.358707981184125
+            }
+          ]
+        }
+      },
+      "sample_data/Al_0co2-1.cif": {
+        "old": {
+          "median": {
+            "wall": 0.28603929199744016,
+            "read": 2.2499999031424522,
+            "search": 270.58079198468477,
+            "scene": 13.007625006139278
+          },
+          "samples": [
+            {
+              "wall": 0.285884500015527,
+              "read": 2.254375023767352,
+              "search": 270.46287490520626,
+              "scene": 12.992709060199559
+            },
+            {
+              "wall": 0.2866257920395583,
+              "read": 2.24958301987499,
+              "search": 271.2059159530327,
+              "scene": 13.01975001115352
+            },
+            {
+              "wall": 0.2884452079888433,
+              "read": 2.2642919793725014,
+              "search": 272.9702499927953,
+              "scene": 13.061083038337529
+            },
+            {
+              "wall": 0.286099125049077,
+              "read": 2.263917005620897,
+              "search": 270.58079198468477,
+              "scene": 13.11412500217557
+            },
+            {
+              "wall": 0.28603929199744016,
+              "read": 2.2530420683324337,
+              "search": 270.6643750425428,
+              "scene": 12.956583988852799
+            },
+            {
+              "wall": 0.2850068749394268,
+              "read": 2.2389580262824893,
+              "search": 269.59712500683963,
+              "scene": 13.007625006139278
+            },
+            {
+              "wall": 0.28510379209183156,
+              "read": 2.24520789925009,
+              "search": 269.7613330092281,
+              "scene": 12.937000021338463
+            },
+            {
+              "wall": 0.28482208400964737,
+              "read": 2.2188329603523016,
+              "search": 269.3804580485448,
+              "scene": 13.068583095446229
+            },
+            {
+              "wall": 0.2864338749786839,
+              "read": 2.2499999031424522,
+              "search": 271.0277499863878,
+              "scene": 12.995917000807822
+            }
+          ]
+        },
+        "new": {
+          "median": {
+            "wall": 0.25779720791615546,
+            "read": 2.2602920653298497,
+            "search": 242.18229099642485,
+            "scene": 13.067791936919093
+          },
+          "samples": [
+            {
+              "wall": 0.25789879204239696,
+              "read": 2.2694580256938934,
+              "search": 242.04687506426126,
+              "scene": 13.45729106105864
+            },
+            {
+              "wall": 0.25773874996230006,
+              "read": 2.261791960336268,
+              "search": 242.24525003228337,
+              "scene": 13.070667046122253
+            },
+            {
+              "wall": 0.25779720791615546,
+              "read": 2.294125035405159,
+              "search": 242.16691602487117,
+              "scene": 13.17975006531924
+            },
+            {
+              "wall": 0.2582671670243144,
+              "read": 2.2275421069934964,
+              "search": 242.8165840683505,
+              "scene": 13.063708087429404
+            },
+            {
+              "wall": 0.25871370802633464,
+              "read": 2.256333944387734,
+              "search": 243.31425002310425,
+              "scene": 12.992082978598773
+            },
+            {
+              "wall": 0.2579089590581134,
+              "read": 2.2487499518319964,
+              "search": 242.55108402576298,
+              "scene": 12.945875059813261
+            },
+            {
+              "wall": 0.25697762495838106,
+              "read": 2.2612090688198805,
+              "search": 241.50533403735608,
+              "scene": 13.067791936919093
+            },
+            {
+              "wall": 0.2569393750745803,
+              "read": 2.2414999548345804,
+              "search": 241.45279196090996,
+              "scene": 13.088917010463774
+            },
+            {
+              "wall": 0.2576190000399947,
+              "read": 2.2602920653298497,
+              "search": 242.18229099642485,
+              "scene": 13.030666974373162
+            }
+          ]
+        }
+      }
+    }
+  },
+  "single_process_parallel": {
+    "wall": 8.939590374939144,
+    "frames": 61,
+    "threads": 8,
+    "stages": {
+      "tangent_spheres": {
+        "calls": 61,
+        "self": 0.009546800000000001,
+        "inclusive": 0.5410440870000001
+      },
+      "ascend": {
+        "calls": 61,
+        "self": 0.003396399,
+        "inclusive": 1.3661593330000001
+      },
+      "window_points": {
+        "calls": 61,
+        "self": 0.039081942,
+        "inclusive": 0.16209462500000002
+      },
+      "neighbour_triangles": {
+        "calls": 61,
+        "self": 0.002379785,
+        "inclusive": 0.818798534
+      },
+      "containing_nodes": {
+        "calls": 61,
+        "self": 0.08286783,
+        "inclusive": 0.24565983500000002
+      },
+      "ascend_cached": {
+        "calls": 61,
+        "self": 0.016255770000000003,
+        "inclusive": 0.07401995900000001
+      },
+      "cavities": {
+        "calls": 61,
+        "self": 0.035694289000000004,
+        "inclusive": 0.49731070600000005
+      },
+      "_widest_points": {
+        "calls": 61,
+        "self": 0.068077277,
+        "inclusive": 0.42652512400000003
+      },
+      "_overlapping_widest_points": {
+        "calls": 61,
+        "self": 0.022022813000000002,
+        "inclusive": 1.056915
+      },
+      "grid": {
+        "calls": 61,
+        "self": 0.007822601,
+        "inclusive": 0.316889377
+      },
+      "query": {
+        "calls": 4413,
+        "self": 0.138312192,
+        "inclusive": 3.9009077120000004
+      },
+      "neighbour_surfaces": {
+        "calls": 4413,
+        "self": 0.311062761,
+        "inclusive": 27.846743198000002
+      },
+      "weighted_delaunay": {
+        "calls": 61,
+        "self": 0.12460280600000001,
+        "inclusive": 0.877907544
+      }
+    }
+  },
+  "app": {
+    "legacy": [
+      {
+        "find": 0.608270833035931,
+        "follow": 13.366732749971561,
+        "search": 12.760314833023585,
+        "linking": 0.6064179169479758,
+        "ms": {
+          "read": 18.17704096902162,
+          "search": 486.44333297852427,
+          "scene": 103.17720798775554
+        },
+        "frames": 61,
+        "workers": [
+          {
+            "pid": 21567,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21570,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21566,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21568,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21572,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21565,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21569,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21571,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          }
+        ]
+      },
+      {
+        "find": 0.5743372089928016,
+        "follow": 13.358587458031252,
+        "search": 12.746375665999949,
+        "linking": 0.612211792031303,
+        "ms": {
+          "read": 11.831042007543147,
+          "search": 471.36166598647833,
+          "scene": 90.80974990502
+        },
+        "frames": 61,
+        "workers": [
+          {
+            "pid": 21892,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21886,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21889,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21885,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21887,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21890,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21891,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          },
+          {
+            "pid": 21888,
+            "backend": "legacy",
+            "frame_api": false,
+            "native_threads": 1
+          }
+        ]
+      }
+    ],
+    "current": [
+      {
+        "find": 0.4140205839648843,
+        "follow": 9.25107829098124,
+        "search": 8.655866125016473,
+        "linking": 0.5952121659647673,
+        "ms": {
+          "read": 16.97029103524983,
+          "search": 300.9440830210224,
+          "scene": 95.85100004915148
+        },
+        "frames": 61,
+        "workers": [
+          {
+            "pid": 21703,
+            "backend": "auto",
+            "frame_api": true,
+            "native_threads": 4
+          },
+          {
+            "pid": 21704,
+            "backend": "auto",
+            "frame_api": true,
+            "native_threads": 4
+          }
+        ]
+      },
+      {
+        "find": 0.40449975000228733,
+        "follow": 9.23797633301001,
+        "search": 8.64051437494345,
+        "linking": 0.5974619580665603,
+        "ms": {
+          "read": 13.043750077486038,
+          "search": 300.60600000433624,
+          "scene": 90.53612500429153
+        },
+        "frames": 61,
+        "workers": [
+          {
+            "pid": 21832,
+            "backend": "auto",
+            "frame_api": true,
+            "native_threads": 4
+          },
+          {
+            "pid": 21831,
+            "backend": "auto",
+            "frame_api": true,
+            "native_threads": 4
+          }
+        ]
+      }
+    ],
+    "track_comparison": {
+      "frames": 61,
+      "numeric_values": 4382,
+      "max_numeric_difference": 0,
+      "all_other_values_equal": true
+    },
+    "user_measured_4525f1b2_follow_seconds": [
+      18.4,
+      22.1
+    ],
+    "user_measured_78374e4a_follow_seconds": [
+      11.05,
+      11.34
+    ],
+    "rejected_previous_legacy_seconds": 33.8
+  },
+  "cif": {
+    "path": "sample_data/Al_0co2-1.cif",
+    "frames": 1,
+    "threads": 1,
+    "gpu": false,
+    "wall": {
+      "old": 0.5979472920298576,
+      "new": 0.4864464590791613
+    },
+    "stages": {
+      "old": {
+        "Delaunay": 0.04171983397100121,
+        "nearest query total": 0.4509005362633616,
+        "tangent spheres": 0.03202225000131875,
+        "triangles": 0.0031634171027690172,
+        "windows": 0.02196608402300626,
+        "ascent": 0.4164155409671366,
+        "widest points": 0.014053750084713101,
+        "overlap lines": 0.011204833048395813,
+        "map other": 0.01635195780545473,
+        "grid clearance": 0.01994004100561142,
+        "grid owners": 0.010110083967447281,
+        "grid other": 0.00031100003980100155,
+        "view/cavities": 0.010589416953735054
+      },
+      "new": {
+        "Delaunay": 0.04078699997626245,
+        "nearest query total": 0.2993649182608351,
+        "tangent spheres": 0.04058816598262638,
+        "triangles": 0.0029663750901818275,
+        "windows": 0.021356625016778708,
+        "ascent": 0.3034149999730289,
+        "widest points": 0.013719999929890037,
+        "overlap lines": 0.012039082939736545,
+        "map other": 0.01728629309218377,
+        "grid clearance": 0.0147345419973135,
+        "grid owners": 0.01022520789410919,
+        "grid other": 0.00030845904257148504,
+        "view/cavities": 0.008957999059930444
+      }
+    },
+    "counts": {
+      "old": {
+        "tangent spheres clearance points": 6675,
+        "nearest k=6 points": 81273,
+        "nearest k=6 calls": 56,
+        "nearest k=24 points": 99848,
+        "nearest k=24 calls": 104,
+        "map other clearance points": 2168,
+        "walkers": 2100,
+        "surface points": 31378,
+        "ascent rounds (fresh batches)": 48,
+        "ascent round batches": 50,
+        "walker rounds": 59172,
+        "ascent clearance points": 54683,
+        "widest points clearance points": 2100,
+        "overlap lines clearance points": 3480,
+        "grid other clearance points": 12167
+      },
+      "new": {
+        "tangent spheres clearance points": 6675,
+        "nearest k=6 points": 48385,
+        "nearest k=6 calls": 56,
+        "nearest k=24 points": 68288,
+        "nearest k=24 calls": 104,
+        "map other clearance points": 2168,
+        "walkers": 2100,
+        "surface points": 21471,
+        "ascent rounds (fresh batches)": 48,
+        "ascent round batches": 50,
+        "walker rounds": 38369,
+        "ascent clearance points": 35400,
+        "widest points clearance points": 2100,
+        "line samples": 3480,
+        "sampled lines": 24,
+        "grid other clearance points": 12167
+      }
+    },
+    "differences": {
+      "centre": 0.0,
+      "radius": 0.0,
+      "node": 0.0,
+      "height": 0.0,
+      "region_voxels": 0
+    },
+    "oracle_differences_A": null,
+    "sizes": [
+      {
+        "nodes": 20,
+        "cavities": 8,
+        "grid_points": 12167,
+        "periodic_atoms": 2376
+      }
+    ]
+  },
+  "cif_python_comparison": {
+    "frames": 1,
+    "cavities": 8,
+    "region_voxels": 12167,
+    "different_region_voxels": 0,
+    "largest_A": {
+      "centre": 0.0,
+      "radius": 0.0,
+      "node": 0.0,
+      "height": 0.0
+    }
+  },
+  "original_oracle_ordering": {
+    "base_vs_oracle_raw_node_A": 7.613573570395774,
+    "current_vs_oracle_raw_node_A": 7.613573570395774,
+    "base_vs_current_raw_node_A": 0.0,
+    "base_vs_oracle": {
+      "frames": 1,
+      "cavities": 8,
+      "region_voxels": 37107,
+      "different_region_voxels": 0,
+      "largest_A": {
+        "centre": 0.0,
+        "radius": 1.021405182655144e-14,
+        "node": 0.0,
+        "height": 3.197442310920451e-14
+      }
+    },
+    "base_vs_current": {
+      "frames": 1,
+      "cavities": 8,
+      "region_voxels": 37107,
+      "different_region_voxels": 0,
+      "largest_A": {
+        "centre": 0.0,
+        "radius": 4.440892098500626e-16,
+        "node": 0.0,
+        "height": 4.440892098500626e-16
+      }
+    }
+  },
+  "queries": {
+    "6": {
+      "ambiguous/1": 7820,
+      "scipy/1": {
+        "points": 100000,
+        "seconds": 0.11556887498591095,
+        "ns_per_query": 1155.6887498591095
+      },
+      "native/1": {
+        "points": 100000,
+        "seconds": 0.08052700001280755,
+        "ns_per_query": 805.2700001280755
+      },
+      "ambiguous/8": 7820,
+      "scipy/8": {
+        "points": 100000,
+        "seconds": 0.029326749965548515,
+        "ns_per_query": 293.26749965548515
+      },
+      "native/8": {
+        "points": 100000,
+        "seconds": 0.02133337501436472,
+        "ns_per_query": 213.3337501436472
+      }
+    },
+    "24": {
+      "ambiguous/1": 11349,
+      "scipy/1": {
+        "points": 100000,
+        "seconds": 0.3119176250183955,
+        "ns_per_query": 3119.176250183955
+      },
+      "native/1": {
+        "points": 100000,
+        "seconds": 0.19138391700107604,
+        "ns_per_query": 1913.8391700107604
+      },
+      "ambiguous/8": 11349,
+      "scipy/8": {
+        "points": 100000,
+        "seconds": 0.06348616699688137,
+        "ns_per_query": 634.8616699688137
+      },
+      "native/8": {
+        "points": 100000,
+        "seconds": 0.061258334084413946,
+        "ns_per_query": 612.5833408441395
+      }
+    }
+  },
+  "gpu_triangles": {
+    "cpu": {
+      "first": 0.0033725000685080886,
+      "warm_median": 0.0027672500582411885,
+      "backend": "cpu",
+      "triangles": 47714,
+      "periodic_atoms": 3073,
+      "threads": 8
+    },
+    "gpu": {
+      "first": 0.023859750013798475,
+      "warm_median": 0.004289082949981093,
+      "backend": "gpu: Apple M1 (Metal)",
+      "triangles": 47714,
+      "periodic_atoms": 3073,
+      "threads": 8
+    }
+  },
+  "validation": {
+    "pytest_passed": 51,
+    "rust_tests_passed": 29
+  }
+}

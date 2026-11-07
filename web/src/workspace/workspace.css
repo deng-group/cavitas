@@ -1,0 +1,1004 @@
+/*
+ * The Workspace's chrome (`spec/desktop/workspace.md`), in design.md's system: achromatic, hairlines, the 6px
+ * corner, 13px at most, the panel's exponential ease. Plain CSS, added after the viewer's own sheet in the
+ * Workspace's shadow root; every colour is one of the adaptive tokens the focused scene sets.
+ */
+.ws {
+  /* The strip is as low as the window's buttons allow: its tabs, the new-tab button and the traffic lights stand on one
+     line (user, 2026-11-04: "make the button inline with the mac button, and consider reduce height of top tab section"). */
+  --ws-strip: 34px;
+  /* One corner for every tab, split sheet and the cards behind a folded split. */
+  --ws-radius: 8px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--color-ink);
+  /* An application, not a page: a drag or a double-click never selects a caption, a gizmo or a label. What is
+     typed into stays selectable. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ws input,
+.ws textarea,
+.ws [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The split page's shell, under the strip. Its page and its rail stand in the stage, not on the window, so
+   position: fixed becomes absolute here; popovers keep fixed, placed on the window from their buttons. */
+.ws-stage {
+  position: absolute;
+  inset: var(--ws-strip) 0 0 0;
+  outline: none;
+}
+
+.ws .shell,
+.ws .frame-rail {
+  position: absolute;
+}
+
+.ws[data-empty] .ws-stage,
+.ws[data-fresh] .ws-stage {
+  visibility: hidden;
+}
+
+.ws-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.ws-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+}
+
+.ws-layer[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---- the strip -------------------------------------------------------------------------------------------- */
+
+.ws-strip {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--ws-strip);
+  display: flex;
+  /* Tabs stand on the strip's foot, so the one showing meets the page under it, as a browser's does. */
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 8px 0 calc(var(--ws-inset, 0px) + 12px);
+  pointer-events: auto;
+  /* The strip's foot is a hairline the tab showing covers: inset, so it is painted under the tabs. */
+  box-shadow: inset 0 -1px 0 var(--color-line-soft);
+  /* The window's own glass: a pale or charcoal wash over the canvas, as the panel is. */
+  background: linear-gradient(var(--glass-fill), var(--glass-fill)), var(--color-canvas);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+.ws[data-glass="native"] .ws-strip {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.ws-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.ws-stack {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+/* ---- a split ------------------------------------------------------------------------------------------------
+   A split's tabs are one tab of the strip: a single sheet, its tabs parted by hairlines and closed by one button.
+   Showing, the sheet is the scene's background, joined to the page with the browser's flared feet; resting, it
+   stands on the strip's glass as a lone tab does. Folded, only its first tab shows, with the edges of at most two
+   cards peeking out to its right; under the pointer it spreads, each tab growing to its width. */
+
+.ws-stack-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ws-stack[data-split] {
+  position: relative;
+  /* Its own stacking context, so a tab's pill under the pointer stands on the sheet, never behind the strip. */
+  isolation: isolate;
+  gap: 0;
+  border-radius: var(--ws-radius) var(--ws-radius) 0 0;
+  transition:
+    margin var(--dur) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+
+.ws-stack[data-split][data-showing] {
+  z-index: 1;
+  background: var(--color-canvas);
+}
+
+/* A split held as one tab, to be moved along the strip: lifted off it a little, as a tab being dragged is. */
+.ws-stack[data-split][data-held] {
+  opacity: 0.6;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* A drag about to take a tab out of a split: the split's names lean, a quiet word that it is breaking. */
+.ws-stack[data-split][data-breaking] .ws-tab-title {
+  font-style: italic;
+}
+
+/* A split resting under the pointer: a pane of the matte glass, as a lone tab is. */
+.ws-stack[data-split]:not([data-showing]):hover {
+  background: color-mix(in srgb, var(--glass-fill) 55%, transparent);
+}
+
+/* Folded, the cards behind stand where the sheet's right foot would flare: the foot goes, so the edges meet the
+   page cleanly. */
+.ws-stack[data-split][data-showing]:not([data-open])::after {
+  content: none;
+}
+
+/* Folded, the edges peeking out beside the front tab take their own width, so nothing after them is covered. */
+.ws-stack[data-split]:not([data-open]) {
+  margin-right: calc(var(--ws-behind, 0) * 6px);
+}
+
+.ws-stack[data-split] .ws-stack-tabs {
+  gap: 0;
+}
+
+/* An unseen margin, 6px out on three sides: the pointer may stray into it without folding the group. */
+.ws-stack-reach {
+  position: absolute;
+  inset: -6px -6px 0 -6px;
+  z-index: -1;
+}
+
+.ws-stack[data-split][data-showing]::before,
+.ws-stack[data-split][data-showing]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+}
+
+.ws-stack[data-split][data-showing]::before {
+  left: -8px;
+  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--color-canvas) 8px);
+}
+
+.ws-stack[data-split][data-showing]::after {
+  right: -8px;
+  background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--color-canvas) 8px);
+}
+
+/* A browser's short hairline parts a split from a resting lone tab beside it; it goes beside one showing or under
+   the pointer. */
+.ws-tab + .ws-stack[data-split]:not([data-showing], :hover)::before,
+.ws-stack[data-split]:not([data-showing], :hover) + .ws-stack[data-split]:not([data-showing], :hover)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--color-line);
+  pointer-events: none;
+}
+
+.ws-tab:is([aria-selected="true"], :hover) + .ws-stack[data-split]::before {
+  content: none;
+}
+
+.ws-stack[data-split]:not([data-showing], :hover) + .ws-tab:not(:hover, [aria-selected="true"]) {
+  background: linear-gradient(var(--color-line), var(--color-line)) left 50% / 1px 16px no-repeat;
+}
+
+/* The cards behind a folded split are tabs of the same corner under the front one, each a step further right and a
+   shade darker (user, 2026-11-05: "add another tab under it with a slight darker color"), the nearer over the
+   further. Each is drawn from the corner of the tab in front of it: past that tab's edge it is whole, and beside the
+   corner only where the front's rounding leaves room, so it reads as one tab tucked under another. */
+.ws-stack-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(100% + (var(--ws-layer) - 1) * 6px - var(--ws-radius));
+  right: calc(var(--ws-layer) * -6px);
+  border-radius: 0 var(--ws-radius) 0 0;
+  /* A shade under the front tab and still well clear of the strip's own grey, or it reads as the strip. */
+  background: color-mix(in srgb, var(--color-ink) 3%, var(--color-canvas));
+  -webkit-mask:
+    linear-gradient(#000, #000) right / calc(100% - var(--ws-radius)) 100% no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--ws-radius) - 0.5px), #000 var(--ws-radius)) left top / var(--ws-radius) var(--ws-radius) no-repeat;
+  mask:
+    linear-gradient(#000, #000) right / calc(100% - var(--ws-radius)) 100% no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--ws-radius) - 0.5px), #000 var(--ws-radius)) left top / var(--ws-radius) var(--ws-radius) no-repeat;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.ws-stack-edge[data-layer="2"] {
+  background: color-mix(in srgb, var(--color-ink) 6%, var(--color-canvas));
+}
+
+/* Resting on the strip, the front tab is the strip's glass, so the cards behind are the glass a shade darker. */
+.ws-stack[data-split]:not([data-showing]) .ws-stack-edge {
+  background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+}
+
+.ws-stack[data-split]:not([data-showing]) .ws-stack-edge[data-layer="2"] {
+  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+}
+
+/* No sheet in front to tuck under: the nearest card starts at the front tab's edge. */
+.ws-stack[data-split]:not([data-showing]) .ws-stack-edge[data-layer="1"] {
+  -webkit-mask: linear-gradient(#000, #000) right / calc(100% - var(--ws-radius)) 100% no-repeat;
+  mask: linear-gradient(#000, #000) right / calc(100% - var(--ws-radius)) 100% no-repeat;
+}
+
+.ws-stack[data-split][data-open] .ws-stack-edge {
+  opacity: 0;
+}
+
+/* A split just made: the cards behind slide out from under the front one. */
+@keyframes ws-edge-out {
+  from {
+    right: 0;
+  }
+}
+
+.ws-stack-edge {
+  animation: ws-edge-out var(--dur) var(--ease);
+}
+
+/* The tabs of the group are parts of one sheet: no fill or corner of their own. */
+.ws-stack[data-split] .ws-tab,
+.ws-stack[data-split] .ws-tab[aria-selected="true"],
+.ws-stack[data-split] .ws-tab[aria-selected="true"][data-focused] {
+  z-index: auto;
+  border-radius: var(--ws-radius) var(--ws-radius) 0 0;
+  background: transparent;
+  box-shadow: none;
+  transition:
+    flex-basis var(--dur) var(--ease),
+    width var(--dur) var(--ease),
+    min-width var(--dur) var(--ease),
+    padding var(--dur) var(--ease),
+    opacity var(--dur) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+/* Folded, the front tab's own close is the split's, always drawn, so the front keeps one width folded and spread;
+   spread, every tab shows its own, which closes that tab alone. */
+.ws-stack[data-split]:not([data-open], :has(:focus-visible)) .ws-tab:not([data-front]) .ws-tab-close {
+  display: none;
+}
+
+.ws-stack[data-split] .ws-tab[data-front] .ws-tab-close,
+.ws-stack[data-split][data-open] .ws-tab-close {
+  opacity: 1;
+}
+
+/* A hairline before every tab but the first: the separations of one tab, not the gaps between several. */
+.ws-stack[data-split] .ws-tab::before,
+.ws-stack[data-split] .ws-tab[aria-selected="true"][data-focused]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  height: auto;
+  background: var(--color-line);
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.ws-stack[data-split] .ws-tab[aria-selected="true"][data-focused]::after,
+.ws-stack[data-split] .ws-group:first-of-type .ws-tab:first-child::before {
+  content: none;
+}
+
+/* A tab of a spread split under the pointer: a pill set inside the sheet, clear of its top, its foot and the
+   hairlines, so no tint runs down into the page or past the sheet's flared feet. */
+.ws-stack[data-split][data-open] .ws-tab::after,
+.ws-stack[data-split][data-open] .ws-tab[aria-selected="true"][data-focused]::after {
+  content: "";
+  position: absolute;
+  inset: 4px 3px;
+  left: 3px;
+  right: 3px;
+  bottom: 4px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  background: transparent;
+  pointer-events: none;
+  z-index: -1;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.ws-stack[data-split][data-open] .ws-tab:hover::after {
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+}
+
+/* Folded: every tab but the one in front gives up its width, and the front one its hairline. */
+.ws-stack[data-split]:not([data-open], :has(:focus-visible)) .ws-tab:not([data-front]) {
+  flex-basis: 0;
+  width: 0;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ws-stack[data-split]:not([data-open], :has(:focus-visible)) .ws-tab[data-front]::before {
+  opacity: 0;
+}
+
+.ws-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* A width, not only a basis: the group's own width is read from it, and a basis alone left every tab at its
+     text's width, cut short with room to spare. */
+  flex: 0 1 184px;
+  width: 184px;
+  /* A small window gives its tabs up to a browser's narrowest, where a tab shows nothing but itself. */
+  min-width: 40px;
+  container-type: inline-size;
+  height: 28px;
+  padding: 0 6px 0 12px;
+  border-radius: var(--ws-radius) var(--ws-radius) 0 0;
+  color: var(--color-ink-muted);
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+/* Between two resting tabs, a browser's short hairline; it goes beside a tab that is showing or under the pointer. */
+.ws-tab + .ws-tab {
+  background: linear-gradient(var(--color-line), var(--color-line)) left 50% / 1px 16px no-repeat;
+}
+
+.ws-tab[aria-selected="true"] + .ws-tab:not(:hover, [aria-selected="true"]),
+.ws-tab:hover + .ws-tab:not([aria-selected="true"]) {
+  background: none;
+}
+
+/* A tab under the pointer: a pane of the matte glass, lighter than the strip. */
+.ws-tab:hover {
+  background: color-mix(in srgb, var(--glass-fill) 55%, transparent);
+  color: var(--color-ink);
+}
+
+/* Another group's showing tab: the same glass, held, since its page is not the one under the strip. */
+.ws-tab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--glass-fill) 70%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+  color: var(--color-ink-muted);
+}
+
+/* The focused group's showing tab is the page itself: the scene's own background, joined to the page under it
+   with the browser's flared feet, covering the strip's hairline. */
+.ws-tab[aria-selected="true"][data-focused] {
+  z-index: 1;
+  background: var(--color-canvas);
+  box-shadow: none;
+}
+
+.ws-tab[aria-selected="true"][data-focused]::before,
+.ws-tab[aria-selected="true"][data-focused]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+}
+
+.ws-tab[aria-selected="true"][data-focused]::before {
+  left: -8px;
+  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--color-canvas) 8px);
+}
+
+.ws-tab[aria-selected="true"][data-focused]::after {
+  right: -8px;
+  background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--color-canvas) 8px);
+}
+
+/* The focused group's showing tab: the one the keys act on, in full ink and a medium weight. */
+.ws-tab[data-focused] {
+  color: var(--color-ink);
+}
+
+.ws-tab[aria-selected="true"][data-focused] .ws-tab-label {
+  font-weight: 500;
+}
+
+.ws-tab:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+
+.ws-tab[data-lifted] {
+  opacity: 0.4;
+}
+
+/* A drag along the strip: the tab (or the split held whole) follows the pointer, drawn over the strip and lifted
+   off it, while the tabs it passes slide aside, smoothly, to show where it will land. */
+.ws-layer[data-dragging] .ws-strip > [data-entry] {
+  transition:
+    transform var(--dur) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.ws-layer[data-dragging] .ws-strip .ws-tab[data-following][data-following],
+.ws-layer[data-dragging] .ws-strip > [data-entry][data-following] {
+  z-index: 3;
+  transition: none;
+  background: var(--color-canvas);
+  box-shadow: var(--glass-lift);
+  cursor: grabbing;
+}
+
+/* The name and a run's frame count stand on one baseline, not centred apart. */
+.ws-tab-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ws-tab-title {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ws-tab-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  color: var(--color-icon);
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+/* Drawn on hover and on the tab showing, so the tab's width never changes under the pointer. */
+.ws-tab:hover .ws-tab-close,
+.ws-tab[aria-selected="true"] .ws-tab-close,
+.ws-tab-close:focus-visible {
+  opacity: 1;
+}
+
+/* A tab too narrow for its name and its close gives the close up unless it is showing or under the pointer; one
+   too narrow for a name worth reading shows nothing at all (user, 2026-11-04: "tabs hide everything"). */
+@container (width < 88px) {
+  .ws-tab:not([aria-selected="true"], :hover) .ws-tab-close {
+    display: none;
+  }
+}
+
+@container (width < 72px) {
+  .ws-tab .ws-tab-label,
+  .ws-tab .ws-tab-close {
+    display: none;
+  }
+}
+
+.ws-tab-close:hover {
+  background: var(--color-whisper);
+  color: var(--color-ink);
+}
+
+.ws-tab-close:focus-visible,
+.ws-new:focus-visible {
+  outline: 1.5px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ws-new {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 0 0 4px;
+  border-radius: 9999px;
+  color: var(--color-icon);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.ws-new:hover {
+  background: var(--color-whisper);
+  color: var(--color-ink);
+}
+
+/* Where a tab dropped on the strip goes: a 2px bar between two tabs. */
+.ws-insert {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-ink);
+}
+
+/* ---- the scene under the strip ------------------------------------------------------------------------------
+   While a tab shows, the top row's pictures run on up under the strip, and the strip is matte glass over them
+   (user, 2026-11-05: "allow the molecule to move into the top row so that its a whole canvas ... the top row is a
+   matte glass and the molecule can go under it"). The shell keeps its box below the strip, so framing, controls
+   and the linked camera are those of before; only its one canvas reaches up (`viewer/gl/shared.ts`). */
+
+.ws .shell {
+  --shell-above: var(--ws-strip);
+  overflow: visible;
+}
+
+/* The glass is a grey of the strip's own, frosted: over a white scene a white glass would leave the tab showing
+   nothing to stand on. */
+.ws:not([data-empty], [data-fresh]) .ws-strip,
+.ws[data-glass="native"]:not([data-empty], [data-fresh]) .ws-strip {
+  background: color-mix(in srgb, color-mix(in srgb, var(--color-ink) 9%, var(--color-canvas)) 64%, transparent);
+  /* The shared canvas frosts the band in the scene submission; WebKit never samples its overflowing backdrop. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The showing tab is a lighter pane of that glass, standing on the strip's foot; no flared feet, since the page
+   under the strip is the scene, not a sheet the tab could join. */
+.ws:not([data-empty], [data-fresh]) .ws-tab[aria-selected="true"][data-focused],
+.ws:not([data-empty], [data-fresh]) .ws-stack[data-split][data-showing] {
+  background: color-mix(in srgb, var(--color-canvas) 80%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+}
+
+.ws:not([data-empty], [data-fresh]) .ws-stack[data-split][data-showing] .ws-tab[aria-selected="true"][data-focused] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ws:not([data-empty], [data-fresh]) .ws-tab[aria-selected="true"][data-focused]:not(.ws-stack[data-split] .ws-tab)::before,
+.ws:not([data-empty], [data-fresh]) .ws-tab[aria-selected="true"][data-focused]:not(.ws-stack[data-split] .ws-tab)::after,
+.ws:not([data-empty], [data-fresh]) .ws-stack[data-split][data-showing]::before,
+.ws:not([data-empty], [data-fresh]) .ws-stack[data-split][data-showing]::after {
+  content: none;
+}
+
+/* The cards tucked under a showing split are the same glass, a shade darker each. */
+.ws:not([data-empty], [data-fresh]) .ws-stack[data-split][data-showing] .ws-stack-edge {
+  background: color-mix(in srgb, color-mix(in srgb, var(--color-ink) 3%, var(--color-canvas)) 80%, transparent);
+}
+
+.ws:not([data-empty], [data-fresh]) .ws-stack[data-split][data-showing] .ws-stack-edge[data-layer="2"] {
+  background: color-mix(in srgb, color-mix(in srgb, var(--color-ink) 6%, var(--color-canvas)) 80%, transparent);
+}
+
+/* ---- dragging a tab --------------------------------------------------------------------------------------- */
+
+/* The drop overlay: the part of a group the drop takes, washed and edged in ink, with its target named. */
+.ws-drop {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  transition:
+    left var(--dur-fast) var(--ease),
+    top var(--dur-fast) var(--ease),
+    width var(--dur-fast) var(--ease),
+    height var(--dur-fast) var(--ease);
+}
+
+.ws-drop-label,
+.ws-ghost {
+  padding: 5px 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-lift);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  color: var(--color-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ws-ghost {
+  position: absolute;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-ink-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-stack-edge {
+    animation: none;
+  }
+
+  .ws-drop,
+  .ws-stack-edge,
+  .ws-stack[data-split] .ws-tab,
+  .ws-tab,
+  .ws-tab-close {
+    transition: none;
+  }
+}
+
+/* ---- a tab's menu: the rate popover's opaque card --------------------------------------------------------- */
+
+.ws-menu {
+  position: absolute;
+  z-index: 30;
+  min-width: 212px;
+  display: grid;
+  padding: 4px;
+  pointer-events: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--glass-lift);
+  animation: ws-menu-in var(--dur) var(--ease);
+}
+
+@keyframes ws-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-menu {
+    animation: none;
+  }
+}
+
+.ws-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  text-align: left;
+  outline: none;
+}
+
+.ws-menu-item:hover:not(:disabled),
+.ws-menu-item:focus-visible {
+  background: var(--color-whisper);
+}
+
+.ws-menu-item:disabled {
+  color: var(--color-ink-faint);
+}
+
+.ws-menu-rule {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--color-line-soft);
+}
+
+.ws-menu-key {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: var(--color-ink-faint);
+}
+
+/* ---- no tab open ------------------------------------------------------------------------------------------ */
+
+.ws-empty {
+  position: absolute;
+  inset: var(--ws-strip) 0 0 0;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  background: linear-gradient(var(--glass-fill), var(--glass-fill)), var(--color-canvas);
+}
+
+.ws[data-glass="native"] .ws-empty {
+  background: transparent;
+}
+
+/* A new tab's page and its tab are one opaque sheet, a shade of the glass over the canvas, as a browser's new tab
+   page is joined to its tab: the strip's hairline does not show through the tab, and nothing of the tabs put away
+   behind the page (their corner buttons included) shows through it or stands over it. */
+.ws-empty[data-fresh],
+.ws[data-glass="native"] .ws-empty[data-fresh],
+.ws-tab.ws-tab-fresh[aria-selected="true"][data-focused] {
+  --ws-fresh: color-mix(in srgb, var(--glass-fill) 55%, var(--color-canvas));
+  background: var(--ws-fresh);
+}
+
+.ws-empty[data-fresh] {
+  z-index: 20;
+}
+
+.ws-tab.ws-tab-fresh[aria-selected="true"][data-focused]::before {
+  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--ws-fresh) 8px);
+}
+
+.ws-tab.ws-tab-fresh[aria-selected="true"][data-focused]::after {
+  background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--ws-fresh) 8px);
+}
+
+.ws-empty-body {
+  display: grid;
+  justify-items: start;
+  gap: 24px;
+  width: min(360px, calc(100% - 32px));
+}
+
+.ws-open {
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px 0 12px;
+  border-radius: 9999px;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+
+.ws-open:hover {
+  background: var(--color-whisper);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+
+/* The shortcut as plain faint text in the system's sans, with no box (user, 2026-11-06: "I dont like the open buttons
+   inner square. Make it simple"). */
+.ws-open .ws-menu-key {
+  margin-left: 6px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.ws-open:focus-visible,
+.ws-recent-item:focus-visible {
+  outline: 1.5px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.ws-recent {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+}
+
+/* The caption the panel's tables set: 10px capitals, opened up. */
+.ws-recent-title {
+  padding: 0 10px 4px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+}
+
+/* A recent file: the row opens it; its bin, drawn under the pointer or keyboard focus, takes it off the list. */
+.ws-recent-row {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.ws-recent-item {
+  display: grid;
+  min-width: 0;
+  padding: 6px 40px 6px 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.ws-recent-row:hover .ws-recent-item,
+.ws-recent-item:hover {
+  background: color-mix(in srgb, var(--color-ink) 2.5%, transparent);
+}
+
+.ws-recent-forget {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: -14px;
+  border-radius: var(--radius-sm);
+  color: var(--color-icon);
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.ws-recent-row:hover .ws-recent-forget,
+.ws-recent-forget:focus-visible {
+  opacity: 1;
+}
+
+.ws-recent-forget:hover {
+  color: var(--color-ink);
+}
+
+.ws-recent-forget:focus-visible {
+  outline: 1.5px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ws-recent-name,
+.ws-recent-folder {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ws-recent-name {
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.ws-recent-folder {
+  font-size: 11px;
+  color: var(--color-ink-faint);
+}
+
+.ws ::selection {
+  background: color-mix(in srgb, var(--color-ink) 18%, transparent);
+}
+
+/* ---- a small window --------------------------------------------------------------------------------------------
+   Too small for its buttons, the window keeps the picture (user, 2026-11-04: "when its too small, hide the
+   buttons"): the new-tab button, the page's list and play buttons and each pane's corner buttons go; the frame
+   rail, the keys and an open panel stay. */
+
+@media (width < 480px), (height < 360px) {
+  .ws .ws-new,
+  .ws .strip-controls,
+  .ws .panel-toggle,
+  .ws .corner-extras-float {
+    display: none;
+  }
+}
+
+/* ---- a file opening ---------------------------------------------------------------------------------------- */
+
+/* A file asked for is shown at once (user, 2026-11-05: "it jumps to that page immediately with a loading spinner at
+   the center of the screen, with fade in and out animation for the actual structure"). The sheet is the ground the
+   scene opens on, joined to its tab as a shown tab is joined to its scene. It comes at once and goes by fading, so
+   the structure fades in under it; the spinner waits a moment before it shows, so a quick open never flashes one. */
+.ws-loading {
+  position: absolute;
+  inset: var(--ws-strip) 0 0 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: var(--color-canvas);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 420ms,
+    background-color 200ms var(--ease);
+}
+
+.ws-loading[data-on] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: background-color 200ms var(--ease);
+}
+
+.ws-loading-body {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: calc(100% - 32px);
+  opacity: 0;
+}
+
+.ws-loading[data-on] .ws-loading-body {
+  animation: ws-loading-appear 260ms var(--ease) 180ms forwards;
+}
+
+/* Gone with the sheet: what fades is the sheet, the words stay as they were. */
+.ws-loading:not([data-on]) .ws-loading-body {
+  opacity: 1;
+}
+
+.ws-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+  border-top-color: color-mix(in srgb, var(--color-ink) 55%, transparent);
+  animation: ws-spin 0.9s linear infinite;
+}
+
+.ws-loading-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--color-ink-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-tab-opening .ws-tab-title {
+  color: var(--color-ink-muted);
+}
+
+@keyframes ws-spin {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes ws-loading-appear {
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-spinner { animation-duration: 2.4s; }
+  .ws-loading, .ws-loading[data-on] { transition: none; }
+}

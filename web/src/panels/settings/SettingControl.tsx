@@ -1,0 +1,61 @@
+import { StructuredControl } from "./StructuredControl";
+import { useRuntime } from "../../state/runtime";
+import { writeSetting } from "../../state/settings-write";
+import { useState } from "react";
+import { z } from "zod";
+import { SettingsSchema, type Settings } from "../../settings/schema";
+import { SETTINGS_REGISTRY, type SettingDefinition } from "../../settings/registry";
+import { useScene } from "../../state/store";
+import { ColorField, Segmented, Slider, Toggle } from "../../ui/controls";
+import { NumberField } from "../../ui/NumberField";
+import { ROW_FIELD } from "../../ui/controls-rows";
+import { splitUnit } from "../../ui/units";
+
+interface Shape { type?: string; enum?: string[]; anyOf?: Shape[]; minimum?: number; maximum?: number }
+const shapes = z.toJSONSchema(SettingsSchema, { io: "input" }).properties as Record<keyof Settings, Shape>;
+
+/** Search uses exactly the same control primitives as the app rows. */
+export function SettingControl({ settingKey }: { settingKey: keyof Settings }) {
+  const runtime = useRuntime();
+  const value = useScene((state) => state.settings[settingKey]);
+  const definition: SettingDefinition = SETTINGS_REGISTRY[settingKey];
+  const set = (next: unknown) => {
+    const result = SettingsSchema.shape[settingKey].safeParse(next);
+    if (result.success) writeSetting(runtime, settingKey, result.data);
+  };
+  const declared = shapes[settingKey];
+  const shape = declared.anyOf?.find((entry) => entry.type !== "null") ?? declared;
+  const nullable = declared.anyOf?.some((entry) => entry.type === "null");
+  const [text, setText] = useState<string>();
+  const [invalid, setInvalid] = useState(false);
+  const [editing, setEditing] = useState(false);
+  if (value === null || typeof value === "object") return <StructuredControl settingKey={settingKey} />;
+  if (definition.kind === "toggle" && typeof value === "boolean") return <Toggle checked={value} onChange={set} ariaLabel={definition.ariaLabel} />;
+  if (shape.enum && !nullable) return <Segmented value={String(value)} options={shape.enum.map((v) => ({ value: v, label: v }))} onChange={set} ariaLabel={definition.ariaLabel} />;
+  if (typeof value === "number") {
+    const min = definition.min ?? shape.minimum ?? 0;
+    const max = definition.max ?? shape.maximum ?? Math.max(1, value * 2);
+    return <>
+      <Slider value={value} onChange={set} min={min} max={max} step={definition.step ?? 0.01} ariaLabel={definition.label} className="w-24" />
+      <NumberField value={value} onChange={set} min={definition.min ?? shape.minimum} max={definition.max ?? shape.maximum}
+        decimals={definition.decimals ?? 2} suffix={splitUnit(definition.label).unit} ariaLabel={`${definition.label}, as a number`}
+        className={`${splitUnit(definition.label).unit ? "w-[5.25rem]" : "w-[4.25rem]"} ${ROW_FIELD}`} />
+    </>;
+  }
+  if (definition.kind === "colour" && typeof value === "string") return <ColorField value={value} onChange={set} ariaLabel={definition.ariaLabel} />;
+  const structured = typeof value !== "string" || Boolean(nullable);
+  const canonical = structured ? JSON.stringify(value) : String(value);
+  return <input type="text" className="field-input setting-text" aria-label={definition.ariaLabel} aria-invalid={invalid}
+    value={editing ? text ?? canonical : canonical} spellCheck={false}
+    onFocus={() => { setText(canonical); setEditing(true); }}
+    onBlur={() => { setEditing(false); setInvalid(false); }}
+    onChange={(event) => {
+      const input = event.target.value; setText(input);
+      try {
+        const next = structured ? JSON.parse(input) : input;
+        const result = SettingsSchema.shape[settingKey].safeParse(next);
+        setInvalid(!result.success);
+        if (result.success) set(next);
+      } catch { setInvalid(true); }
+    }} />;
+}

@@ -1,0 +1,48 @@
+/* The MD download control uses the corner's existing surface and type. */
+.buffering-badge { cursor: pointer; }
+@keyframes cavitas-spinner {
+  to { transform: rotate(360deg); }
+}
+.loading-spinner { animation: cavitas-spinner 0.85s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner { animation: none; }
+}
+.buffering-popover .effects-line-opens { min-height: 32px; }
+.buffering-error {
+  max-width: 280px;
+  padding: 6px;
+  font-size: 11px;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+.loading-screen-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px;
+  text-align: center;
+}
+.loading-screen-said { margin: 6px 0 0; font-size: 13px; }
+.loading-screen-amount { margin: 0; font-size: 12px; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.loading-screen-failed { margin: 0; max-width: 420px; font-size: 12px; color: var(--color-danger); overflow-wrap: anywhere; }
+.loading-screen-panel {
+  width: min(var(--panel-w, 328px), 34vw);
+  margin: var(--panel-inset);
+  border: var(--glass-edge-w) solid var(--glass-edge);
+  border-radius: var(--radius-lg);
+  background: var(--panel-fill);
+  box-shadow: var(--glass-lift);
+}
+@media (max-width: 640px) { .loading-screen-panel { display: none; } }

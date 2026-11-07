@@ -1,0 +1,22 @@
+[package]
+name = "cavitas-geometry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+python = ["dep:pyo3", "dep:numpy", "pyo3/multiple-pymethods"]
+cavity-gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
+
+[dependencies]
+cavitas-core.workspace = true
+pyo3 = { workspace = true, optional = true }
+numpy = { workspace = true, optional = true }
+rayon = "1.12"
+wgpu = { version = "30.0.1", optional = true, default-features = false, features = ["std", "vulkan", "metal", "wgsl"] }
+pollster = { version = "0.4", optional = true }
+bytemuck = { version = "1.25", optional = true }
+
+[build-dependencies]
+cc = "1.2"

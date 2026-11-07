@@ -1,0 +1,25 @@
+[package]
+name = "cavitas-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+python = ["dep:pyo3", "dep:numpy"]
+
+[dependencies]
+cavitas-core.workspace = true
+cavitas-io.workspace = true
+cavitas-geometry.workspace = true
+serde_json = "1"
+base64 = "0.22"
+sha2 = "0.10"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+libz-sys = "1"
+libc = "0.2"
+pyo3 = { workspace = true, optional = true }
+numpy = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

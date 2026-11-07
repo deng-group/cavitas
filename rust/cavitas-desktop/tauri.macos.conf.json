@@ -1,0 +1,30 @@
+{
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "cavitas",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 360,
+        "minHeight": 280,
+        "dragDropEnabled": true,
+        "visible": false,
+        "transparent": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 14,
+          "y": 21
+        },
+        "windowEffects": {
+          "effects": [
+            "underWindowBackground"
+          ],
+          "state": "followsWindowActiveState"
+        }
+      }
+    ]
+  }
+}

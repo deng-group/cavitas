@@ -1,0 +1,12 @@
+import { chromium } from "playwright";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+const [page, out] = process.argv.slice(2);
+const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
+const tab = await (await browser.newContext({ viewport: { width: 900, height: 620 }, deviceScaleFactor: 2 })).newPage();
+await tab.goto(pathToFileURL(resolve(page)).href, { waitUntil: "networkidle" });
+await tab.waitForTimeout(2500);
+await tab.evaluate(() => window.cavitas.setChrome(false));
+await tab.waitForTimeout(1500);
+await tab.locator("canvas").screenshot({ path: out });
+await browser.close();

@@ -1,0 +1,15 @@
+[package]
+name = "cavitas-agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The cavitas app's agent channel: a local socket speaking the Python hub's routes, and the cavitas command"
+
+[dependencies]
+interprocess = "2"
+serde_json = "1"
+getrandom = "0.3"
+base64 = "0.22"
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

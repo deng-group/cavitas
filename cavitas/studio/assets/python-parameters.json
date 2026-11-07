@@ -1,0 +1,1547 @@
+{
+  "keywords": [
+    {
+      "python": "window",
+      "kind": "setting",
+      "key": "window",
+      "annotation": "Any",
+      "default": {
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "tolerance": 1,
+        "guests": []
+      },
+      "scope": "figure",
+      "app": "Structure",
+      "label": "Window",
+      "help": "Where the lattice box is placed."
+    },
+    {
+      "python": "cut",
+      "kind": "setting",
+      "key": "cut",
+      "annotation": "Any",
+      "default": null,
+      "scope": "figure",
+      "app": "Structure",
+      "label": "Cut",
+      "help": "The plane clipping the drawn structure."
+    },
+    {
+      "python": "rendering",
+      "kind": "setting",
+      "key": "rendering",
+      "annotation": "Literal[\"shaded\", \"soft\", \"matte\"]",
+      "default": "soft",
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Shading",
+      "help": "How hard the light falls across the atoms"
+    },
+    {
+      "python": "light",
+      "kind": "setting",
+      "key": "light",
+      "annotation": "tuple[float, float]",
+      "default": [
+        24,
+        30
+      ],
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Light direction",
+      "help": "Light direction relative to the camera: right and above, in degrees."
+    },
+    {
+      "python": "saturation",
+      "kind": "setting",
+      "key": "saturation",
+      "annotation": "float",
+      "default": 1,
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Colour",
+      "help": "How much of the element colour is kept; the rest comes off as grey"
+    },
+    {
+      "python": "periodic_opacity",
+      "kind": "setting",
+      "key": "periodicOpacity",
+      "annotation": "float",
+      "default": 0.5,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.neighbours",
+      "label": "Framework",
+      "help": "How solid the framework is drawn in the repeated cells."
+    },
+    {
+      "python": "periodic_guest_opacity",
+      "kind": "setting",
+      "key": "periodicGuestOpacity",
+      "annotation": "float",
+      "default": 0.2,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.neighbours",
+      "label": "Guest",
+      "help": "How far a repeated guest fades from whatever the guests are set to"
+    },
+    {
+      "python": "show_periodic_context",
+      "kind": "setting",
+      "key": "showPeriodicContext",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Structure",
+      "group": "structure.periodic-context",
+      "label": "Show periodic context",
+      "help": "Add atoms beyond the box faces so the framework reads as continuous."
+    },
+    {
+      "python": "show_guest_periodic_context",
+      "kind": "setting",
+      "key": "showGuestPeriodicContext",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Structure",
+      "group": "structure.periodic-context",
+      "label": "Guests",
+      "help": "Draw the guests in the boundary copies as well as the framework"
+    },
+    {
+      "python": "periodic_context_opacity",
+      "kind": "setting",
+      "key": "periodicContextOpacity",
+      "annotation": "float",
+      "default": 1,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.periodic-context",
+      "label": "Opacity",
+      "help": "How far boundary copies depart from the framework or guest they complete"
+    },
+    {
+      "python": "show_unit_cell",
+      "kind": "setting",
+      "key": "showUnitCell",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.cell",
+      "label": "Show unit cell",
+      "help": "Draw the edges of the lattice box."
+    },
+    {
+      "python": "cell_color",
+      "kind": "setting",
+      "key": "cellColor",
+      "annotation": "str",
+      "default": "#555b66",
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.cell",
+      "label": "Colour",
+      "help": "The colour of the lattice box's edges."
+    },
+    {
+      "python": "cell_width",
+      "kind": "setting",
+      "key": "cellWidth",
+      "annotation": "float",
+      "default": 0,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.cell",
+      "label": "Width",
+      "help": "Zero draws a one-pixel hairline, which does not scale with the figure"
+    },
+    {
+      "python": "complete_bonds_across_faces",
+      "kind": "setting",
+      "key": "completeBondsAcrossFaces",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Structure",
+      "group": "structure.neighbours",
+      "label": "Complete bonds across faces",
+      "help": "Draw the atoms beyond a face that finish bonds leaving the drawn cells"
+    },
+    {
+      "python": "periodic_context",
+      "kind": "setting",
+      "key": "periodicContext",
+      "annotation": "Literal[\"auto\", \"manual\"]",
+      "default": "auto",
+      "scope": "figure",
+      "app": "Structure",
+      "group": "structure.periodic-context",
+      "label": "Boundary copies",
+      "help": "Keep the same periodic copies throughout the frame list"
+    },
+    {
+      "python": "boundary_padding",
+      "kind": "setting",
+      "key": "boundaryPadding",
+      "annotation": "float",
+      "default": 2,
+      "scope": "figure",
+      "app": "Structure",
+      "group": "structure.periodic-context",
+      "label": "Padding",
+      "help": "How far past the box faces boundary copies are gathered."
+    },
+    {
+      "python": "stretched_bond_threshold",
+      "kind": "setting",
+      "key": "stretchedBondThreshold",
+      "annotation": "float",
+      "default": 0.15,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.bonding",
+      "label": "Grey when stretched",
+      "help": "Fraction longer than the scene's stated bond reference"
+    },
+    {
+      "python": "show_declined_bonds",
+      "kind": "setting",
+      "key": "showDeclinedBonds",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.bonding",
+      "label": "Dash when declined",
+      "help": "Draw the pairs that came within the band below of their own cutoff and did not clear it"
+    },
+    {
+      "python": "declined_bond_threshold",
+      "kind": "setting",
+      "key": "declinedBondThreshold",
+      "annotation": "float",
+      "default": 0.1,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.bonding",
+      "label": "Declined within",
+      "help": "Fraction past its cutoff a contact may be and still be dashed"
+    },
+    {
+      "python": "atom_radii",
+      "kind": "setting",
+      "key": "atomRadii",
+      "annotation": "Literal[\"vdw\", \"covalent\"]",
+      "default": "covalent",
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.spheres",
+      "label": "Radius",
+      "help": "Choose the radius table used to draw atoms."
+    },
+    {
+      "python": "atom_scale",
+      "kind": "setting",
+      "key": "atomScale",
+      "annotation": "float",
+      "default": 0.5,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.spheres",
+      "label": "Scale",
+      "help": "Scale each atom relative to its radius in the selected table."
+    },
+    {
+      "python": "stick_radius",
+      "kind": "setting",
+      "key": "stickRadius",
+      "annotation": "float",
+      "default": 0.12,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.sticks",
+      "label": "Radius",
+      "help": "The radius of every bond."
+    },
+    {
+      "python": "framework_style_override",
+      "kind": "setting",
+      "key": "frameworkStyleOverride",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Structure",
+      "label": "Framework style override",
+      "help": "Give framework atoms sizes of their own."
+    },
+    {
+      "python": "framework_atom_radii",
+      "kind": "setting",
+      "key": "frameworkAtomRadii",
+      "annotation": "Literal[\"vdw\", \"covalent\"]",
+      "default": "covalent",
+      "scope": "live",
+      "app": "Structure",
+      "label": "Framework atom radii",
+      "help": "The radius table for the framework."
+    },
+    {
+      "python": "framework_atom_scale",
+      "kind": "setting",
+      "key": "frameworkAtomScale",
+      "annotation": "float",
+      "default": 0.5,
+      "scope": "live",
+      "app": "Structure",
+      "label": "Framework atom scale",
+      "help": "The sphere scale for the framework."
+    },
+    {
+      "python": "framework_stick_radius",
+      "kind": "setting",
+      "key": "frameworkStickRadius",
+      "annotation": "float",
+      "default": 0.12,
+      "scope": "live",
+      "app": "Structure",
+      "label": "Framework stick radius",
+      "help": "The bond radius for the framework, in ångström."
+    },
+    {
+      "python": "framework_opacity",
+      "kind": "setting",
+      "key": "frameworkOpacity",
+      "annotation": "float",
+      "default": 1,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.framework",
+      "label": "Opacity",
+      "help": "How solid the cell under study is drawn, so what sits inside it can be seen"
+    },
+    {
+      "python": "guest_style_override",
+      "kind": "setting",
+      "key": "guestStyleOverride",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Structure",
+      "label": "Guest style override",
+      "help": "Give guest atoms sizes of their own."
+    },
+    {
+      "python": "guest_atom_radii",
+      "kind": "setting",
+      "key": "guestAtomRadii",
+      "annotation": "Literal[\"vdw\", \"covalent\"]",
+      "default": "covalent",
+      "scope": "live",
+      "app": "Structure",
+      "label": "Guest atom radii",
+      "help": "The radius table for the guests."
+    },
+    {
+      "python": "guest_atom_scale",
+      "kind": "setting",
+      "key": "guestAtomScale",
+      "annotation": "float",
+      "default": 0.5,
+      "scope": "live",
+      "app": "Structure",
+      "label": "Guest atom scale",
+      "help": "The sphere scale for the guests."
+    },
+    {
+      "python": "guest_stick_radius",
+      "kind": "setting",
+      "key": "guestStickRadius",
+      "annotation": "float",
+      "default": 0.12,
+      "scope": "live",
+      "app": "Structure",
+      "label": "Guest stick radius",
+      "help": "The bond radius for the guests, in ångström."
+    },
+    {
+      "python": "guest_opacity",
+      "kind": "setting",
+      "key": "guestOpacity",
+      "annotation": "float",
+      "default": 1,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.guests",
+      "label": "Opacity",
+      "help": "How solid every guest is drawn, in the cell under study and in every repeat of it"
+    },
+    {
+      "python": "show_guest_edge",
+      "kind": "setting",
+      "key": "showGuestEdge",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.guests.edge",
+      "label": "Show guest edge",
+      "help": "Trace the silhouette of each guest molecule."
+    },
+    {
+      "python": "guest_edge_through",
+      "kind": "setting",
+      "key": "guestEdgeThrough",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.guests.edge",
+      "label": "Through the structure",
+      "help": "Draw the line even where the framework stands in front of the guest"
+    },
+    {
+      "python": "guest_edge_color",
+      "kind": "setting",
+      "key": "guestEdgeColor",
+      "annotation": "str",
+      "default": "#ffffff",
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.guests.edge",
+      "label": "Colour",
+      "help": "The colour of the line traced around each guest."
+    },
+    {
+      "python": "guest_edge_width",
+      "kind": "setting",
+      "key": "guestEdgeWidth",
+      "annotation": "float",
+      "default": 0.06,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.guests.edge",
+      "label": "Width",
+      "help": "How far the line stands outside the guest"
+    },
+    {
+      "python": "guest_edge_opacity",
+      "kind": "setting",
+      "key": "guestEdgeOpacity",
+      "annotation": "float",
+      "default": 1,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.atoms.guests.edge",
+      "label": "Opacity",
+      "help": "The line's own opacity, which does not follow the guest's"
+    },
+    {
+      "python": "transition",
+      "kind": "setting",
+      "key": "transition",
+      "annotation": "Literal[\"morph\", \"cut\"]",
+      "default": "morph",
+      "scope": "live",
+      "app": "Scene",
+      "label": "Transition",
+      "help": "How a discrete step between structures is drawn."
+    },
+    {
+      "python": "transition_duration",
+      "kind": "setting",
+      "key": "transitionDuration",
+      "annotation": "float",
+      "default": 600,
+      "scope": "live",
+      "app": "Scene",
+      "label": "Transition duration",
+      "help": "The duration of a step taken by hand, in milliseconds."
+    },
+    {
+      "python": "playback_path",
+      "kind": "setting",
+      "key": "playbackPath",
+      "annotation": "Literal[\"curve\", \"straight\"]",
+      "default": "curve",
+      "scope": "live",
+      "app": "Scene",
+      "label": "Playback path",
+      "help": "The path drawn between the samples of a sequence."
+    },
+    {
+      "python": "property_series",
+      "kind": "setting",
+      "key": "propertySeries",
+      "annotation": "Literal[\"energy\", \"fmax\", \"frms\", \"pressure\"]",
+      "default": "energy",
+      "scope": "figure",
+      "app": "Properties",
+      "label": "Property series",
+      "help": "Choose which quantity is plotted over the frames."
+    },
+    {
+      "python": "property_relative",
+      "kind": "setting",
+      "key": "propertyRelative",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Properties",
+      "label": "From the first frame",
+      "help": "Energy measured from the first frame's, as a band's barrier is read"
+    },
+    {
+      "python": "show_cavities",
+      "kind": "setting",
+      "key": "showCavities",
+      "annotation": "bool",
+      "default": false,
+      "scope": "figure",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Show cavities",
+      "help": "Draw the cavity markers reported by the search."
+    },
+    {
+      "python": "cavity_mode",
+      "kind": "setting",
+      "key": "cavityMode",
+      "annotation": "Literal[\"spheres\", \"regions\", \"channels\"]",
+      "default": "spheres",
+      "scope": "figure",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Cavity mode",
+      "help": "Draw each cavity as its largest sphere, as the region of space it owns, or as the empty channel left in a solid filling the rest."
+    },
+    {
+      "python": "cavity_accuracy",
+      "kind": "setting",
+      "key": "cavityAccuracy",
+      "annotation": "Literal[\"low\", \"medium\", \"exact\"]",
+      "default": "low",
+      "scope": "opening",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Accuracy",
+      "help": "How closely the session searches: low and medium read spheres and regions off one 0.6 or 0.35 Å grid; exact is the full search. Changing it searches again."
+    },
+    {
+      "python": "channel_wall_color",
+      "kind": "setting",
+      "key": "channelWallColor",
+      "annotation": "str",
+      "default": "#9aa4ae",
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Channel wall colour",
+      "help": "The colour of the solid the channels are cut through."
+    },
+    {
+      "python": "cavity_style",
+      "kind": "setting",
+      "key": "cavityStyle",
+      "annotation": "Literal[\"blur\", \"acrylic\", \"solid\"]",
+      "default": "blur",
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Cavity style",
+      "help": "Choose how the volume of a cavity is painted."
+    },
+    {
+      "python": "cavity_hides_behind",
+      "kind": "setting",
+      "key": "cavityHidesBehind",
+      "annotation": "bool | None",
+      "default": null,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Hide what is behind",
+      "help": "Let a marker occlude the markers behind it; null follows its style."
+    },
+    {
+      "python": "cavity_opacity",
+      "kind": "setting",
+      "key": "cavityOpacity",
+      "annotation": "float",
+      "default": 0.25,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Fill",
+      "help": "The fill of every marker; a group or cavity fill set below replaces it."
+    },
+    {
+      "python": "cavity_color_by",
+      "kind": "setting",
+      "key": "cavityColorBy",
+      "annotation": "Literal[\"group\", \"size\"]",
+      "default": "group",
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.colors",
+      "label": "Colour by",
+      "help": "One colour per symmetry family, or a colour read off each cavity's free radius"
+    },
+    {
+      "python": "cavity_color_scale",
+      "kind": "setting",
+      "key": "cavityColorScale",
+      "annotation": "Literal[\"viridis\", \"turbo\"]",
+      "default": "viridis",
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.colors",
+      "label": "Scale",
+      "help": "The colours the values are read off, smallest on the left"
+    },
+    {
+      "python": "cavity_color_range",
+      "kind": "setting",
+      "key": "cavityColorRange",
+      "annotation": "tuple[float, float] | None",
+      "default": null,
+      "scope": "live",
+      "app": "Cavities",
+      "label": "Cavity color range",
+      "help": "The part of the colour scale in use, from its first end to its last."
+    },
+    {
+      "python": "cavity_size_spacing",
+      "kind": "setting",
+      "key": "cavitySizeSpacing",
+      "annotation": "Literal[\"linear\", \"log\", \"rank\"]",
+      "default": "linear",
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.colors",
+      "label": "Spacing",
+      "help": "How the radii are spread along the scale; Rank separates close sizes best"
+    },
+    {
+      "python": "cavity_size_range",
+      "kind": "setting",
+      "key": "cavitySizeRange",
+      "annotation": "tuple[float, float] | None",
+      "default": null,
+      "scope": "live",
+      "app": "Cavities",
+      "label": "Cavity size range",
+      "help": "The free radii at the two ends of the size scale."
+    },
+    {
+      "python": "cavity_border_mode",
+      "kind": "setting",
+      "key": "cavityBorderMode",
+      "annotation": "Literal[\"rim\", \"none\"]",
+      "default": "rim",
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Border",
+      "help": "Trace the marker's edge with an outline, or leave it plain"
+    },
+    {
+      "python": "cavity_border_width",
+      "kind": "setting",
+      "key": "cavityBorderWidth",
+      "annotation": "float",
+      "default": 0.08,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Width",
+      "help": "Width of the outline outside the marker"
+    },
+    {
+      "python": "cavity_border_opacity",
+      "kind": "setting",
+      "key": "cavityBorderOpacity",
+      "annotation": "float",
+      "default": 0.65,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Opacity",
+      "help": "Outline opacity, independent of the marker fill"
+    },
+    {
+      "python": "region_outline",
+      "kind": "setting",
+      "key": "regionOutline",
+      "annotation": "Literal[\"edges\", \"silhouette\", \"none\"]",
+      "default": "edges",
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Outline",
+      "help": "Line each region's edges as a drawing would: Edges adds folds and cut faces to the silhouette"
+    },
+    {
+      "python": "region_outline_width",
+      "kind": "setting",
+      "key": "regionOutlineWidth",
+      "annotation": "float",
+      "default": 2,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Outline width",
+      "help": "Width of the outline on screen"
+    },
+    {
+      "python": "region_outline_color",
+      "kind": "setting",
+      "key": "regionOutlineColor",
+      "annotation": "str | None",
+      "default": null,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Outline colour",
+      "help": "One colour for every outline, instead of each region's own darkened"
+    },
+    {
+      "python": "region_outline_opacity",
+      "kind": "setting",
+      "key": "regionOutlineOpacity",
+      "annotation": "float",
+      "default": 1,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Outline opacity",
+      "help": "Opacity of the outline, independent of the fill"
+    },
+    {
+      "python": "cavity_blend",
+      "kind": "setting",
+      "key": "cavityBlend",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Blend overlaps",
+      "help": "Let markers show through one another instead of hiding what is behind"
+    },
+    {
+      "python": "cavity_probe_radius",
+      "kind": "setting",
+      "key": "cavityProbeRadius",
+      "annotation": "float",
+      "default": 0,
+      "scope": "figure",
+      "app": "Cavities",
+      "label": "Cavity probe radius",
+      "help": "The radius of the smallest sphere a cavity has to admit."
+    },
+    {
+      "python": "cavity_top_k",
+      "kind": "setting",
+      "key": "cavityTopK",
+      "annotation": "float",
+      "default": 0,
+      "scope": "figure",
+      "app": "Cavities",
+      "group": "cavity.probe",
+      "label": "Top k",
+      "help": "Keep only this many of the cavities that clear the floor, ranked by free radius; 0 keeps every one of them, and nothing is searched again either way"
+    },
+    {
+      "python": "find_cavities_on_open",
+      "kind": "setting",
+      "key": "findCavitiesOnOpen",
+      "annotation": "bool",
+      "default": false,
+      "scope": "opening",
+      "app": "Cavities",
+      "label": "Find cavities on open",
+      "help": "Search each scene that arrives without cavities once, using the kernel."
+    },
+    {
+      "python": "label_cavities",
+      "kind": "setting",
+      "key": "labelCavities",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.labels",
+      "label": "Label cavities",
+      "help": "Name each cavity marker with its label."
+    },
+    {
+      "python": "cavity_label_opacity",
+      "kind": "setting",
+      "key": "cavityLabelOpacity",
+      "annotation": "float",
+      "default": 1,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.labels",
+      "label": "Tag opacity",
+      "help": "How solid the badge behind a name is; turned down, the structure shows through it"
+    },
+    {
+      "python": "labels_in_front",
+      "kind": "setting",
+      "key": "labelsInFront",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.labels",
+      "label": "Always in front",
+      "help": "Draw labels over the scene instead of on the marker"
+    },
+    {
+      "python": "label_periodic_cavities",
+      "kind": "setting",
+      "key": "labelPeriodicCavities",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.labels",
+      "label": "Name neighbour copies",
+      "help": "Also name the markers repeated into the neighbouring cells"
+    },
+    {
+      "python": "show_periodic_cavities",
+      "kind": "setting",
+      "key": "showPeriodicCavities",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Cavities",
+      "group": "cavities.copies",
+      "label": "Into neighbouring cells",
+      "help": "One copy of every cavity in each cell the lattice repeat draws"
+    },
+    {
+      "python": "show_boundary_cavity_images",
+      "kind": "setting",
+      "key": "showBoundaryCavityImages",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Cavities",
+      "group": "cavities.copies",
+      "label": "Across cell faces",
+      "help": "A marker reaching past a face is drawn on both sides of it, as a molecule is"
+    },
+    {
+      "python": "periodic_cavity_opacity",
+      "kind": "setting",
+      "key": "periodicCavityOpacity",
+      "annotation": "float | None",
+      "default": null,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.copies",
+      "label": "Pin fill",
+      "help": "Otherwise a copy fades with the cell it sits in"
+    },
+    {
+      "python": "periodic_cavity_border_width",
+      "kind": "setting",
+      "key": "periodicCavityBorderWidth",
+      "annotation": "float | None",
+      "default": null,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.copies",
+      "label": "Copy width",
+      "help": "The outline width of a repeated marker; off keeps the original's."
+    },
+    {
+      "python": "periodic_cavity_border_opacity",
+      "kind": "setting",
+      "key": "periodicCavityBorderOpacity",
+      "annotation": "float | None",
+      "default": null,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.copies",
+      "label": "Copy outline opacity",
+      "help": "The outline opacity of a repeated marker; off fades it with its own fill."
+    },
+    {
+      "python": "show_polyhedra",
+      "kind": "setting",
+      "key": "showPolyhedra",
+      "annotation": "bool",
+      "default": false,
+      "scope": "figure",
+      "app": "Structure",
+      "group": "structure.polyhedra",
+      "label": "Show polyhedra",
+      "help": "Draw a solid around each framework node with enough corners to enclose one."
+    },
+    {
+      "python": "polyhedra_opacity",
+      "kind": "setting",
+      "key": "polyhedraOpacity",
+      "annotation": "float",
+      "default": 0.85,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.polyhedra",
+      "label": "Fill",
+      "help": "How solid a polyhedron in the cell under study is drawn"
+    },
+    {
+      "python": "show_volume",
+      "kind": "setting",
+      "key": "showVolume",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Structure",
+      "group": "structure.volume",
+      "label": "Show density",
+      "help": "Draw the probability density the scene carries"
+    },
+    {
+      "python": "volume_mode",
+      "kind": "setting",
+      "key": "volumeMode",
+      "annotation": "Literal[\"cloud\", \"surface\", \"contours\"]",
+      "default": "surface",
+      "scope": "figure",
+      "app": "Structure",
+      "group": "structure.volume",
+      "label": "Mode",
+      "help": "A cloud of dots, nested surfaces at fractions of the peak, or contour lines on a lattice plane"
+    },
+    {
+      "python": "volume_opacity",
+      "kind": "setting",
+      "key": "volumeOpacity",
+      "annotation": "float",
+      "default": 0.35,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.volume",
+      "label": "Opacity",
+      "help": "Each dot's and each surface sheet's alpha"
+    },
+    {
+      "python": "smooth_motion",
+      "kind": "setting",
+      "key": "smoothMotion",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.motion",
+      "label": "Smooth motion",
+      "help": "Draw a run whose cell changes in its cell fitted by a damped spline, each atom at its own place in the cell, so the cell's frame-to-frame shake goes; the file is not changed"
+    },
+    {
+      "python": "smooth_motion_damping",
+      "kind": "setting",
+      "key": "smoothMotionDamping",
+      "annotation": "int",
+      "default": 10,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.motion",
+      "label": "Damping",
+      "help": "A change of the cell faster than this many frames is smoothed out; a slower one is kept"
+    },
+    {
+      "python": "volume_color",
+      "kind": "setting",
+      "key": "volumeColor",
+      "annotation": "str",
+      "default": "#c2255c",
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.volume",
+      "label": "Colour",
+      "help": "The density's one colour"
+    },
+    {
+      "python": "polyhedra_color",
+      "kind": "setting",
+      "key": "polyhedraColor",
+      "annotation": "str | None",
+      "default": null,
+      "scope": "live",
+      "app": "Structure",
+      "group": "structure.polyhedra",
+      "label": "One colour",
+      "help": "Otherwise each node is the colour of the atom at its centre"
+    },
+    {
+      "python": "background_color",
+      "kind": "setting",
+      "key": "background",
+      "annotation": "str",
+      "default": "#ffffff",
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Background",
+      "help": "The colour the scene is drawn on."
+    },
+    {
+      "python": "camera_projection",
+      "kind": "setting",
+      "key": "projection",
+      "annotation": "Literal[\"perspective\", \"orthographic\"]",
+      "default": "orthographic",
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.camera",
+      "label": "Projection",
+      "help": "Perspective shrinks what is far away; orthographic draws it head-on at one scale."
+    },
+    {
+      "python": "scroll",
+      "kind": "setting",
+      "key": "scroll",
+      "annotation": "Literal[\"auto\", \"zoom\", \"pan\"]",
+      "default": "auto",
+      "scope": "live",
+      "app": "Settings › Interaction",
+      "group": "interaction.scroll",
+      "label": "Two fingers",
+      "help": "How the scene reads a scroll it takes, from a wheel or two fingers on a trackpad"
+    },
+    {
+      "python": "plain_scroll",
+      "kind": "setting",
+      "key": "plainScroll",
+      "annotation": "Literal[\"auto\", \"page\", \"scene\"]",
+      "default": "auto",
+      "scope": "live",
+      "app": "Settings › Interaction",
+      "group": "interaction.scroll",
+      "label": "Scroll",
+      "help": "Whose a plain scroll over the scene is"
+    },
+    {
+      "python": "ctrl_scroll",
+      "kind": "setting",
+      "key": "ctrlScroll",
+      "annotation": "Literal[\"zoom\", \"pan\"]",
+      "default": "zoom",
+      "scope": "live",
+      "app": "Settings › Interaction",
+      "group": "interaction.scroll",
+      "label": "Ctrl scroll",
+      "help": "What a scroll with Ctrl held does; a trackpad pinch does the same."
+    },
+    {
+      "python": "alt_scroll",
+      "kind": "setting",
+      "key": "altScroll",
+      "annotation": "Literal[\"fog\", \"off\"]",
+      "default": "fog",
+      "scope": "live",
+      "app": "Settings › Interaction",
+      "group": "interaction.scroll",
+      "label": "Alt scroll",
+      "help": "What a scroll with Alt held does; off passes it on as a plain scroll."
+    },
+    {
+      "python": "rotate_about",
+      "kind": "setting",
+      "key": "rotateAbout",
+      "annotation": "Literal[\"center\", \"pointer\"]",
+      "default": "center",
+      "scope": "live",
+      "app": "Settings › Interaction",
+      "group": "interaction.drag",
+      "label": "Rotate about",
+      "help": "What a drag turns the scene around"
+    },
+    {
+      "python": "twist",
+      "kind": "setting",
+      "key": "twist",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Settings › Interaction",
+      "group": "interaction.drag",
+      "label": "Twist to roll",
+      "help": "Turning two fingers spins the scene in the plane of the screen"
+    },
+    {
+      "python": "axes",
+      "kind": "setting",
+      "key": "axes",
+      "annotation": "bool | str | Mapping[str, Any]",
+      "default": {
+        "show": true,
+        "labels": "abc",
+        "anchor": "picture",
+        "corner": "bottom-left",
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "size": 112,
+        "unit": "px",
+        "margin": 12,
+        "ink": "none"
+      },
+      "scope": "live",
+      "app": "Scene",
+      "label": "Axes",
+      "help": "Choose the directions, position and size of the axis display."
+    },
+    {
+      "python": "show_outline",
+      "kind": "setting",
+      "key": "showOutline",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Outline",
+      "help": "Draw a contour around each atom, so overlapping spheres stay apart"
+    },
+    {
+      "python": "fog",
+      "kind": "setting",
+      "key": "fog",
+      "annotation": "float",
+      "default": 1,
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Depth fog",
+      "help": "How much of itself the back of the structure keeps; the haze thickens with depth rather than cutting off"
+    },
+    {
+      "python": "auto_spin",
+      "kind": "setting",
+      "key": "spin",
+      "annotation": "bool",
+      "default": false,
+      "scope": "figure",
+      "app": "Scene",
+      "group": "scene.camera",
+      "label": "Spin",
+      "help": "Turn the scene slowly about the vertical axis."
+    },
+    {
+      "python": "remember_settings",
+      "kind": "setting",
+      "key": "rememberSettings",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Settings › Preferences",
+      "label": "Auto-save settings",
+      "help": "Save every setting as it is changed (fog, outlines, colours, the camera), so this structure reopens as you left it and new ones start that way"
+    },
+    {
+      "python": "sync_settings",
+      "kind": "setting",
+      "key": "syncSettings",
+      "annotation": "Literal[\"off\", \"style\", \"all\"]",
+      "default": "style",
+      "scope": "live",
+      "app": "Settings › Preferences",
+      "label": "Share across viewers",
+      "help": "Send a setting changed here to every other viewer that is open, and take theirs"
+    },
+    {
+      "python": "image_scale",
+      "kind": "setting",
+      "key": "imageScale",
+      "annotation": "float",
+      "default": 2,
+      "scope": "live",
+      "app": "Export",
+      "label": "Image scale",
+      "help": "How far the canvas is enlarged for a capture, and for that capture alone."
+    },
+    {
+      "python": "image_transparent",
+      "kind": "setting",
+      "key": "imageTransparent",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Export",
+      "label": "Image transparent",
+      "help": "Leave the background out of the saved picture."
+    },
+    {
+      "python": "image_crop",
+      "kind": "setting",
+      "key": "imageCrop",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Export",
+      "label": "Image crop",
+      "help": "Trim the saved picture to what the scene drew."
+    },
+    {
+      "python": "margin",
+      "kind": "setting",
+      "key": "imageMargin",
+      "annotation": "float",
+      "default": 8,
+      "scope": "live",
+      "app": "Export",
+      "label": "Image margin",
+      "help": "The space a cropped picture keeps around what it drew."
+    },
+    {
+      "python": "center_box",
+      "kind": "setting",
+      "key": "centerBox",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Export",
+      "label": "Center box",
+      "help": "Widen a cropped picture so the lattice box stands in its middle."
+    },
+    {
+      "python": "panel_open",
+      "kind": "setting",
+      "key": "panelOpen",
+      "annotation": "bool",
+      "default": true,
+      "scope": "opening",
+      "app": "Scene",
+      "label": "Panel open",
+      "help": "Open or close the settings panel."
+    },
+    {
+      "python": "panel_width",
+      "kind": "setting",
+      "key": "panelWidth",
+      "annotation": "float",
+      "default": 400,
+      "scope": "opening",
+      "app": "Scene",
+      "label": "Panel width",
+      "help": "The width of the floating settings panel, in pixels."
+    },
+    {
+      "python": "show_panel_toggle",
+      "kind": "setting",
+      "key": "showPanelToggle",
+      "annotation": "bool",
+      "default": true,
+      "scope": "opening",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Panel button",
+      "help": "Show the button that reopens this panel"
+    },
+    {
+      "python": "show_title",
+      "kind": "setting",
+      "key": "showTitle",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Scene",
+      "group": "scene.title",
+      "label": "Show title",
+      "help": "Draw the scene title on the picture."
+    },
+    {
+      "python": "show_chrome",
+      "kind": "setting",
+      "key": "showChrome",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Scene",
+      "label": "Show chrome",
+      "help": "Show the viewer controls over the picture."
+    },
+    {
+      "python": "theme",
+      "kind": "scene",
+      "annotation": "Literal[\"light\", \"dark\", \"print\"]",
+      "app": "Scene",
+      "label": "Theme",
+      "help": "Sets the background, cell edges and guest edges at once."
+    },
+    {
+      "python": "cavity_overrides",
+      "kind": "scene",
+      "annotation": "Mapping[str, CavityOverride]",
+      "app": "Cavities",
+      "label": "Group and cavity style",
+      "help": "Colour, fill opacity and visibility per family (\"A\") or per cavity (\"A1\"); a cavity's entry wins over its family's."
+    },
+    {
+      "python": "cavity_tolerance",
+      "kind": "scene",
+      "annotation": "float",
+      "app": "Cavities",
+      "label": "Tolerance",
+      "help": "The symmetry tolerance in ångström the cavities are grouped into families at; one of the values the search measured."
+    },
+    {
+      "python": "poses",
+      "kind": "scene",
+      "annotation": "Mapping[str, Pose]",
+      "app": "Cavities",
+      "label": "Guest pose",
+      "help": "Each guest's rotation in degrees and shift in ångström, keyed by the cavity label it sits in."
+    },
+    {
+      "python": "box",
+      "kind": "scene",
+      "annotation": "Any",
+      "app": "Structure",
+      "label": "Lattice box",
+      "help": "Where the lattice box stands, as an origin, a site to centre on, or the box mapping the Lattice box page shows."
+    },
+    {
+      "python": "camera_angles",
+      "kind": "camera",
+      "annotation": "tuple[float, float, float]",
+      "app": "Scene",
+      "label": "Camera",
+      "help": "The view the scene opens at, measured from the framing it would otherwise open at."
+    },
+    {
+      "python": "camera_offset",
+      "kind": "camera",
+      "annotation": "tuple[float, float, float]",
+      "app": "Scene",
+      "label": "Camera",
+      "help": "The view the scene opens at, measured from the framing it would otherwise open at."
+    },
+    {
+      "python": "camera_zoom",
+      "kind": "camera",
+      "annotation": "float",
+      "app": "Scene",
+      "label": "Camera",
+      "help": "The view the scene opens at, measured from the framing it would otherwise open at."
+    },
+    {
+      "python": "camera_view",
+      "kind": "camera",
+      "annotation": "Literal[\"x\", \"y\", \"z\", \"iso\"]",
+      "app": "Scene",
+      "label": "Look along",
+      "help": "Open looking down x, y or z, or at the isometric view; camera_angles, when given, are used instead."
+    },
+    {
+      "python": "camera_fit",
+      "kind": "camera",
+      "annotation": "Literal[\"all\", \"central\"]",
+      "app": "Scene",
+      "label": "Fit",
+      "help": "Open framing everything drawn, or only the central cell."
+    }
+  ],
+  "controls": {
+    "atom-drawing": {
+      "kind": "setting",
+      "python": [
+        "atom_radii",
+        "atom_scale",
+        "stick_radius"
+      ],
+      "app": "Structure",
+      "label": "Atoms and bonds",
+      "help": "The drawing presets and the atom and bond switches write these three settings."
+    },
+    "axes-show": {
+      "kind": "setting",
+      "python": [
+        "axes"
+      ],
+      "app": "Scene",
+      "label": "Axes",
+      "help": "axes=False hides the axis display; a corner name or a mapping places it."
+    },
+    "theme": {
+      "kind": "setting",
+      "python": [
+        "theme"
+      ],
+      "app": "Scene",
+      "label": "Theme",
+      "help": "Sets the background, cell edges and guest edges at once.",
+      "type": "Literal[\"light\", \"dark\", \"print\"]"
+    },
+    "cavity-overrides": {
+      "kind": "scene",
+      "python": [
+        "cavity_overrides"
+      ],
+      "app": "Cavities",
+      "label": "Group and cavity style",
+      "help": "Colour, fill opacity and visibility per family (\"A\") or per cavity (\"A1\"); a cavity's entry wins over its family's.",
+      "type": "Mapping[str, CavityOverride]"
+    },
+    "cavity-tolerance": {
+      "kind": "scene",
+      "python": [
+        "cavity_tolerance"
+      ],
+      "app": "Cavities",
+      "label": "Tolerance",
+      "help": "The symmetry tolerance in ångström the cavities are grouped into families at; one of the values the search measured.",
+      "type": "float"
+    },
+    "guest-pose": {
+      "kind": "scene",
+      "python": [
+        "poses"
+      ],
+      "app": "Cavities",
+      "label": "Guest pose",
+      "help": "Each guest's rotation in degrees and shift in ångström, keyed by the cavity label it sits in.",
+      "type": "Mapping[str, Pose]"
+    },
+    "title": {
+      "kind": "scene",
+      "python": [
+        "title"
+      ],
+      "app": "Scene",
+      "label": "Title",
+      "help": "The caption drawn on the scene.",
+      "type": "str"
+    },
+    "box": {
+      "kind": "setting",
+      "python": [
+        "box"
+      ],
+      "app": "Structure",
+      "label": "Lattice box",
+      "help": "Where the lattice box stands, as an origin, a site to centre on, or the box mapping the Lattice box page shows.",
+      "type": "Any"
+    },
+    "cut": {
+      "kind": "setting",
+      "python": [
+        "cut"
+      ],
+      "app": "Structure",
+      "label": "Cut plane",
+      "help": "The plane that clips the drawn structure, as (h, k, l) or a mapping with hkl and distance.",
+      "type": "Any"
+    },
+    "camera": {
+      "kind": "camera",
+      "python": [
+        "camera_angles",
+        "camera_offset",
+        "camera_zoom"
+      ],
+      "app": "Scene",
+      "label": "Camera",
+      "help": "The view the scene opens at, measured from the framing it would otherwise open at."
+    },
+    "camera-view": {
+      "kind": "camera",
+      "python": [
+        "camera_view"
+      ],
+      "app": "Scene",
+      "label": "Look along",
+      "help": "Open looking down x, y or z, or at the isometric view; camera_angles, when given, are used instead.",
+      "type": "Literal[\"x\", \"y\", \"z\", \"iso\"]"
+    },
+    "camera-fit": {
+      "kind": "camera",
+      "python": [
+        "camera_fit"
+      ],
+      "app": "Scene",
+      "label": "Fit",
+      "help": "Open framing everything drawn, or only the central cell.",
+      "type": "Literal[\"all\", \"central\"]"
+    },
+    "search": {
+      "kind": "panel",
+      "python": [],
+      "app": "Panel",
+      "label": "Search all settings",
+      "help": "Finds a setting; it changes nothing."
+    },
+    "navigate": {
+      "kind": "panel",
+      "python": [],
+      "app": "Panel",
+      "label": "Pages and lists",
+      "help": "Opens a page, a cavity or a list; it changes nothing."
+    },
+    "explain": {
+      "kind": "panel",
+      "python": [],
+      "app": "Panel",
+      "label": "Help",
+      "help": "Shows what a control does."
+    },
+    "copy": {
+      "kind": "panel",
+      "python": [],
+      "app": "Panel",
+      "label": "Copy",
+      "help": "Copies a reading or a Python call to the clipboard."
+    },
+    "save": {
+      "kind": "panel",
+      "python": [],
+      "app": "Export",
+      "label": "Save and download",
+      "help": "Writes a file through the browser; Python has save_structure and save_model."
+    },
+    "restore-defaults": {
+      "kind": "panel",
+      "python": [],
+      "app": "Scene",
+      "label": "Restore defaults",
+      "help": "Resets every setting; a call that names nothing opens at the defaults."
+    },
+    "selection": {
+      "kind": "panel",
+      "python": [],
+      "app": "Selection",
+      "label": "Picking and finding atoms",
+      "help": "Picks and measures atoms on screen; Python reads them with view.selection."
+    },
+    "playback": {
+      "kind": "panel",
+      "python": [],
+      "app": "Scene",
+      "label": "Transition",
+      "help": "How a step between frames is drawn, set with transition and the playback settings."
+    }
+  }
+}

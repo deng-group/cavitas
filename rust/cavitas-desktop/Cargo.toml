@@ -1,0 +1,24 @@
+[package]
+name = "cavitas-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+[features]
+default = []
+window = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build", "dep:cavitas-agent"]
+[dependencies]
+cavitas-core.workspace = true
+cavitas-io.workspace = true
+cavitas-store.workspace = true
+cavitas-scene = { path = "../cavitas-scene" }
+cavitas-geometry.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+tauri = { version = "2", optional = true, features = ["macos-private-api"] }
+cavitas-agent = { path = "../cavitas-agent", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
+[build-dependencies]
+tauri-build = { version = "2", optional = true , features = [] }

@@ -1,0 +1,114 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "cavitas",
+  "version": "0.2.0",
+  "identifier": "org.cavitas.desktop",
+  "build": {
+    "frontendDist": "../../desktop/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "cavitas",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 360,
+        "minHeight": 280,
+        "dragDropEnabled": true,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost cavitas: http://cavitas.localhost https://cavitas.localhost http://127.0.0.1:* http://localhost:* http://[::1]:*; worker-src 'self' blob:",
+      "capabilities": [
+        "main"
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "shortDescription": "Periodic structures and MD trajectories",
+    "category": "Education",
+    "license": "MIT",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "../THIRD-PARTY.md",
+      "../cavitas-io/LICENSE-megane",
+      "../../cavitas/studio/assets/THIRD-PARTY.md",
+      "../LICENSE-pymatgen",
+      "../../skill/SKILL.md"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "cif",
+          "mmcif"
+        ],
+        "name": "Crystallographic Information File",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "vasp",
+          "poscar",
+          "contcar"
+        ],
+        "name": "VASP structure",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "xyz",
+          "extxyz"
+        ],
+        "name": "XYZ coordinates",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "pdb",
+          "ent"
+        ],
+        "name": "Protein Data Bank",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "data",
+          "lmp",
+          "dump",
+          "lammpstrj",
+          "lammpsdump"
+        ],
+        "name": "LAMMPS data or trajectory",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "xtc"
+        ],
+        "name": "GROMACS XTC trajectory",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "traj"
+        ],
+        "name": "ASE trajectory",
+        "role": "Viewer"
+      }
+    ],
+    "externalBin": [
+      "binaries/cavitas"
+    ]
+  }
+}

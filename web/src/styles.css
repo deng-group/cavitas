@@ -1,0 +1,2288 @@
+@import "tailwindcss";
+
+/*
+ * A single floating instrument panel over a full-bleed scene.
+ *
+ * The scene owns the whole window; the panel is a pane of frosted glass laid on
+ * top of it, so nothing is ever cut off by chrome and the canvas never has to be
+ * resized when the panel moves. Colour follows OpenAI's palette — paper, ash,
+ * three greys of ink, and hairlines defined as translucent black so they sit on
+ * glass rather than on a colour. Controls are pill-shaped, buttons and icons
+ * carry no border, and hover is a whisper of black rather than an outline.
+ * Numbers are set in a monospace face with tabular figures so a column of angles
+ * stops jittering as it is typed.
+ *
+ * The shapes follow the same system: every control is a pill, and a card takes
+ * the 6px radius that reads as architectural rather than friendly. Nothing is
+ * elevated by a shadow inside the panel — hairlines and whitespace carry the
+ * structure, and the one filled black control on a surface is the action that
+ * leaves a file behind.
+ */
+@theme {
+  --color-canvas: #ffffff;
+  --color-surface: #ffffff;
+  --color-raised: #ffffff;
+  --color-ash: #f1f1f1;
+  --color-sunken: #f1f1f1;
+  --color-whisper: rgb(0 0 0 / 0.04);
+  --color-line: rgb(0 0 0 / 0.12);
+  --color-line-soft: rgb(0 0 0 / 0.07);
+  --color-line-strong: rgb(0 0 0 / 0.24);
+  --color-ink: #000000;
+  --color-ink-muted: #666666;
+  --color-ink-faint: #8f8f8f;
+  --color-ink-strong: #000000;
+  --color-ink-strong-hover: #282828;
+  /* Every icon of the workbench, one solid near-black rather than a grey (user, 2026-11-06: "make icons in the workbench
+     solid color I feel like they are a bit gray right now and see if u can make them feel more premium"). */
+  --color-icon: #1d1d1f;
+  --color-focus: #000000;
+  /* The light chrome ink used sparingly when a scene accent is too dark for
+     the adaptive faint edge. It is near-white like the button glyphs in the
+     dark treatment, but avoids a pure white halo. */
+  --color-gizmo-light: #f5f5f7;
+
+  --color-danger: #a12b26;
+
+  --font-sans:
+    "OpenAI Sans", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui,
+    sans-serif;
+  --font-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 24px;
+}
+
+:root {
+  /* One glass recipe, so every floating surface reads as the same material. */
+  --glass-fill: rgb(255 255 255 / 0.74);
+  --glass-edge: rgb(0 0 0 / 0.09);
+  --glass-blur: 28px;
+  /* With a hairline of light along the top edge, as a pane of glass catches it (user, 2026-11-06: "make the main work
+     bench look more premium"). */
+  --glass-lift: rgb(0 0 0 / 0.02) 0 4px 6px 0, rgb(0 0 0 / 0.05) 0 0 2px 0,
+    rgb(0 0 0 / 0.06) 0 16px 48px -12px, inset 0 0.5px 0 0 rgb(255 255 255 / 0.35);
+  --control-shadow: rgb(0 0 0 / 0.14) 0 1px 2px;
+
+  /* The panel keeps the scene's colour, but not its geometry: a translucent
+     veil protects the controls while the blur softens atoms, bonds, and labels
+     into broad colour fields without erasing every trace of the scene. */
+  --panel-fill: rgb(255 255 255 / 0.62);
+  --panel-blur: 64px;
+
+  /* Exponential ease-out: quick to leave, slow to land. No overshoot. */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 300ms;
+
+  /* The panel's distance from the window edge, and the header padding that sits
+     inside it. Both the frame and the floating toggle read them, so the toggle
+     stands on the exact box the close button occupies when the panel is open —
+     the icon then stays put and only its glyph changes. */
+  /* In px, not rem: a split page's row and its panes' corners are placed by
+     different documents, and in px they agree whatever each one's rem is.
+     `shell/chrome.ts` and `shell/pane.ts` say the same numbers. */
+  --panel-inset: 12px;
+  --panel-header-pad: 7px;
+  /* The hairline a floating pane wears. It is in the toggles' arithmetic
+     because a header's inner corner is inside it. */
+  --glass-edge-w: 1px;
+
+  /* A floating control's box, and the gap between two of them. The list's
+     toggle, the transport, the stepper and the window's control keep one box
+     and one gap apart, and so does the pane's fill badge from the panel's
+     toggle, so a row of these reads as one row whichever corner it is in. */
+  --corner-btn: 36px;
+  --corner-gap: 5px;
+  --corner-btn-half: 18px;
+  /* The playhead stands in a column of its own, the width of the buttons in
+     the row above it and on the same vertical line, because it is the same kind
+     of thing: something to take hold of. */
+  --rail-col: var(--corner-btn);
+  /* The orientation triad's box, read here as well as by the gizmo itself, so
+     the bar and the triad can be laid out against each other. */
+  --gizmo-size: 112px;
+  /* Inside the cylinder: the cap it keeps at each end, and the grip's height. */
+  --rail-pad: 12px;
+  --rail-grip: 26px;
+  /* The transport capsule is exactly two of the row's buttons and the gap
+     between them, cut straight down the middle: it stands in a row of circles
+     and takes a whole number of their slots rather than a width of its own. */
+  --playback-split-w: calc(var(--corner-btn) * 2 + var(--corner-gap));
+  /* Both glyphs lean a tenth of their half towards the cut, so the pair reads
+     as one control with a seam rather than as two glyphs a long way apart. */
+  --playback-split-lean: calc((var(--playback-split-w) - 1px) / 2 * 0.1);
+  /* Where a corner's floating controls begin: the pane's inset, its own
+     hairline and the header's padding — which is where a header's own collapse
+     control stands while the surface is open, in the same box, so the glyph
+     swaps rather than moves. Written once, because leaving the hairline out of
+     that sum is a pixel of drift and a landmark may not have one. */
+  --corner-x: calc(var(--panel-inset) + var(--glass-edge-w) + var(--panel-header-pad));
+
+  /* Named layers, so nothing is ever given an arbitrary z-index. */
+  --z-scene: 0;
+  /* A split's own input over a pane's scene: above the pane frames (1), below every overlay. */
+  --z-input: 2;
+  --z-overlay: 10;
+  --z-panel: 20;
+  --z-popover: 30;
+}
+
+/* Below 640px the panel is the window, so its frame sits on the edge and the
+   toggle follows it in. Kept out of a layer so it beats the base value. */
+@media (width < 40rem) {
+  :root:not([data-split]) {
+    --panel-inset: 0px;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
+
+  html,
+  body,
+  #cavitas-root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "calt" on, "liga" on;
+    font-size: 13px;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--color-ink);
+  }
+
+  ::selection {
+    background: var(--color-ink);
+    color: var(--color-surface);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
+  }
+
+  /* The stepper arrows compete with the keyboard stepping the fields provide,
+     and they steal horizontal room a three-column triplet does not have. */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+
+  /*
+   * A scrollbar may not change the width of what it is scrolling.
+   *
+   * A list that grows past its pane takes one in, and the rows below it lose ten
+   * pixels the moment it appears — under a pointer already dragging a slider,
+   * which then jumps, because the track it is dragging along has just been
+   * re-laid-out beneath it. The appearance of an indicator cannot be allowed to
+   * change the answer a drag gives, so every scrolling surface in the panel
+   * holds the gutter open whether it is scrolling or not: see `.scroll-stable`,
+   * which sets `overflow-y: scroll` itself: an element wearing it carries no
+   * `overflow-y-auto`, since a utility would win over it.
+   */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--color-ink) 14%, transparent);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--color-ink) 26%, transparent);
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /*
+   * A pane that scrolls, laid out as though it always did.
+   *
+   * The gutter is held open whether or not there is anything to scroll, so a
+   * list crossing the height of its pane does not narrow every row in it — and,
+   * more to the point, does not move a slider track out from under a pointer
+   * that is mid-drag. The cost is ten pixels of width that are sometimes empty,
+   * which is a fixed cost; the alternative is an intermittent one, and an
+   * intermittent change of layout is the kind that changes a number the reader
+   * was setting by hand.
+   *
+   * The gutter is held by `overflow-y: scroll`, not by `scrollbar-gutter`
+   * alone. WebKit (Safari, and the WKWebView the Mac app draws in) computes
+   * `scrollbar-gutter: stable` and then lays a body with a styled
+   * `::-webkit-scrollbar` out across the gutter all the same, so every row in
+   * the panel moved ten pixels the moment it began to overflow; Chromium held
+   * it. A scrollbar that is always there is the one rule every engine keeps.
+   * It draws nothing while there is nothing to scroll: the track is
+   * transparent and no thumb is drawn. An overlay scrollbar would have cost no
+   * width, but no engine offers one to a page any more (`overflow: overlay` is
+   * an alias for `auto`), and a hand-drawn one gives up the native thumb's
+   * dragging, paging and keyboard behaviour. `scripts/panel-scrollbar.test.mjs`
+   * holds every level of the panel to this in Chromium and WKWebView.
+   */
+  .scroll-stable {
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+
+  /* Firefox knows no `::-webkit-scrollbar` and would draw its full-width,
+     always-visible track here; give it the thin quiet one instead. Scoped,
+     because in Chromium these two properties switch the styled thumb off. */
+  @supports not selector(::-webkit-scrollbar) {
+    .scroll-stable {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--color-ink) 14%, transparent) transparent;
+    }
+  }
+
+  /* The list's rows begin where the row of controls above them begins: the
+     playhead stands in the column the list toggle stands in, and nothing may
+     sit under it. The 10px taken off is the indent each row gives its own
+     text, so it is the text that lines up rather than the fill behind it. */
+  .strip-list {
+    padding-left: calc(
+      var(--corner-x) - var(--panel-inset) + var(--corner-btn) + var(--corner-gap) * 2 - 10px
+    );
+  }
+
+  /*
+   * `-webkit-backdrop-filter` is written before the unprefixed property in
+   * every rule below, and that order is load-bearing rather than a habit. The
+   * minifier folds a prefixed and an unprefixed declaration of the same
+   * property into one, keeping the prefix set of whichever came last: with the
+   * standard property first, the whole build shipped `-webkit-` alone, and the
+   * panel drew as a plain translucent sheet with the structure legible straight
+   * through the text in every browser that only knows the standard name. The
+   * `@supports` tests below ask about both spellings for the same reason.
+   */
+
+  /* The one floating material: frosted, hairline-edged, softly lifted. */
+  .glass {
+    background: var(--glass-fill);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-lift);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass {
+      background: var(--color-surface);
+    }
+  }
+
+  /* The overlay a plain scroll in a notebook shows; timing from MapLibre GL JS (BSD-3-Clause), see `viewer/scroll-hint.ts`. */
+  .scroll-hint {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1s ease 1s;
+    z-index: 5;
+  }
+
+  .scroll-hint.scroll-hint-show {
+    opacity: 1;
+    transition: opacity 0.05s;
+  }
+
+  .scroll-hint-message {
+    border-radius: 9999px;
+    padding: 0.5rem 1rem;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-ink);
+  }
+
+  /* Inputs are pills, like every other control. */
+  .field-input {
+    @apply w-full min-w-0 rounded-full border border-line bg-raised/60 px-3 py-1
+      font-mono text-xs tabular-nums text-ink;
+    transition:
+      border-color var(--dur-fast) var(--ease),
+      background-color var(--dur-fast) var(--ease);
+  }
+
+  .field-input::placeholder {
+    color: var(--color-ink-faint);
+  }
+
+  .field-input:hover {
+    @apply border-line-strong;
+  }
+
+  .field-input:focus {
+    @apply border-ink bg-raised;
+  }
+
+  .field-input[aria-invalid="true"] {
+    @apply border-danger text-danger;
+  }
+
+  /* The open control once a window has been opened that cannot reach this
+     scene. Still a button, because pressing it again is the first thing its
+     own tooltip asks for -- it only stops claiming that pressing it worked. */
+  .popout-unreachable {
+    @apply text-danger;
+  }
+
+  /* Icon buttons carry no border. A whisper of black is the whole affordance. */
+  .icon-btn {
+    @apply grid shrink-0 place-items-center rounded-full;
+    color: var(--color-icon);
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease),
+      transform var(--dur-fast) var(--ease);
+  }
+
+  .icon-btn:hover {
+    background: var(--color-whisper);
+    color: var(--color-ink);
+  }
+
+  /* Pressed, a button gives a little under the finger, as a physical key does. */
+  .icon-btn:active {
+    transform: scale(0.94);
+  }
+
+  .icon-btn[data-active="true"] {
+    background: var(--color-ash);
+    color: var(--color-ink);
+  }
+
+  /* The sync-all switch says it is on by its icon alone, a whole chain for a
+     broken one: no lighter ground (user, 2026-09-30). */
+  .icon-btn.panel-sync-all[data-active="true"] {
+    background: none;
+    color: var(--color-icon);
+  }
+
+  .icon-btn.panel-sync-all[data-active="true"]:hover {
+    background: var(--color-whisper);
+    color: var(--color-ink);
+  }
+
+  .icon-btn:disabled {
+    @apply pointer-events-none opacity-35;
+  }
+
+  /* A reading rather than a control: it takes the icon button's box so the slot
+     it shares does not shift, and none of its behaviour. Settled is stated in
+     full ink; anything else is stated faintly, because a link being re-made is
+     not news worth colouring the corner of a window over. */
+  .link-badge {
+    @apply pointer-events-none opacity-45;
+  }
+
+  .link-badge[data-health="live"] {
+    @apply text-ink opacity-100;
+  }
+
+  /* The same box as an icon button; its list is the point, so it is pressed
+     only to hold the list open on a touch screen. */
+  .effects-badge {
+    cursor: default;
+  }
+
+  /* A reading, not a control: the same box as an icon button, and nothing to press. */
+  .buffering-badge {
+    cursor: default;
+    pointer-events: auto;
+  }
+
+  /* The ring's reading under it: the effects list's card, never in the pointer's way. */
+  .buffering-tooltip {
+    pointer-events: none;
+  }
+
+  /* A corner's row of what comes and goes, laid out from the corner outwards:
+     `order` is when each arrived, so the first to arrive stands nearest. Each
+     slot is its button and the gap on its outer side, and it is the slot's width
+     that grows and shrinks, so whatever stands past a control slides with it. */
+  .corner-extras {
+    display: flex;
+    flex: none;
+    flex-direction: row-reverse;
+  }
+
+  .appearing {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    width: calc(var(--corner-btn) + var(--corner-gap));
+    transition:
+      width var(--dur) var(--ease),
+      opacity var(--dur) var(--ease);
+  }
+
+  .appearing[data-away] {
+    width: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  @starting-style {
+    .appearing {
+      width: 0;
+      opacity: 0;
+    }
+  }
+
+  /* A line of text beside a row of buttons is centred on its capitals, not on
+     the font's line box, which stands higher over the letters than below them
+     and so set the words above the glyphs they sit beside. The padding is even,
+     so the centre stays on the capitals, and deep enough that the descenders
+     are not cut by the ellipsis's clip. */
+  .scene-title .truncate,
+  .panel-title {
+    text-box: trim-both cap alphabetic;
+    padding-block: 0.3em;
+  }
+
+  /* The panel's home screen: each section a tile, a glyph in a rounded square
+     with its word beneath, the way a phone lists its apps. The square is the
+     icon buttons' whisper with a hairline, so a tile is the panel's own
+     material; four fit across the panel's default width and more rows are
+     made as it narrows. */
+  .home-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: 0.375rem;
+    padding-top: 0.5rem;
+    /* Room for the frame card's button, so no tile scrolls under it. */
+    padding-bottom: calc(36px + var(--panel-header-pad));
+  }
+
+  /* Home's frame card button, in the close button's column, as far from the
+     header as the header is from the top. */
+  .panel-corner {
+    position: absolute;
+    right: var(--panel-header-pad);
+    bottom: var(--panel-header-pad);
+  }
+
+  .home-tile {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    border-radius: var(--radius-lg);
+    padding: 0.375rem;
+    color: var(--color-ink);
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  .home-tile:hover {
+    background: var(--color-whisper);
+  }
+
+  .home-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: var(--color-whisper);
+    box-shadow: inset 0 0 0 1px var(--color-line-soft);
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  .home-tile:hover .home-icon {
+    background: var(--color-line-soft);
+  }
+
+  .home-tile:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .home-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--color-ink);
+  }
+
+  /*
+   * The panel's frame and its pane.
+   *
+   * Width lives in a custom property rather than an inline `width`, so the
+   * narrow-screen rule below can take it over — an inline width would beat any
+   * stylesheet, and the drag handle writes the same property for the same
+   * reason. Under 640px the panel stops being a floating card and becomes the
+   * whole window: at that size a 320px card beside a 40px sliver of scene serves
+   * neither, and every control here is already sized for one thumb.
+   */
+  .panel-frame {
+    position: absolute;
+    inset: 0 0 0 auto;
+    display: flex;
+    max-width: 100%;
+    padding: var(--panel-inset);
+    z-index: var(--z-panel);
+    pointer-events: none;
+  }
+
+  /* The clear inset belongs to the open panel's interaction region as much as
+     the pane does. It keeps a wheel or trackpad gesture near the panel edge
+     away from the canvas without cancelling it, so the browser or notebook
+     remains free to perform its normal scroll action. */
+  .panel-frame-open {
+    pointer-events: auto;
+  }
+
+  /* Below the list's row where the row would stand over the card (`useRowClearance` in panels/Panel.tsx). */
+  .app-ground .panel-frame {
+    padding-top: calc(var(--panel-inset) + var(--panel-drop, 0px));
+  }
+
+  /*
+   * The open button, parked on the close button's centre.
+   *
+   * The two are one size, so the header's buttons keep the size they float at
+   * and the boxes coincide: the pane's inset, its own 1px glass edge, then the
+   * header's padding. The glyph therefore does not move at all as the panel
+   * opens and closes, and the edge is in the sum because leaving it out is a
+   * pixel of drift — which is exactly what a landmark may not have. The sum
+   * itself is `--corner-x`, written once and read from both corners.
+   */
+  .panel-toggle,
+  .corner-extras-float {
+    position: absolute;
+    top: var(--corner-x);
+    right: var(--corner-x);
+    z-index: var(--z-overlay);
+    border-radius: var(--radius-xl);
+  }
+
+  /* The closed panel's row of what comes and goes starts one slot past the
+     toggle and takes the toggle's line and fade. While the panel is open, the
+     same controls stand in its header's row instead, past Home. */
+  .corner-extras-float {
+    right: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap));
+    z-index: var(--z-popover);
+  }
+
+  /* Controls fade out until the pointer reaches any window edge; hiding them
+     from the tab order keeps a quiet scene quiet for keyboard users too. A
+     standalone browser may additionally make the document native-fullscreen,
+     but the scene-first treatment is the same in a notebook and a browser. */
+  .immersive-mode .panel-toggle,
+  .immersive-mode .corner-extras-float,
+  .immersive-mode .strip-controls,
+  .immersive-mode .frame-rail,
+  .immersive-mode .scene-title,
+  .immersive-mode .scene-gizmo,
+  .immersive-mode .panel-frame,
+  .immersive-mode .strip-frame {
+    /* One declaration for every surface keeps the left and right landmarks
+       on the same opacity clock. Visibility is delayed only on the way out so
+       the fade is actually visible before the hit area is removed. */
+    transition-property: opacity, visibility !important;
+    transition-duration: var(--dur), 0s !important;
+    transition-timing-function: var(--ease), linear !important;
+    transition-delay: 0s, 0s !important;
+  }
+
+  .immersive-mode:not(.immersive-revealed) .panel-toggle,
+  .immersive-mode:not(.immersive-revealed) .corner-extras-float,
+  .immersive-mode:not(.immersive-revealed) .strip-controls,
+  .immersive-mode:not(.immersive-revealed) .frame-rail,
+  .immersive-mode:not(.immersive-revealed) .scene-title,
+  .immersive-mode:not(.immersive-revealed) .scene-gizmo,
+  .immersive-mode:not(.immersive-revealed) .panel-frame,
+  .immersive-mode:not(.immersive-revealed) .strip-frame {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden !important;
+    /* Let opacity finish its fade before visibility removes the surface. */
+    transition-delay: 0s, var(--dur) !important;
+  }
+
+  .immersive-mode.immersive-revealed .panel-toggle,
+  .immersive-mode.immersive-revealed .corner-extras-float,
+  .immersive-mode.immersive-revealed .strip-controls,
+  .immersive-mode.immersive-revealed .frame-rail,
+  .immersive-mode.immersive-revealed .scene-title,
+  .immersive-mode.immersive-revealed .scene-gizmo,
+  .immersive-mode.immersive-revealed .panel-frame,
+  .immersive-mode.immersive-revealed .strip-frame {
+    visibility: visible !important;
+    transition-delay: 0s, 0s !important;
+  }
+
+  /* The axis wrapper stays mounted so its camera-synchronised layout does not
+     restart when the mode is entered; only its paint and hit area disappear. */
+  .immersive-mode:not(.immersive-revealed) .immersive-axis {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Like a video player, an idle scene gives the pointer back to the picture.
+     The important child rule covers canvases and controls that set their own
+     cursor value, while pointer events continue to wake the mode on movement. */
+  .immersive-mode.immersive-cursor-hidden,
+  .immersive-mode.immersive-cursor-hidden * {
+    cursor: none !important;
+  }
+
+  .panel-pane {
+    position: relative;
+    display: flex;
+    width: var(--panel-w, 328px);
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    pointer-events: auto;
+    /* Frosted, like every other floating surface here: the scene stays visible
+       through the panel as a blurred ground, which keeps the picture whole
+       under it. The blur is broad and the fill is most of the way to white, so
+       what shows through is a wash of colour rather than a structure competing
+       with the text. */
+    background: var(--panel-fill);
+    -webkit-backdrop-filter: blur(var(--panel-blur)) saturate(220%);
+    backdrop-filter: blur(var(--panel-blur)) saturate(220%);
+  }
+
+  /* Without backdrop-filter there is nothing to blur, and a translucent panel
+     would leave the scene legible straight through the text. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .panel-pane {
+      background: var(--color-surface);
+    }
+  }
+
+  /*
+   * The list of members, on the opposite edge from the settings.
+   *
+   * The window now has two jobs and therefore two edges: settings on the
+   * right, navigation on the left, and the scene keeps the middle. The two are
+   * the same width, dragged between the same limits: a matched pair reads as a
+   * frame around the scene, where a narrow one against a wide one reads as the
+   * lesser of the two surfaces. At 1440px they take 704px between them and
+   * leave 736px of scene — wider than tall, which is what a unit cell wants.
+   *
+   * It is the panel's mirror, so it is built like the panel: the full height of
+   * the window inside the same inset, not a card hugging its rows. A list is
+   * scrolled and stepped through, and one that changed height as the set did
+   * would move its own arrows between a set of five and a set of five hundred.
+   * The orientation gizmo is what gives way instead -- see `.scene-gizmo`.
+   */
+  .strip-frame {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
+    align-items: stretch;
+    max-width: 100%;
+    padding: var(--panel-inset);
+    z-index: var(--z-panel);
+    pointer-events: none;
+  }
+
+  .strip-frame-open {
+    pointer-events: auto;
+  }
+
+  .strip-pane {
+    position: relative;
+    display: flex;
+    width: var(--strip-w, 328px);
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    pointer-events: auto;
+    background: var(--panel-fill);
+    -webkit-backdrop-filter: blur(var(--panel-blur)) saturate(220%);
+    backdrop-filter: blur(var(--panel-blur)) saturate(220%);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .strip-pane {
+      background: var(--color-surface);
+    }
+  }
+
+  /* One fixed row for the list toggle and its two primary controls. The pane
+     opens underneath this row rather than replacing it with smaller controls,
+     so a pointer, a finger, and keyboard focus all keep the same landmarks. */
+  .strip-controls {
+    position: absolute;
+    top: var(--corner-x);
+    left: var(--corner-x);
+    z-index: var(--z-popover);
+    display: flex;
+    align-items: center;
+    gap: var(--corner-gap);
+  }
+
+  .strip-toggle,
+  .strip-controls .icon-btn {
+    border-radius: var(--radius-xl);
+  }
+
+  /* Playback joins the list's control row without changing the list itself.
+     At rest it is one more 36px verb. While running, the exact frame becomes a
+     short instrument readout between Stop and the rate. */
+  .playback-controls {
+    display: flex;
+    align-items: center;
+  }
+
+  /* The gap belongs to each control rather than to the row, so the caption
+     beside it lands where the arithmetic in `.scene-title` says it does. */
+  .playback-controls > * + * {
+    margin-left: var(--corner-gap);
+  }
+
+  /*
+   * The playhead: one fixed track down the left edge of the window.
+   *
+   * It is not part of the list and does not scroll with it. It stands in the
+   * same place at the same size whether the list is open or shut and whether
+   * the frames are playing or stopped, because it says one thing — which frame
+   * is drawn — and a thing that is always true is told by something that is
+   * always there. The scrollbar keeps the right edge of the list and says how
+   * far down it is scrolled; the two facts have an edge each, and neither
+   * borrows the other's ten pixels, which is what they were doing before.
+   *
+   * The cost is stated rather than hidden: the head no longer stands beside the
+   * row it names, because a fixed track cannot follow a scrolling list. It
+   * stands at its fraction of the whole, and the row that is showing is the one
+   * wearing the fill.
+   */
+  /*
+   * The cylinder, and the thin bar inside it.
+   *
+   * It is built the way the buttons above it are built and stands in their
+   * column on their own vertical line: the same 36px box, the same pill, the
+   * same frost and hairline. What it holds is a thin bar with a cap of its own
+   * at each end, and a grip that slides along it — so the whole thing reads as
+   * one control of the row rather than as a rule drawn down the window.
+   */
+  .frame-rail {
+    position: fixed;
+    top: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap) * 2);
+    /* Full height of the edge. The triad stands beside it rather than under
+       it -- see `.scene-gizmo` -- so nothing has to be cut short here. */
+    bottom: var(--panel-inset);
+    left: var(--corner-x);
+    z-index: var(--z-panel);
+    width: var(--rail-col);
+    border-radius: 9999px;
+    background: var(--glass-fill);
+    cursor: pointer;
+    touch-action: none;
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    /* Or the pointer starts a native drag of the page instead of a drag of the
+       grip, and the cursor turns into a refusal half a pixel in. */
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .frame-rail:focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  /*
+   * The bar: from the grip's centre at one end to its centre at the other, so
+   * the grip at either end wears the bar's own end inside it, and both are a
+   * cap short of the cylinder's ends.
+   *
+   * It is drawn in segments, one per gap, so it carries what the step track
+   * carries: a hairline where the frames correspond, a dashed run where the
+   * correspondence was inferred, and nothing at all across a cut. A reaction
+   * path is a line; a set of unrelated structures is a column of gaps.
+   */
+  .frame-rail-track {
+    position: absolute;
+    top: calc(var(--rail-pad) + var(--rail-grip) / 2);
+    bottom: calc(var(--rail-pad) + var(--rail-grip) / 2);
+    left: 50%;
+    display: flex;
+    width: 4px;
+    flex-direction: column;
+    border-radius: 9999px;
+    translate: -50% 0;
+  }
+
+  .frame-rail-gap {
+    flex: 1;
+    border-radius: 9999px;
+  }
+
+  .frame-rail-gap[data-rung="identical"],
+  .frame-rail-gap[data-rung="prefix"] {
+    background: var(--color-line-soft);
+  }
+
+  .frame-rail-gap[data-rung="displacement"] {
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--color-line) 0 3px,
+      transparent 3px 6px
+    );
+  }
+
+  .frame-rail-gap[data-rung="none"] {
+    background: transparent;
+  }
+
+  /* What a fetched run holds exact, as a video's buffered bar: a light band
+     over the track, under what has been played. It is drawn only where a
+     whole chunk has arrived, and a chunk of a long run is still a mark. */
+  .frame-rail-buffered {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    min-height: 2px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+    pointer-events: none;
+  }
+
+  /* `--playhead` is the position: 0 at the first frame, 1 at the last. React
+     seeds it from the frame index and the playback clock writes it between
+     frames, which is why it is a property rather than a style prop — the grip
+     travels at the rate the frames do without a render per animation frame.
+     What has been played is the same bar in a heavier ink, scaled from the top
+     rather than measured in pixels, because a height is a layout to redo where
+     a scale is a matrix the card already holds. */
+  .frame-rail-played {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-ink) 22%, transparent);
+    transform: scaleY(var(--playhead, 0));
+    transform-origin: top;
+    will-change: transform;
+  }
+
+  /* The grip: the row's own button, drawn small enough to stand inside the
+     cylinder with the bar showing either side of it. Same white, same hairline,
+     same lift — a thing that is dragged should look like the things that are
+     pressed. Its carrier is exactly as tall as the available travel, so a
+     percentage transform moves it without laying out the rail on every clock
+     tick. */
+  .frame-rail-head-travel {
+    position: absolute;
+    top: var(--rail-pad);
+    bottom: calc(var(--rail-pad) + var(--rail-grip));
+    left: 50%;
+    width: 0;
+    transform: translate3d(0, calc(var(--playhead, 0) * 100%), 0);
+    will-change: transform;
+  }
+
+  .frame-rail-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 20px;
+    height: var(--rail-grip);
+    border: 1px solid var(--color-line);
+    border-radius: 9999px;
+    background: var(--color-raised);
+    box-shadow: var(--glass-lift);
+    translate: -50% 0;
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  /* Released, the grip settles onto the frame it chose; stepped by hand, it
+     travels there. Under a running clock it does neither: the clock is already
+     writing the position, and a transition on top of that is a grip that lags
+     the frames it is naming. */
+  .frame-rail[data-live="false"] .frame-rail-head-travel {
+    transition: transform var(--dur) var(--ease);
+  }
+
+  .frame-rail[data-live="false"] .frame-rail-played {
+    transition: transform var(--dur) var(--ease);
+  }
+
+  .frame-rail:hover .frame-rail-head,
+  .frame-rail:active .frame-rail-head {
+    background: var(--color-ash);
+  }
+
+  /*
+   * The arrows, which stay whatever the clock is doing.
+   *
+   * A step taken by hand against a running clock is a press the clock takes
+   * back a third of a second later, so they have nothing to do while it runs
+   * and are disabled then — at the faint weight every other disabled control
+   * in this interface wears. They are not taken out of the row. A control that
+   * leaves moves everything to the right of it, and a row that is a different
+   * row each time play is pressed tells a bigger lie about the interface than
+   * a pair of faded glyphs does. The rail is the scrub meanwhile.
+   */
+  .strip-steps {
+    display: flex;
+    align-items: center;
+    column-gap: var(--corner-gap);
+  }
+
+  /*
+   * The transport capsule: one pill holding two presses.
+   *
+   * Play and its rate are the same subject, so they are one control divided by
+   * a hairline rather than two controls that happen to be adjacent — and the
+   * rate stops being something that arrives with the clock, which is what made
+   * it unreachable at the moment it is actually wanted, before pressing play.
+   * The glass belongs to the capsule and the halves are transparent inside it,
+   * so a hover fills one half of a pill rather than drawing a second pill.
+   */
+  /* The frost's edge is drawn inside the box rather than added to it: the
+     capsule stands in a row of 36px boxes, and a border would make it 38 and
+     push its halves a pixel out of the pill they are clipped by. */
+  .playback-split.glass {
+    border: 0;
+    box-shadow:
+      var(--glass-lift),
+      inset 0 0 0 1px var(--glass-edge);
+  }
+
+  .playback-split {
+    display: flex;
+    align-items: stretch;
+    width: var(--playback-split-w);
+    height: var(--corner-btn);
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+  }
+
+  /* A press fills its half of the capsule, flat against the cut and round at
+     the outer end: the seam is the edge of each half, so the fill ends on it
+     rather than rounding away from it and leaving the line floating in ink. */
+  .playback-split .icon-btn {
+    flex: 1;
+    width: auto;
+    height: 100%;
+    border-radius: 0;
+  }
+
+  .playback-split > .icon-btn:first-child {
+    border-start-start-radius: var(--radius-xl);
+    border-end-start-radius: var(--radius-xl);
+  }
+
+  .playback-split > .icon-btn:last-child {
+    border-start-end-radius: var(--radius-xl);
+    border-end-end-radius: var(--radius-xl);
+  }
+
+  /* The lean is on the glyphs, not on the halves: the fill each press draws
+     still meets the cut and the capsule's ends exactly. */
+  .playback-split > .icon-btn:first-child > * {
+    translate: var(--playback-split-lean) 0;
+  }
+
+  /* The caret leans half as far as the verb does. It is the smaller glyph and
+     sits in the half that carries no weight of its own, so an equal lean put it
+     nearer the cut than the triangle and the pair read as off-centre. */
+  .playback-split > .icon-btn:last-child > * {
+    translate: calc(var(--playback-split-lean) * -0.5) 0;
+  }
+
+  /* A straight cut, end to end and dead centre: the two halves are equal, so
+     the line between them is a division of the capsule rather than a mark
+     floating inside it. */
+  .playback-split-rule {
+    flex: 0 0 1px;
+    background: var(--color-line);
+  }
+
+  /* Inside the pane the capsule has no frost and no edge of its own, so the cut
+     is dividing nothing visible and a full-height line at full weight reads as
+     a rule drawn between two separate buttons. Half the height and half the
+     ink: enough to say the two glyphs belong to one control, not enough to
+     stand up as a thing of its own. */
+  .playback-split:not(.glass) .playback-split-rule {
+    margin-block: calc(var(--corner-btn) / 4);
+    background: color-mix(in srgb, var(--color-line) 50%, transparent);
+  }
+
+  /* The caret turns over while its popover is open, so the control says which
+     way the press will go rather than only what it did. */
+  .playback-caret svg {
+    transition: rotate var(--dur-fast) var(--ease);
+  }
+
+  .playback-split[data-open="true"] .playback-caret svg {
+    rotate: 180deg;
+  }
+
+  /* Both glyphs in one box, cross-faded. The button does not become another
+     button when it is pressed; it changes which of its two states it is in. */
+  .playback-glyph {
+    position: relative;
+    display: grid;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+  }
+
+  .playback-glyph > * {
+    grid-area: 1 / 1;
+    transition:
+      opacity var(--dur-fast) var(--ease),
+      scale var(--dur-fast) var(--ease);
+  }
+
+  .playback-controls:not([data-playing="true"]) .playback-glyph > :last-child,
+  .playback-controls[data-playing="true"] .playback-glyph > :first-child {
+    opacity: 0;
+    scale: 0.8;
+  }
+
+  /*
+   * The rate, as a small opaque card.
+   *
+   * Opaque rather than frosted, which every other floating surface here is:
+   * this one opens over the list's own glass as often as over the scene, and
+   * frost on frost is two pale layers with nothing between them. A popover has
+   * to read as standing in front of what it covers, so it is drawn on the
+   * surface colour with the hairline the panel's own cards wear.
+   */
+  .playback-rate-popover {
+    position: fixed;
+    z-index: var(--z-popover);
+    display: grid;
+    gap: 12px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--glass-lift);
+    padding: 14px;
+  }
+
+  /*
+   * The colour picker (`ui/ColorPicker.tsx`), on the rate popover's opaque card.
+   *
+   * Every corner inside it is a step down the card's own: 12 for the card, 8
+   * for the field, 5 for a swatch, a pill for the track and the hex. The two
+   * thumbs are the one round white thing on it, ringed so they read on any
+   * colour, and filled with what they are choosing.
+   */
+  .color-picker {
+    position: fixed;
+    z-index: var(--z-popover);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--glass-lift);
+    padding: 12px;
+    transform-origin: top left;
+    animation: color-picker-in var(--dur-fast) var(--ease);
+  }
+
+  .color-picker[data-above="true"] {
+    transform-origin: bottom left;
+  }
+
+  @keyframes color-picker-in {
+    from {
+      opacity: 0;
+      transform: translateY(-3px) scale(0.98);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .color-picker {
+      animation: none;
+    }
+  }
+
+  .color-picker-field {
+    position: relative;
+    height: 132px;
+    border-radius: var(--radius-md);
+    background-image:
+      linear-gradient(to top, #000, transparent),
+      linear-gradient(to right, #fff, transparent);
+    box-shadow: inset 0 0 0 1px var(--color-line-soft);
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .color-picker-hue {
+    position: relative;
+    height: 10px;
+    margin-inline: 1px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      #f00 0%,
+      #ff0 16.67%,
+      #0f0 33.33%,
+      #0ff 50%,
+      #00f 66.67%,
+      #f0f 83.33%,
+      #f00 100%
+    );
+    box-shadow: inset 0 0 0 1px var(--color-line-soft);
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .color-picker-thumb {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    border: 2px solid #fff;
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.18),
+      0 1px 3px rgb(0 0 0 / 0.25);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  /* Before and after, split down the middle: the left half is the colour the
+     card opened on, and pressing it takes the colour back. */
+  .color-picker-compare {
+    display: flex;
+    flex-shrink: 0;
+    height: 26px;
+    width: 40px;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
+  .color-picker-compare > * {
+    flex: 1;
+    box-shadow: inset 0 1px 0 var(--color-line), inset 0 -1px 0 var(--color-line);
+  }
+
+  .color-picker-compare > button {
+    cursor: pointer;
+    box-shadow: inset 1px 1px 0 var(--color-line), inset 0 -1px 0 var(--color-line);
+  }
+
+  .color-picker-compare > span {
+    box-shadow: inset -1px 1px 0 var(--color-line), inset 0 -1px 0 var(--color-line);
+  }
+
+  .color-picker-hex {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 1px;
+    height: 26px;
+    cursor: text;
+  }
+
+  .color-picker-hex:focus-within {
+    @apply border-ink bg-raised;
+  }
+
+  .color-picker-hex:has(input[aria-invalid="true"]) {
+    @apply border-danger;
+  }
+
+  .color-picker-hex input {
+    width: 0;
+    min-width: 0;
+    flex: 1;
+    background: transparent;
+    outline: none;
+    text-transform: lowercase;
+  }
+
+  .color-picker-tool {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    color: var(--color-ink-muted);
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease);
+  }
+
+  .color-picker-tool:hover {
+    background: var(--color-whisper);
+    color: var(--color-ink);
+  }
+
+  .color-picker-swatches {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .color-picker-swatch {
+    aspect-ratio: 1;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1px var(--color-line);
+    cursor: pointer;
+    transition: transform var(--dur-fast) var(--ease);
+  }
+
+  .color-picker-swatch:hover {
+    transform: scale(1.12);
+  }
+
+  .color-picker-swatch[aria-checked="true"] {
+    box-shadow:
+      inset 0 0 0 1px var(--color-line),
+      0 0 0 1.5px var(--color-surface),
+      0 0 0 3px var(--color-ink-strong);
+  }
+
+  /* The effects badge's list, on the rate popover's opaque card for the same
+     reason: in the panel's header it opens over the panel's own glass. */
+  .effects-card {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--glass-lift);
+    padding: 3px;
+  }
+
+  /* Placed on the window from the badge it drops from (`panels/Effects.tsx`),
+     so the panel neither clips nor covers it. */
+  .effects-list {
+    position: fixed;
+    z-index: var(--z-popover);
+    width: max-content;
+    transition:
+      opacity var(--dur-fast) var(--ease),
+      transform var(--dur-fast) var(--ease);
+  }
+
+  .effects-line {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--radius-sm);
+    padding: 3px 6px;
+    font-size: 11px;
+    line-height: 16px;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--color-ink);
+  }
+
+  /* One line a state: a list narrower than its words ends them in an ellipsis. */
+  .effects-line > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .effects-line-opens:hover {
+    background: var(--color-whisper);
+  }
+
+  /* Four pills on the card's own ground. A segmented track would be a container
+     drawn around controls that are already containers, and at four short
+     numbers it reads as a grey slab with figures on it. */
+  .rate-presets {
+    display: flex;
+    gap: 4px;
+  }
+
+  .rate-preset {
+    flex: 1;
+    border-radius: 9999px;
+    padding-block: 5px;
+    color: var(--color-ink-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease);
+  }
+
+  .rate-preset:hover {
+    background: var(--color-whisper);
+    color: var(--color-ink);
+  }
+
+  .rate-preset[aria-checked="true"] {
+    background: var(--color-ink);
+    color: var(--color-surface);
+  }
+
+  /* A frame rate is one of four, so the chosen one is inverted. The split
+     page's settings are mostly switches, on or off beside others that may be
+     on too, and a row of inverted pills is a row of slabs; so every pill on
+     that card, the one arrangement chosen among its options too, is lifted
+     onto the hover's ground with the card's hairline round it, and an
+     unchosen one stays plain text. One card, one way of saying "on". */
+  .split-settings-popover .rate-presets {
+    flex-wrap: wrap;
+  }
+
+  .split-settings-popover .rate-preset {
+    flex: 0 0 auto;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+
+  .split-settings-popover .rate-preset[aria-checked="true"] {
+    background: var(--color-whisper);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+    color: var(--color-ink);
+  }
+
+  .rate-preset:disabled {
+    cursor: default;
+  }
+
+  /*
+   * The scene's caption, which shares this corner and gives way to it.
+   *
+   * It is the one thing over the canvas that is part of the picture rather than
+   * part of the chrome, so it is the one that moves: a caption with a button
+   * sitting on its first three characters is a caption nobody can read, and
+   * the controls are placed against the header they stand in for. `:has`
+   * rather than a prop, for the reason the gizmo uses it — the title and the
+   * list are two surfaces over one canvas, and the only thing they share is
+   * the window.
+   *
+   * While the chrome is on it is not a heading floating beside that row but the
+   * row's last member: the same box height, the same material, the same curve
+   * at its ends, the same gap to its neighbours, filling every pixel the
+   * controls on either side have not claimed. Both ends are slot arithmetic —
+   * the left counts the list's controls, the right counts the panel's, and a
+   * surface that is open replaces its own count with its width — but they are a
+   * limit and not a size. The box is as wide as the caption: a frosted bar the
+   * width of the remainder is a rule across the top of the picture with a word
+   * at one end of it, and on an untitled scene it is a rule across the top of
+   * the picture with nothing in it at all.
+   */
+  .scene-title {
+    --title-x: var(--corner-x);
+    --title-end: var(--corner-x);
+    position: absolute;
+    top: var(--corner-x);
+    /* Placed by a translation off the corner rather than by `left`, so the
+       journey it makes when the list opens under it is carried on the
+       compositor and not relaid out on every frame of it. */
+    left: var(--corner-x);
+    translate: calc(var(--title-x) - var(--corner-x)) 0;
+    z-index: var(--z-overlay);
+    width: max-content;
+    transition: translate var(--dur) var(--ease);
+    max-width: min(46ch, calc(100% - var(--title-x) - var(--title-end)));
+  }
+
+  /* Typing needs room the words have not claimed yet: a caption shrunk to
+     "00" leaves a field two characters wide to type a sentence into. */
+  .scene-title:has(input) {
+    width: 24ch;
+  }
+
+  /* The window's control ends the row, alone in the corner when there is
+     nothing to step through. */
+  .app-ground:has(.window-toggle) .scene-title {
+    --title-x: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap));
+  }
+
+  .app-ground:has(.strip-toggle) .scene-title {
+    --title-x: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap));
+  }
+
+  /* The row is the toggle, the transport capsule, the two arrows and the
+     window's control, and it is that in every state — the arrows are disabled
+     while the clock runs rather than removed, so this sum does not change and
+     the caption does not move. */
+  .app-ground:has(.strip-steps) .scene-title {
+    --title-x: calc(
+      var(--corner-x) + var(--corner-btn) * 4 + var(--playback-split-w) + var(--corner-gap) * 5
+    );
+  }
+
+  .app-ground:has(.panel-toggle) .scene-title {
+    --title-end: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap));
+  }
+
+
+  /* An open panel is wider than the slot its button held, and the caption may
+     not run under it. Its width is published to the document by the panel for
+     the reason the list publishes its own: they are two surfaces over one
+     canvas with nothing between them but the window. */
+  .app-ground:has(.panel-frame-open) .scene-title {
+    --title-end: calc(var(--panel-inset) * 2 + var(--panel-open-w, 328px));
+  }
+
+  /* The same on the other edge. Without it the caption begins at the window and
+     the open list stands on top of it, which is a heading nobody can read and a
+     frosted box showing under the list's own corner. */
+  .app-ground:has(.strip-frame-open) .scene-title {
+    --title-x: calc(var(--panel-inset) * 2 + var(--strip-open-w, 328px));
+  }
+
+  /* The material is worn only while there is a row to belong to. Chrome off
+     leaves the caption alone on the scene, which is what an exported figure
+     carries — words on the picture, not a bar across it — so the box, the
+     remainder width and the frost all arrive with the glass and leave with it. */
+  .scene-title.glass {
+    height: var(--corner-btn);
+    /* The one departure from the material the buttons wear. An edge and a lift
+       are what tell a control where it ends and that it can be pressed; this is
+       a caption, and drawn with them it reads as a fifth button in the row
+       rather than as the picture's own words. The frost alone is enough to lift
+       them off the structure, which is all this box is for. */
+    border: 0;
+    box-shadow: none;
+    border-radius: var(--corner-btn-half);
+  }
+
+  /*
+   * The orientation gizmo, at the bottom left of whatever is left of the scene.
+   *
+   * It is the one landmark drawn over the canvas that belongs to the scene
+   * rather than to the chrome, so it stands on the scene: with the list open it
+   * begins where the list ends, at the same gap the list keeps from the window.
+   * The alternative was the list stopping short of a fixed gizmo, which cost the
+   * list its bottom edge for a box that is empty most of the time.
+   */
+  .scene-gizmo {
+    bottom: var(--gizmo-margin, var(--panel-inset));
+    left: var(--gizmo-margin, var(--panel-inset));
+  }
+
+  /* With the chrome on, the triad stands on a square of the caption's own frost, with the caption's corner, so the
+     scene's two corner landmarks are one material (user, 2026-11-04: "add square background to 3 axis as well, same
+     border radius as the title part"). Only the frost: no edge, no lift, for the reason the caption has none. */
+  .scene-gizmo.glass {
+    border: 0;
+    box-shadow: none;
+    border-radius: var(--corner-btn-half);
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* The square is as small as the triad at rest, and grows to the whole box, with the panel's ease, when the
+     pointer reaches the gizmo and its rings fade up (user, 2026-11-05: "when not hover, use small background, when
+     hover, since the ring then show up, use current size border with smooth animaiton"). It is its own layer under
+     the triad, so the box, its rings and the ball's name above it are never clipped. */
+  .scene-gizmo.glass::before {
+    content: "";
+    position: absolute;
+    /* A margin past the triad's reach at rest, so no arrowhead or letter touches the square's edge (user,
+       2026-11-05: "u still need some margin otherwise the axis arrowhead touches the edge"). */
+    inset: 6px;
+    z-index: -1;
+    border-radius: var(--corner-btn-half);
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    pointer-events: none;
+    transition: inset var(--dur) var(--ease);
+  }
+
+  .scene-gizmo.glass[data-reached]::before {
+    inset: 0;
+  }
+
+  /* A ball's title stands above the box: the square grows up over it too, so the title is plain text on the glass,
+     with no halo (user, 2026-11-05: "the background should enlarge to the extent so that it covers the text so that
+     text need no more white border and can be regular text"). The title is 11px on one line, 4px off the box. */
+  .scene-gizmo.glass[data-reached][data-labelled]::before {
+    inset: -22px 0 0 0;
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .scene-gizmo.glass::before {
+      background: var(--color-surface);
+    }
+  }
+
+  /* Beside the rod, not under it: the triad's rotation rings fill its whole
+     112px box, so a box that began at the rod's own left edge would draw them
+     straight through it. It begins where the rod's column ends instead, at the
+     gap the corner row keeps. */
+  .app-ground:has(.frame-rail) .scene-gizmo {
+    left: calc(var(--corner-x) + var(--rail-col) + var(--corner-gap));
+  }
+
+  .app-ground:has(.strip-frame-open) .scene-gizmo {
+    left: calc(var(--panel-inset) * 2 + var(--strip-open-w, 0px));
+  }
+
+  /* A pane of a split page carries no rail of its own, but the page's rail or
+     list may be standing on its left edge; the page says how far in the scene
+     it leaves free begins. */
+  .shell-pane[data-pane] .scene-gizmo {
+    left: max(var(--panel-inset), var(--shell-edge, 0px));
+  }
+
+  /* A pane's caption is the viewer's own, in its own material and type, set at
+     the foot of the pane: the row it would follow along the top is the page's,
+     and the page's row covers every pane. It ends where an open panel begins,
+     and it may run left as far as the triad in the other corner. */
+  .shell-pane[data-pane] .scene-title {
+    --title-x: calc(max(var(--corner-x), var(--shell-edge, 0px)) + var(--gizmo-size));
+    --title-end: var(--corner-x);
+    top: auto;
+    bottom: var(--corner-x);
+    left: auto;
+    right: var(--title-end);
+    translate: none;
+    transition: none;
+  }
+
+  .shell-pane[data-pane]:has(.panel-frame-open) .scene-title {
+    --title-end: calc(var(--panel-inset) * 2 + var(--panel-open-w, 328px));
+  }
+
+  /* The page's list and rail stand over a pane's left edge, so a pane's panel
+     never reaches under them, however narrow the pane. The panel starts below
+     the page's row only where the row reaches over it, and the corner buttons
+     go below the row only where it reaches them; `measureRoom` in
+     `shell/pane.ts` works out both drops. */
+  .shell-pane[data-pane] .panel-frame {
+    max-width: calc(100% - var(--shell-edge, 0px));
+    padding-top: calc(var(--panel-inset) + var(--pane-panel-drop, 0px));
+  }
+
+  .shell-pane[data-pane] .panel-toggle,
+  .shell-pane[data-pane] .corner-extras-float {
+    top: calc(var(--corner-x) + var(--pane-corner-drop, 0px));
+  }
+
+  .shell-pane[data-pane] .panel-pane {
+    max-width: 100%;
+  }
+
+  /* A pane whose free band is narrower than 40rem opens its panel as the whole
+     band, as a lone viewer's is the whole window: right of the page's rail, and
+     below the page's row where the row reaches over the band. */
+  .shell-pane[data-pane][data-narrow] .panel-frame {
+    inset: 0 0 0 var(--shell-edge, 0px);
+    max-width: none;
+    padding: var(--pane-panel-drop, 0px) 0 0;
+  }
+
+  .shell-pane[data-pane][data-narrow] .panel-pane,
+  .shell-pane[data-pane][data-narrow] .panel-pane.glass {
+    width: 100%;
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .shell-pane[data-pane][data-narrow] .panel-resizer {
+    display: none;
+  }
+
+  /* The band drops the card's inset and glass edge, and the header takes them
+     back, so the close button stands on the closed panel's toggle. */
+  .shell-pane[data-pane][data-narrow] .panel-header {
+    margin-top: calc(var(--panel-inset) + var(--glass-edge-w));
+    margin-right: calc(var(--panel-inset) + var(--glass-edge-w));
+  }
+
+  /*
+   * A split page: one frame per pane, in one flat layer.
+   *
+   * The ground between the frames is the canvas with a hairline laid over it,
+   * so a one-pixel gutter reads as the line between two pictures rather than as
+   * a border drawn round either. Nothing else of the page is ever between them.
+   */
+  .shell {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background:
+      linear-gradient(var(--color-line), var(--color-line)),
+      var(--shell-canvas, var(--color-canvas));
+  }
+
+  .shell-pane {
+    position: absolute;
+    border: 0;
+    display: block;
+    overflow: hidden;
+    background: var(--shell-canvas, var(--color-canvas));
+  }
+
+  /* The page's own input over a notebook pane's scene, holed where the pane's
+     chrome stands; see `shell/input.ts`. Above the pane, below the page's row. */
+  .shell-pane-input {
+    position: absolute;
+    z-index: var(--z-input);
+    touch-action: none;
+    outline: none;
+  }
+
+  /* A pane's playhead handle, gripped by the page over the pane's own plot:
+     above the camera's surface, since the plot is chrome that surface leaves a
+     hole for. */
+  .shell-pane-handle {
+    z-index: var(--z-input);
+  }
+
+  /* A notebook pane's triad, drawn by the page where the pane's own stands. */
+  .shell-pane-axes {
+    position: absolute;
+    z-index: var(--z-input);
+    pointer-events: none;
+    transition: opacity var(--dur) var(--ease);
+  }
+
+  .shell-pane-axes > .scene-gizmo {
+    inset: 0 auto auto 0 !important;
+  }
+
+  /* The panes, and the one canvas behind them, stand see-through until every
+     pane on screen has drawn the picture the page opens on, and then fade in
+     together (`settle` in `shell/conversation.ts`). */
+  .shell-pane,
+  .shell-canvas {
+    transition: opacity 280ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .shell:not([data-revealed]) .shell-pane,
+  .shell:not([data-revealed]) .shell-canvas {
+    opacity: 0;
+  }
+
+  /* The hairline is the ground between pictures; with none shown yet the
+     whole page is the canvas, not the line. */
+  .shell:not([data-revealed]) {
+    background: var(--shell-canvas, var(--color-canvas));
+  }
+
+  .viewer-host {
+    transition: opacity 280ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .viewer-host:not([data-drawn]) {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shell-pane,
+    .shell-canvas,
+    .viewer-host {
+      transition: none;
+    }
+  }
+
+  /* The page's one canvas, behind every pane; see `viewer/gl/shared.ts`. The
+     panes over it are see-through where their pictures are. */
+  .shell-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .shell[data-shared] .shell-pane {
+    background: transparent;
+  }
+
+  /* Over every ground the pane's document carries -- the utility layer's, and
+     the one its frame writes on html and body so a scene with a background
+     named in Python opens in it rather than in white (`shell/frames.ts`) --
+     any of which would stand between the pane and the picture behind it. */
+  .shell-pane[data-shared-canvas] .app-ground {
+    background: transparent !important;
+  }
+
+  /* A row that would stand over a pane's own buttons puts its pieces away one
+     at a time: the frame arrows first, whose keys still step, then the
+     window's control, then the transport, which the page's settings carry
+     once they are gone from the row. */
+  .shell[data-fold] .strip-steps,
+  .shell[data-fold="2"] .strip-controls .window-toggle,
+  .shell[data-fold="3"] .strip-controls .window-toggle,
+  .shell[data-fold="3"] .strip-controls .playback-controls {
+    display: none;
+  }
+
+  /* Over a pane whose panel is its whole band, the row keeps only the list's
+     button. Taken out of the row, not hidden in it, so the row's box is that
+     button's and takes no press meant for the panel's header; the row's end
+     is worked out from the pieces' widths, not read off the page. */
+  .shell[data-covered] .strip-controls > :not(.strip-toggle) {
+    display: none;
+  }
+
+  /* A drag across the page must not be taken by the frame it crosses. */
+  .shell-busy .shell-pane {
+    pointer-events: none;
+  }
+
+  .shell-busy {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* The handle is wider than the line, and draws the line heavier while it is
+     under the pointer or held, which is the whole of its affordance. */
+  .shell-divider {
+    position: absolute;
+    z-index: var(--z-overlay);
+    touch-action: none;
+    outline: none;
+  }
+
+  .shell-divider::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: transparent;
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  .shell-divider-row {
+    cursor: col-resize;
+  }
+
+  .shell-divider-row::before {
+    inset: 0 -4px;
+  }
+
+  .shell-divider-column {
+    cursor: row-resize;
+  }
+
+  .shell-divider-column::before {
+    inset: -4px 0;
+  }
+
+  .shell-divider:hover::before,
+  .shell-divider:focus-visible::before,
+  .shell-divider:active::before {
+    background: var(--color-line-strong);
+  }
+
+  .shell-divider:focus-visible::before {
+    background: var(--color-ink);
+  }
+
+  @media (width < 40rem) {
+    html:not([data-split]) .panel-frame {
+      inset: 0;
+      max-width: 100%;
+    }
+
+    /* One surface fits, not two. The list becomes the window on the same terms
+       the panel does, and opening one closes the other — see `App.tsx`. */
+    html:not([data-split]) .strip-frame {
+      inset: 0;
+      max-width: 100%;
+    }
+
+    html:not([data-split]) .strip-pane {
+      width: 100%;
+      /* The window, as the panel is at this width. A card that hugged its
+         content would leave a hard square edge halfway down the screen with
+         the scene showing under it, which reads as a sheet that failed to
+         open rather than as a list. */
+      height: 100%;
+      border-width: 0;
+      border-radius: 0;
+      box-shadow: none;
+      background: var(--color-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    /* The panel's floating buttons live over the scene. While the list is the
+       window they would be sitting on another sheet, over its header and its
+       own close button, so they stand down until the list is closed. */
+    html:not([data-split]) .app-ground:has(.strip-frame-open) .panel-toggle {
+      display: none;
+    }
+
+    /* The inverse composition follows the same rule. A caller, remembered
+       state, or automation handle can legitimately leave both surfaces open;
+       when the panel is the window, the list's floating controls must not sit
+       over its header just because their desktop layer is higher. They return
+       as soon as the panel closes, with the list state left intact. */
+    html:not([data-split]) .app-ground:has(.panel-frame-open) .strip-controls {
+      display: none;
+    }
+
+    html:not([data-split]) .strip-pane.glass {
+      background: var(--color-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    html:not([data-split]) .panel-pane {
+      width: 100%;
+      border-width: 0;
+      border-radius: 0;
+      box-shadow: none;
+      /* A sheet that fills the window has nothing behind it worth seeing
+         through, and an opaque ground keeps the text crisp. */
+      background: var(--color-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    html:not([data-split]) .panel-pane.glass {
+      background: var(--color-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    html:not([data-split]) .panel-resizer {
+      display: none;
+    }
+
+    /* The sheet drops the card's glass edge, and the header takes it back, so
+       the close button stands on the closed panel's toggle. */
+    html:not([data-split]) .panel-header {
+      margin-top: var(--glass-edge-w);
+      margin-right: var(--glass-edge-w);
+    }
+  }
+
+  /*
+   * The save dialog: the one window in this application that is a window.
+   *
+   * Everything else here is a floating instrument over a scene that stays live
+   * underneath it. This one is not — choosing where a file goes is a question
+   * with an answer, and until it has one nothing else should be pressed. So it
+   * takes a scrim, the middle of the window and the keyboard, which is the whole
+   * vocabulary of a modal and the reason the rest of the interface avoids it.
+   *
+   * It is still the same glass as the panel. The scrim is barely there: enough
+   * to say the scene behind is not being talked to, not enough to hide the
+   * structure the file is of.
+   */
+  .save-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-popover);
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgb(0 0 0 / 0.14);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+
+  .save-dialog {
+    display: flex;
+    width: min(34rem, 100%);
+    max-height: min(32rem, 100%);
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    /* Opaque rather than frosted: a directory listing is small type over
+       whatever the scene happens to be, and glass here costs legibility for a
+       surface nobody is looking through. */
+    background: var(--color-surface);
+  }
+
+  /* A place is a row, not a pill: they stack, and a column of pills reads as a
+     set of choices rather than as a list of somewhere to go. */
+  .save-place {
+    @apply flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-[11px] text-ink-muted;
+    transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  }
+
+  .save-place:hover {
+    background: var(--color-whisper);
+    color: var(--color-ink);
+  }
+
+  .save-place[data-current="true"] {
+    background: var(--color-ash);
+    color: var(--color-ink);
+  }
+
+  /*
+   * A formula's counts, set as the subscripts they are.
+   *
+   * The one place in this interface where a number is not in the monospace
+   * face: a count belongs to the symbol in front of it rather than to a column,
+   * and the mono digit at full height turned `Al18C28H24O56` into eight things
+   * to sort before the compound could be read. It is lowered off the baseline
+   * with `position` on a zero line box rather than by `vertical-align: sub`,
+   * which would grow the line and push a two-line row apart.
+   */
+  .formula {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+
+  .formula sub {
+    font-size: 0.76em;
+    line-height: 0;
+    vertical-align: baseline;
+    position: relative;
+    bottom: -0.26em;
+  }
+
+  /* A quantity's subscript and a unit's power, set as a formula's counts are. */
+  .quantity sub,
+  .quantity sup {
+    font-size: 0.76em;
+    line-height: 0;
+    vertical-align: baseline;
+    position: relative;
+  }
+
+  .quantity sub {
+    bottom: -0.26em;
+  }
+
+  .quantity sup {
+    top: -0.4em;
+  }
+
+  /*
+   * The Summary tab's tables. Structure is the system's: hairlines and
+   * whitespace, no fill, no shadow. A column header is the 10px caption; a
+   * number is mono, tabular and right-aligned, so a column reads down its
+   * decimal points. The only colour is the elements' own, in the bar and the
+   * swatches, which is chemistry and so is allowed.
+   */
+  .summary-formula {
+    font-size: 13px;
+  }
+
+  /* The share of the atoms, one run per element in Hill order. */
+  .summary-bar {
+    display: flex;
+    gap: 1px;
+    height: 6px;
+    margin-bottom: 0.375rem;
+    overflow: hidden;
+    border-radius: 9999px;
+  }
+
+  .summary-bar > span {
+    min-width: 2px;
+    outline: 1px solid var(--color-line-soft);
+    outline-offset: -1px;
+  }
+
+  .summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+
+  .summary-table th,
+  .summary-table td {
+    padding-block: 0.25rem;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .summary-table th:first-child,
+  .summary-table td:first-child {
+    text-align: left;
+  }
+
+  .summary-table thead th {
+    padding-top: 0;
+    border-bottom: 1px solid var(--color-line);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-ink-faint);
+  }
+
+  .summary-table tbody th {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--color-ink);
+  }
+
+  .summary-table td,
+  .summary-table tfoot th {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+  }
+
+  .summary-table tbody tr + tr > * {
+    border-top: 1px solid var(--color-line-soft);
+  }
+
+  .summary-table tfoot > tr > * {
+    border-top: 1px solid var(--color-line);
+    color: var(--color-ink-muted);
+  }
+
+  .summary-table tfoot th {
+    font-family: inherit;
+    font-weight: 400;
+  }
+
+  /*
+   * The Cache app's runs, in the Summary tab's table. The run's title is
+   * truncated in its column; its identity and the run's length sit under the
+   * numbers they qualify, faint. The bar is ink: nothing here is chemistry.
+   */
+  .cache-bar {
+    height: 6px;
+    margin-top: 0.375rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--color-line-soft);
+  }
+
+  .cache-bar > span {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    background: var(--color-ink-muted);
+  }
+
+  .cache-table {
+    table-layout: fixed;
+  }
+
+  .cache-table thead th:nth-child(2) {
+    width: 3.75rem;
+  }
+
+  .cache-table thead th:nth-child(3) {
+    width: 4.5rem;
+  }
+
+  .cache-table thead th:nth-child(4) {
+    width: 3rem;
+  }
+
+  .cache-table thead th:nth-child(5) {
+    width: 1.75rem;
+  }
+
+  .cache-table th,
+  .cache-table td {
+    vertical-align: top;
+  }
+
+  .cache-run {
+    overflow: hidden;
+  }
+
+  .cache-id,
+  .cache-sub {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--color-ink-faint);
+  }
+
+  .cache-table td.cache-clear {
+    padding-block: 0;
+  }
+
+  /* An element is a sphere in the scene, so its swatch is round: the square is a cavity's. */
+  .summary-swatch {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 0.5rem;
+    border-radius: 9999px;
+    outline: 1px solid var(--color-line);
+    outline-offset: -1px;
+    vertical-align: 0.05em;
+  }
+
+  .summary-quiet {
+    color: var(--color-ink-faint) !important;
+  }
+
+  /* One cell parameter: its letter faint at the leading edge, the number at the trailing one. */
+  .summary-cell {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem;
+    padding: 0.125rem 0.125rem 0.25rem;
+    border-bottom: 1px solid var(--color-line-soft);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+  }
+
+  .summary-cell-name {
+    font-family: var(--font-sans);
+    font-style: italic;
+    color: var(--color-ink-faint);
+  }
+
+  .summary-readouts {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+  }
+
+  /* The tensor: axis names along the top and the side, the nine components in brackets. */
+  .summary-tensor {
+    display: grid;
+    grid-template-columns: 0.875rem 1fr;
+    gap: 0.125rem 0.375rem;
+  }
+
+  .summary-tensor-head,
+  .summary-matrix {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 0.5rem;
+  }
+
+  .summary-tensor-head {
+    padding-inline: 0.5rem;
+  }
+
+  .summary-tensor-side {
+    display: grid;
+    grid-template-rows: repeat(3, 1fr);
+    padding-block: 0.25rem;
+  }
+
+  .summary-tensor-head > span,
+  .summary-tensor-side > span {
+    font-size: 10px;
+    font-style: italic;
+    text-align: right;
+    color: var(--color-ink-faint);
+  }
+
+  .summary-tensor-side > span {
+    align-self: center;
+    text-align: left;
+  }
+
+  .summary-matrix {
+    padding: 0.25rem 0.5rem;
+    border-inline: 1px solid var(--color-line-strong);
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.6;
+    color: var(--color-ink);
+  }
+
+  .summary-matrix > span {
+    text-align: right;
+  }
+
+  /* A disclosure that opens by growing its own row, not by appearing. */
+  .reveal {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--dur) var(--ease);
+  }
+
+  .reveal[data-open="true"] {
+    grid-template-rows: 1fr;
+  }
+
+  .reveal > * {
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+
+  .reveal[data-open="true"] > * {
+    opacity: 1;
+    transition: opacity var(--dur) var(--ease) 60ms;
+  }
+}
+
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility animate-tab-in {
+  animation: tab-in var(--dur) var(--ease) both;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@utility animate-turn {
+  animation: turn 0.9s linear infinite;
+}
+
+/* No motion means none, not a very short one: a duration of 0.01ms on every
+   element made every property of every element (transition-property defaults
+   to all) transition, so a width set from script still read as the old width
+   in the same task, and an enlarged picture measured its marks on the canvas
+   it had before. Nothing here waits on transitionend or animationend. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

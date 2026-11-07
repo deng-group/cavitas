@@ -1,0 +1,86 @@
+{
+  "name": "cavitas-vscode",
+  "displayName": "cavitas",
+  "description": "Open CIF, POSCAR, extended XYZ and XDATCAR files in a cavitas View",
+  "version": "0.0.1",
+  "publisher": "cavitas",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pakaLFZ/cavitas-pre-publish.git"
+  },
+  "keywords": [
+    "crystal structure",
+    "molecular dynamics",
+    "cif",
+    "poscar",
+    "extxyz",
+    "xdatcar",
+    "materials science"
+  ],
+  "engines": {
+    "vscode": "^1.140.0"
+  },
+  "categories": [
+    "Visualization",
+    "Data Science"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "cavitas.view",
+        "displayName": "cavitas View",
+        "selector": [
+          {
+            "filenamePattern": "*.cif"
+          },
+          {
+            "filenamePattern": "POSCAR*"
+          },
+          {
+            "filenamePattern": "*.extxyz"
+          },
+          {
+            "filenamePattern": "XDATCAR*"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "configuration": {
+      "title": "cavitas",
+      "properties": {
+        "cavitas.port": {
+          "type": "number",
+          "default": 0,
+          "description": "Loopback port the View is served on; 0 takes any free port."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "pnpm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "pnpm run compile && pnpm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test",
+    "package": "vsce package --no-dependencies --skip-license"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.140.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "24.x",
+    "typescript-eslint": "^8.61.1",
+    "eslint": "^10.5.0",
+    "typescript": "^6.0.3",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.0.0",
+    "@vscode/vsce": "^4.0.0"
+  },
+  "overrides": {
+    "diff": "^8.0.4",
+    "serialize-javascript": "^7.0.6"
+  }
+}

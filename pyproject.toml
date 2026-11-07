@@ -1,0 +1,142 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cavitas"
+dynamic = ["version"]
+description = "Periodic cavity detection and deterministic rigid-guest insertion"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11,<3.13"
+keywords = [
+    "molecular dynamics",
+    "trajectory viewer",
+    "crystal structure",
+    "periodic structures",
+    "materials science",
+    "computational chemistry",
+    "visualization",
+    "jupyter",
+    "notebook",
+    "webgl",
+    "cif",
+    "poscar",
+    "xdatcar",
+    "extxyz",
+    "vasp",
+    "ase",
+    "pymatgen",
+    "metal-organic frameworks",
+    "porous materials",
+    "cavity detection",
+    "host-guest",
+    "ai agents",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Scientific/Engineering :: Visualization",
+    "Framework :: Jupyter",
+    "Framework :: Jupyter :: JupyterLab",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: JavaScript",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "ase>=3.23",
+    "numpy>=1.26",
+    "pymatgen>=2024.1",
+    "scipy>=1.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/pakaLFZ/cavitas-pre-publish"
+Documentation = "https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/README.md"
+Source = "https://github.com/pakaLFZ/cavitas-pre-publish"
+Issues = "https://github.com/pakaLFZ/cavitas-pre-publish/issues"
+
+[project.scripts]
+cavitas = "cavitas.__main__:main"
+
+[project.optional-dependencies]
+viewer = ["ipython>=8", "trimesh>=4.6"]
+# The channel the panel answers on in a notebook. It rides the websocket the
+# notebook has already opened, which is what lets viewer.to_pymatgen() work over
+# a plain ssh -L with no second port forward. Optional because the viewer draws
+# without it; only the way back to Python needs it.
+widget = ["anywidget>=0.9"]
+# The four plates and their progress bar. Not required: the geometry, the export
+# and the viewer all work without them, and a headless corpus job has no use for
+# a PDF. scipy is already a dependency, so it is not repeated here.
+figures = ["matplotlib>=3.7", "tqdm>=4.66"]
+# `pytest-xdist` is here because the suite is long enough to want `-n auto`,
+# and because running it that way needs a little care rather than none: see
+# `tests/conftest.py`, which gives each worker a loopback port band of its own.
+test = ["pytest>=8", "pytest-xdist>=3"]
+# Surfaces and contour lines of a probability density (`cavitas.Density`, spec/rendering/volume-data.md): marching
+# cubes and squares. A density of samples alone draws its cloud without it.
+volume = ["scikit-image>=0.22"]
+# XTC and DCD, which hold positions only and are read beside their topology.
+# Optional because the runs this package is mostly shown are VASP's, which it
+# reads itself; `Trajectory.read` names this extra when it is missing.
+md = ["MDAnalysis>=2.8"]
+# The compiled layer, built by maturin from rust/cavitas-py: readers, the frame store and geometry kernels
+# (spec/rust/workspace.md). Optional while the Python path is the oracle it is checked against.
+native = ["cavitas-native"]
+
+[tool.setuptools.dynamic]
+version = { attr = "cavitas.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["cavitas*"]
+
+# The panelled viewer is one built HTML file, and beside it the settings schema
+# the same build writes. Both are artefacts of the TypeScript sources in web/,
+# not source files, and both ship in the wheel because the package cannot
+# rebuild them at import time. The schema is what `viewer/web.py` derives
+# `STYLE_ARGUMENTS` and the panel export's fallbacks from, rather than keeping a
+# second copy of the settings list on this side of the language boundary.
+[tool.setuptools.package-data]
+"cavitas" = ["data/*.json", "*.pyi", "*/*.pyi"]
+"cavitas.studio" = ["assets/*.html", "assets/*.json", "assets/THIRD-PARTY.md"]
+"cavitas.agent" = ["assets/SKILL.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+pythonpath = ["."]
+markers = [
+    # A test worth having and not worth waiting for on every save. Two kinds
+    # qualify. One re-derives something checked in rather than reading it -- the
+    # cavity palette's fit, seconds of annealing run to keep five constants an
+    # answer rather than five numbers somebody typed. The other earns its cost
+    # in scale: two hundred structures exported twice is what shows that a
+    # parallel merge does not depend on arrival order, and nothing smaller
+    # shows it.
+    #
+    # Nothing is skipped by default. `pytest -m "not slow"` is the fast run and
+    # it is the whole point of the marker -- with these left out the suite is
+    # about a minute under `-n auto` rather than ten, and the slowest single
+    # test no longer sets a floor no amount of parallelism can get under.
+    "slow: worth running before a release, not on every save",
+    # Everything under the hand on every save is the rest: `pytest -m "not slow
+    # and not heavy" -n 6`, under three seconds. A test is heavy when it, or
+    # a fixture it uses, takes more than a few hundredths of a second -- it
+    # opens a browser, searches a real framework, draws a plate, starts a
+    # subprocess or a server. Those are the minute-long `-m "not slow" -n auto`.
+    "heavy: costs more than a few hundredths of a second; left out of the run on every save",
+    # A check that holds only on a machine doing nothing else: how many
+    # milliseconds a seek or a display frame took. Beside other browsers it
+    # measures them, not the viewer, so it runs on its own:
+    # `pytest -m "slow and not performance" -n auto`, then `pytest -m performance -n 0`.
+    "performance: a wall-clock gate; run alone (`-n 0`), never beside other tests",
+]
+
+[tool.black]
+line-length = 120

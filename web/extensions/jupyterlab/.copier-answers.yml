@@ -1,0 +1,17 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v4.6.5-1-gb3d8fa1
+_src_path: https://github.com/jupyterlab/extension-template
+advanced: false
+author_email: ''
+author_name: cavitas
+has_ai_rules: false
+has_binder: false
+has_settings: false
+kind: frontend
+labextension_name: cavitas-jupyterlab
+project_short_description: Open structure and trajectory files in a cavitas View by
+    double-click
+python_name: cavitas_jupyterlab
+repository: https://github.com/pakaLFZ/cavitas-pre-publish
+test: false
+

@@ -1,0 +1,109 @@
+# What has to be true of a commit, run where nobody has to remember to run it.
+#
+# The repository already carried its guards -- a settings test that holds the
+# TypeScript and the Python registries in step, a suite either side of the
+# language boundary -- and carried them unrun. A guard nothing runs is a guard
+# that reports the day somebody happens to look, which is how a failing test sat
+# on the default branch without anyone hearing about it.
+#
+# The three jobs are the three ways this repository breaks: Python logic, the
+# browser application, and the two drifting apart. The last one is the bundle:
+# `cavitas/studio/assets/cavitas-ui.html` is a build artefact that has to be
+# committed, because the wheel cannot run vite at import time, so "somebody
+# edited web/src and did not rebuild" is a real and silent failure. Building it
+# again and asking git whether anything moved is the whole check. The settings
+# schema beside it is the same story: it is written from `state/schema.ts` and
+# read by `viewer/web.py`, so a stale one is Python holding last week's idea of
+# what a setting is. The root
+# `scene.html` is built the same way and is deliberately not committed: it is a
+# fixture the browser tests open, so the scene test step prepares it rather than
+# diffing it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A second push to the same branch makes the first one's answer uninteresting.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor and the ceiling of `requires-python`; the middle is covered
+        # by whichever of them breaks first.
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install
+        run: pip install -e ".[viewer,widget,figures,test]"
+      - name: Test
+        # `-m "not slow"` is the minute-long run; the slow marks are the ones
+        # that search real structures, and they are a nightly's business.
+        run: python -m pytest -m "not slow" -n auto
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        working-directory: web
+        run: pnpm run typecheck
+      - name: Install a browser for the tests that drive one
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Build the page the browser tests read
+        working-directory: web
+        run: pnpm exec vite build
+      - name: Test
+        working-directory: web
+        run: pnpm run test:ci
+
+  bundle:
+    name: The committed bundle is the source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        working-directory: web
+        run: pnpm exec vite build
+      - name: The artefacts in the commit are the ones this source builds
+        # `git diff --exit-code` prints what moved before it fails, so the log
+        # says which artefact is stale rather than only that one is.
+        run: |
+          git diff --exit-code -- cavitas/studio/assets/cavitas-ui.html \
+                                   cavitas/studio/assets/settings.schema.json \
+            || {
+              echo "::error::A committed bundle is not what web/src builds. Run 'pnpm build' in web/ and commit the result."
+              exit 1
+            }

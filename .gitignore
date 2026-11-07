@@ -1,0 +1,76 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.idea/
+.vscode/
+node_modules/
+web/node_modules/
+web/.vite/
+# npm's lock file. The project's own is web/pnpm-lock.yaml; this one appears
+# when npm installs the tree and must not be committed beside it.
+web/package-lock.json
+
+# A capture of the OpenAI design system, which is where this viewer's palette,
+# hairline weight, pill controls and single black CTA were borrowed from --
+# `design.md` credits it directly. It is reference material and not this
+# project's design authority, and `impeccable` does not read it as one:
+# `design.md` is the authority, checked. Ignored so that it cannot be swept
+# into a commit by an `-A` and mistaken for the system it was borrowed from.
+theme/
+
+
+# The impeccable skill's own working notes for this project. Tooling state
+# about the design, not the design: `design.md` is the authority and is
+# tracked, and a review left behind by a session is not a second one.
+.impeccable/
+
+# The renderer spike's build output. The spike's source is tracked; its artefact
+# is not, for the same reason no other build output but the shipped bundle is.
+.spike/
+
+# The sample page the browser tests drive.
+#
+# Unlike `cavitas/studio/assets/cavitas-ui.html`, which has to be committed
+# because the wheel cannot run vite at import time, this one is only a fixture:
+# `web/vite.config.ts` writes it on every build and nothing in the package reads
+# it. Committing it meant a megabyte of churn in most commits -- it moved in 35
+# of the repository's first 62 -- for a file anybody can rebuild with `pnpm
+# build` in `web/`, which is what CI does before it runs the tests that need it.
+/scene.html
+/band.html
+/band-search.json
+
+web/dist-lib/
+web/dist-cloud/
+web/.lib-mount-*/
+web/.pnpm-store/
+web/.pnpm-cache/
+web/artifacts/
+web/packages/*/dist/
+examples/npm/*/dist/
+examples/npm/*/public/
+web/.package-*/
+examples/npm/*/pnpm-lock.yaml
+
+# Native desktop build products (scientific oracle fixtures remain tracked).
+desktop/dist/
+rust/cavitas-desktop/gen/
+
+/.pnpm-cache/
+
+# Sidecars staged for the bundler by desktop/scripts/stage-cli.mjs
+rust/cavitas-desktop/binaries/
+
+# Worktree-local Python extension builds.
+*.so
+*.dylib

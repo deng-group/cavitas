@@ -1,0 +1,47 @@
+# cavitas
+
+> cavitas is a Python package and WebGL viewer for periodic materials: crystal structures and molecular-dynamics
+> trajectories, in Jupyter, VS Code and over SSH from a cluster. It opens CIF, POSCAR, extended XYZ, XDATCAR, XTC and
+> DCD files, plays runs of $10^6$ atoms, puts structures side by side on one playhead, finds cavities in porous
+> frameworks, and runs deterministic geometric checks.
+
+- Install from a checkout of the repository: `pip install -e ".[viewer,widget]"`. It is not on PyPI yet.
+- Python 3.11 or 3.12.
+- Built today:
+  - one-call opening of a structure or a trajectory;
+  - split views with one playhead and linked cameras;
+  - streamed playback of runs larger than the page, with the kernel on another machine;
+  - an agent command line on the human's open view: `cavitas viewing`, `watch`, `set`, `select`, `annotate`, `shot`,
+    `signoff`, with every atom passed as `{run, frame, site, image}`, and the same calls as `view.agent` in the kernel;
+  - a Selection tab whose atoms the human copies to an agent as text;
+  - frame cards an agent can write to open a frame with atoms picked;
+  - cavity search and rigid-guest insertion with a collision margin;
+  - checks for X-ray riding-model hydrogens and for bonds;
+  - `cavitas check` and `view.agent.checks()`: nine named checks (overlaps, isolated atoms, coordination, hydrogens,
+    metals, terminal oxo, molecules broken across frames, stretched bonds), each finding citing its atoms as
+    selections.
+- Not yet available:
+  - `cavitas select --mode isolate` is refused.
+
+```python
+import cavitas
+
+view = cavitas.View("sample_data/Al_0co2-1.cif")                  # a structure, cavities found
+print(view.summary)
+```
+
+## Docs
+
+- [AGENTS.md](https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/AGENTS.md): for an AI agent: install, open, drive the view, read the human's picks, run checks
+- [Agent channel](https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/agent.md): every agent verb, its options and its JSON
+- [Quickstart](https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/quickstart.md): open a CIF, play an extended XYZ run, split two structures, a million atoms, a remote kernel
+- [Selection](https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/selection.md): picking and measuring atoms, the Find box, copying atoms for an agent
+- [Frame card](https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/frame-card.md): the text that names a file, frame, picked atoms and camera, and opens them again
+- [Large scenes](https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/large-scenes.md): a million atoms and their MD
+
+## Optional
+
+- [Guides index](https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/README.md): figures, axes, themes, labels, arrows, legends, the cell and its repeat
+- [Reference](https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/reference.md): the long reference, with every public name
+- [JupyterLab opener](https://github.com/pakaLFZ/cavitas-pre-publish/tree/main/web/extensions/jupyterlab): double-click a structure or trajectory file to open it in a notebook
+- [VS Code editor](https://github.com/pakaLFZ/cavitas-pre-publish/tree/main/web/extensions/vscode): open the same files in an editor tab through the selected Python interpreter

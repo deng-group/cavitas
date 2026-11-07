@@ -1,0 +1,78 @@
+# Rendering: WebGL contexts
+
+## Demand
+
+- **A split is one object: one WebGL context for all its panes**, served or in a
+  notebook, so every linked pane is drawn in the same frame. *(user, 2026-09-29)*
+- A notebook of many viewers never goes dark or flashes. The user saw a notebook
+  of about 20 outputs lag under Run All, and a 6-pane split flash black and
+  white while rotating. *(user, 2026-09-29)*
+
+## Behaviour
+
+- **One context per split page** (`viewer/gl/shared.ts`). The shell holds a
+  canvas behind the panes. Each pane is drawn into its own rectangle of it, in
+  the page's one animation frame. The page learns one budget and shares it
+  among the panes drawn.
+- **Served and notebook pages take one path.** Every pane runs in the split's
+  own document, so it attaches to the page's `SharedCanvas` (keyed by the
+  pane's `Runtime`) and hands it its own objects; nothing is copied or sent.
+  A pane makes no context, in a notebook as on a served page.
+- Refinement and exact pictures (`Renderer.snapshot`, a promise) are the page's
+  for every pane. Anything that reads a pane's picture goes through
+  `Viewer.pngURI`, which draws into a target of its own.
+- **A viewer with a context of its own holds it only while it is on screen**
+  (`viewer/gl/visibility.ts`). Out of sight for 3 s, or opened out of sight, it
+  gives the context back and leaves its last picture as the canvas background
+  until it is back and has drawn. A context that comes back while the viewer is
+  out of sight is given away again.
+- **A context the browser takes away is asked for again** (`holdWhileSeen` in
+  `viewer/gl/visibility.ts`): at once if the viewer is on screen, when next seen
+  if not. The browser never hands an evicted context back by itself, even once
+  slots free. Asking takes the oldest context, which is a viewer out of sight.
+  Asked again within 3 s, it waits out the rest, so two viewers on screen past
+  the cap take turns. *(from code)*
+- Anything that reads a viewer's picture checks `Viewer.lost` first.
+
+## Never
+
+- **A context per pane.** Chromium keeps 16 live contexts per process and takes
+  the oldest away for the seventeenth, never to return it. A notebook of three
+  6-pane splits left every viewer at its top dark.
+- **Reading the pane's own `<canvas>`.** In a split it is only what the pane is
+  laid out and pointed at by.
+
+## Status
+
+- A notebook split opened grey with its chrome standing on any screen scaled
+  past 100% (Windows at 125–200%), until a resize. Attaching a pane changed the
+  canvas density and redrew every pane at once, the attaching pane's mirror
+  threw before it existed, and its first frame, the whole scene, was lost
+  (fixed 2026-09-30, `grey.test.mjs` at 1x and 2x). The mirror is gone since
+  2026-10-01; the check stays.
+- A context another open notebook's viewers took was never asked back (fixed
+  2026-09-30, `grey.test.mjs`).
+- A dark-background shared-canvas split once showed nothing (a colour-scheme
+  mismatch between the pane's ground and its frame, fixed `9436a5e`).
+- Until 2026-10-01 a notebook pane was a sandboxed iframe with an origin of its
+  own, which sent its scene to the page as data for the page to draw a copy
+  (`gl/remote.ts`, `gl/wire.ts`, `gl/mirror.ts`, about 2,200 lines). One realm
+  per split removed the reason and the code.
+
+## Checks
+
+- `web/scripts/notebook-split.test.mjs`: one context, no pane contexts,
+  exports pixel-identical to a served split, both panes drawn in the same split
+  frame, refinement exact at rest. It compares a notebook pane with a served one
+  pixel for pixel.
+- `web/scripts/many.test.mjs`: no evictions; live contexts settle to the viewers
+  on screen.
+- `web/scripts/grey.test.mjs`: at 1x and 2x a notebook split draws its atoms,
+  and draws them again after the browser takes its context.
+- `web/scripts/refine.test.mjs` notices when refinement does not slice in whole
+  rows.
+- `web/scripts/context.test.mjs`: a lone viewer on screen whose context the
+  browser takes asks for it back at once, and draws its scene again without
+  being asked. Until 2026-09-30 it still expected the canvas to stand blank
+  until the page restored the context itself, the behaviour `bfd77b4`
+  replaced, and failed on every run since.

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Cavitas</title>
+    <!--cavitas-static-data-->
+  </head>
+  <body>
+    <div id="player"></div>
+    <section id="folder-picker" hidden aria-labelledby="folder-title">
+      <h1 id="folder-title">Open exported scene</h1>
+      <p>Your browser cannot read this folder automatically; choose the export folder to open its scene and frames.</p>
+      <button type="button" hidden>Choose export folder</button>
+      <label>Export folder<input type="file" webkitdirectory multiple /></label>
+      <p role="status" aria-live="polite"></p>
+    </section>
+    <p id="player-error" role="alert" hidden></p>
+    <script type="module" src="/src/static/player.ts"></script>
+  </body>
+</html>

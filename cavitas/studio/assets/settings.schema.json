@@ -1,0 +1,1345 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "repeat": {
+      "default": {
+        "a": {
+          "count": 1,
+          "mode": "both"
+        },
+        "b": {
+          "count": 1,
+          "mode": "both"
+        },
+        "c": {
+          "count": 1,
+          "mode": "both"
+        }
+      },
+      "scope": "figure",
+      "place": "scene",
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "mode": {
+              "default": "both",
+              "type": "string",
+              "enum": [
+                "both",
+                "positive",
+                "negative"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "b": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "mode": {
+              "default": "both",
+              "type": "string",
+              "enum": [
+                "both",
+                "positive",
+                "negative"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "c": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "mode": {
+              "default": "both",
+              "type": "string",
+              "enum": [
+                "both",
+                "positive",
+                "negative"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "c"
+      ],
+      "additionalProperties": false,
+      "python": "repeat"
+    },
+    "window": {
+      "default": {
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "tolerance": 1,
+        "guests": []
+      },
+      "scope": "figure",
+      "place": "scene",
+      "type": "object",
+      "properties": {
+        "origin": {
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "offset": {
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "tolerance": {
+          "default": 1,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "guests": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sites": {
+                "default": null,
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "side": {
+                "default": "low",
+                "type": "string",
+                "enum": [
+                  "low",
+                  "high"
+                ]
+              },
+              "image": {
+                "default": [
+                  0,
+                  0,
+                  0
+                ],
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                ],
+                "items": false,
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false,
+      "python": "window"
+    },
+    "cut": {
+      "default": null,
+      "scope": "figure",
+      "place": "scene",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "hkl": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "items": false,
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "distance": {
+              "default": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "hkl"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "python": "cut"
+    },
+    "periodicOpacity": {
+      "default": 0.5,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "periodic_opacity"
+    },
+    "periodicGuestOpacity": {
+      "default": 0.2,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "periodic_guest_opacity"
+    },
+    "showPeriodicContext": {
+      "default": true,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_periodic_context"
+    },
+    "showGuestPeriodicContext": {
+      "default": true,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_guest_periodic_context"
+    },
+    "periodicContextOpacity": {
+      "default": 1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "periodic_context_opacity"
+    },
+    "showUnitCell": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_unit_cell"
+    },
+    "cellColor": {
+      "default": "#555b66",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "python": "cell_color"
+    },
+    "cellWidth": {
+      "default": 0,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "minimum": 0,
+      "python": "cell_width"
+    },
+    "completeBondsAcrossFaces": {
+      "default": true,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "complete_bonds_across_faces"
+    },
+    "periodicContext": {
+      "default": "auto",
+      "scope": "figure",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "auto",
+        "manual"
+      ],
+      "python": "periodic_context"
+    },
+    "boundaryPadding": {
+      "default": 2,
+      "scope": "figure",
+      "place": "scene",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "python": "boundary_padding"
+    },
+    "stretchedBondThreshold": {
+      "default": 0.15,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "stretched_bond_threshold"
+    },
+    "showDeclinedBonds": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_declined_bonds"
+    },
+    "declinedBondThreshold": {
+      "default": 0.1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "declined_bond_threshold"
+    },
+    "atomRadii": {
+      "default": "covalent",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "vdw",
+        "covalent"
+      ],
+      "python": "atom_radii"
+    },
+    "atomScale": {
+      "default": 0.5,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "atom_scale"
+    },
+    "stickRadius": {
+      "default": 0.12,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "stick_radius"
+    },
+    "frameworkStyleOverride": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "framework_style_override"
+    },
+    "frameworkAtomRadii": {
+      "default": "covalent",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "vdw",
+        "covalent"
+      ],
+      "python": "framework_atom_radii"
+    },
+    "frameworkAtomScale": {
+      "default": 0.5,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "framework_atom_scale"
+    },
+    "frameworkStickRadius": {
+      "default": 0.12,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "framework_stick_radius"
+    },
+    "frameworkOpacity": {
+      "default": 1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "framework_opacity"
+    },
+    "guestStyleOverride": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "guest_style_override"
+    },
+    "guestAtomRadii": {
+      "default": "covalent",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "vdw",
+        "covalent"
+      ],
+      "python": "guest_atom_radii"
+    },
+    "guestAtomScale": {
+      "default": 0.5,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "guest_atom_scale"
+    },
+    "guestStickRadius": {
+      "default": 0.12,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "guest_stick_radius"
+    },
+    "guestOpacity": {
+      "default": 1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "guest_opacity"
+    },
+    "showGuestEdge": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_guest_edge"
+    },
+    "guestEdgeThrough": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "guest_edge_through"
+    },
+    "guestEdgeColor": {
+      "default": "#ffffff",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "python": "guest_edge_color"
+    },
+    "guestEdgeWidth": {
+      "default": 0.06,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "guest_edge_width"
+    },
+    "guestEdgeOpacity": {
+      "default": 1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "guest_edge_opacity"
+    },
+    "showPolyhedra": {
+      "default": false,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_polyhedra"
+    },
+    "polyhedraOpacity": {
+      "default": 0.85,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "polyhedra_opacity"
+    },
+    "polyhedraColor": {
+      "default": null,
+      "scope": "live",
+      "place": "scene",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "python": "polyhedra_color"
+    },
+    "showVolume": {
+      "default": true,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_volume"
+    },
+    "volumeMode": {
+      "default": "surface",
+      "scope": "figure",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "cloud",
+        "surface",
+        "contours"
+      ],
+      "python": "volume_mode"
+    },
+    "volumeOpacity": {
+      "default": 0.35,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "python": "volume_opacity"
+    },
+    "volumeColor": {
+      "default": "#c2255c",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "python": "volume_color"
+    },
+    "smoothMotion": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "smooth_motion"
+    },
+    "smoothMotionDamping": {
+      "default": 10,
+      "scope": "live",
+      "place": "scene",
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 200,
+      "python": "smooth_motion_damping"
+    },
+    "showCavities": {
+      "default": false,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_cavities"
+    },
+    "cavityMode": {
+      "default": "spheres",
+      "scope": "figure",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "spheres",
+        "regions",
+        "channels"
+      ],
+      "python": "cavity_mode"
+    },
+    "cavityAccuracy": {
+      "default": "low",
+      "scope": "opening",
+      "place": "machine",
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "exact"
+      ],
+      "python": "cavity_accuracy"
+    },
+    "channelWallColor": {
+      "default": "#9aa4ae",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "python": "channel_wall_color"
+    },
+    "cavityStyle": {
+      "default": "blur",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "blur",
+        "acrylic",
+        "solid"
+      ],
+      "python": "cavity_style"
+    },
+    "cavityHidesBehind": {
+      "default": null,
+      "scope": "live",
+      "place": "scene",
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "python": "cavity_hides_behind"
+    },
+    "cavityOpacity": {
+      "default": 0.25,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "cavity_opacity"
+    },
+    "cavityColorBy": {
+      "default": "group",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "group",
+        "size"
+      ],
+      "python": "cavity_color_by"
+    },
+    "cavityColorScale": {
+      "default": "viridis",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "viridis",
+        "turbo"
+      ],
+      "python": "cavity_color_scale"
+    },
+    "cavityColorRange": {
+      "default": null,
+      "scope": "live",
+      "place": "scene",
+      "anyOf": [
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "python": "cavity_color_range"
+    },
+    "cavitySizeSpacing": {
+      "default": "linear",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "linear",
+        "log",
+        "rank"
+      ],
+      "python": "cavity_size_spacing"
+    },
+    "cavitySizeRange": {
+      "default": null,
+      "scope": "live",
+      "place": "scene",
+      "anyOf": [
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "python": "cavity_size_range"
+    },
+    "cavityBorderMode": {
+      "default": "rim",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "rim",
+        "none"
+      ],
+      "python": "cavity_border_mode"
+    },
+    "cavityBorderWidth": {
+      "default": 0.08,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "cavity_border_width"
+    },
+    "cavityBorderOpacity": {
+      "default": 0.65,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "cavity_border_opacity"
+    },
+    "regionOutline": {
+      "default": "edges",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "edges",
+        "silhouette",
+        "none"
+      ],
+      "python": "region_outline"
+    },
+    "regionOutlineWidth": {
+      "default": 2,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "region_outline_width"
+    },
+    "regionOutlineColor": {
+      "default": null,
+      "scope": "live",
+      "place": "scene",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "python": "region_outline_color"
+    },
+    "regionOutlineOpacity": {
+      "default": 1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "region_outline_opacity"
+    },
+    "cavityBlend": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "cavity_blend"
+    },
+    "cavityProbeRadius": {
+      "default": 0,
+      "scope": "figure",
+      "place": "scene",
+      "type": "number",
+      "python": "cavity_probe_radius"
+    },
+    "cavityTopK": {
+      "default": 0,
+      "scope": "figure",
+      "place": "scene",
+      "type": "number",
+      "python": "cavity_top_k"
+    },
+    "findCavitiesOnOpen": {
+      "default": false,
+      "scope": "opening",
+      "place": "machine",
+      "type": "boolean",
+      "python": "find_cavities_on_open"
+    },
+    "labelCavities": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "label_cavities"
+    },
+    "cavityLabelOpacity": {
+      "default": 1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "cavity_label_opacity"
+    },
+    "labelsInFront": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "labels_in_front"
+    },
+    "labelPeriodicCavities": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "label_periodic_cavities"
+    },
+    "showPeriodicCavities": {
+      "default": true,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_periodic_cavities"
+    },
+    "showBoundaryCavityImages": {
+      "default": true,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_boundary_cavity_images"
+    },
+    "periodicCavityOpacity": {
+      "default": null,
+      "scope": "live",
+      "place": "scene",
+      "type": [
+        "number",
+        "null"
+      ],
+      "python": "periodic_cavity_opacity"
+    },
+    "periodicCavityBorderWidth": {
+      "default": null,
+      "scope": "live",
+      "place": "scene",
+      "type": [
+        "number",
+        "null"
+      ],
+      "python": "periodic_cavity_border_width"
+    },
+    "periodicCavityBorderOpacity": {
+      "default": null,
+      "scope": "live",
+      "place": "scene",
+      "type": [
+        "number",
+        "null"
+      ],
+      "python": "periodic_cavity_border_opacity"
+    },
+    "rendering": {
+      "default": "soft",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "shaded",
+        "soft",
+        "matte"
+      ],
+      "python": "rendering"
+    },
+    "light": {
+      "default": [
+        24,
+        30
+      ],
+      "scope": "live",
+      "place": "scene",
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2,
+      "python": "light"
+    },
+    "saturation": {
+      "default": 1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "saturation"
+    },
+    "transition": {
+      "default": "morph",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "morph",
+        "cut"
+      ],
+      "python": "transition"
+    },
+    "transitionDuration": {
+      "default": 600,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "transition_duration"
+    },
+    "playbackPath": {
+      "default": "curve",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "curve",
+        "straight"
+      ],
+      "python": "playback_path"
+    },
+    "propertySeries": {
+      "default": "energy",
+      "scope": "figure",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "energy",
+        "fmax",
+        "frms",
+        "pressure"
+      ],
+      "python": "property_series"
+    },
+    "propertyRelative": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "property_relative"
+    },
+    "background": {
+      "default": "#ffffff",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "python": "background_color"
+    },
+    "projection": {
+      "default": "orthographic",
+      "scope": "live",
+      "place": "scene",
+      "type": "string",
+      "enum": [
+        "perspective",
+        "orthographic"
+      ],
+      "python": "camera_projection"
+    },
+    "scroll": {
+      "default": "auto",
+      "scope": "live",
+      "place": "machine",
+      "type": "string",
+      "enum": [
+        "auto",
+        "zoom",
+        "pan"
+      ],
+      "python": "scroll"
+    },
+    "plainScroll": {
+      "default": "auto",
+      "scope": "live",
+      "place": "machine",
+      "type": "string",
+      "enum": [
+        "auto",
+        "page",
+        "scene"
+      ],
+      "python": "plain_scroll"
+    },
+    "ctrlScroll": {
+      "default": "zoom",
+      "scope": "live",
+      "place": "machine",
+      "type": "string",
+      "enum": [
+        "zoom",
+        "pan"
+      ],
+      "python": "ctrl_scroll"
+    },
+    "altScroll": {
+      "default": "fog",
+      "scope": "live",
+      "place": "machine",
+      "type": "string",
+      "enum": [
+        "fog",
+        "off"
+      ],
+      "python": "alt_scroll"
+    },
+    "rotateAbout": {
+      "default": "center",
+      "scope": "live",
+      "place": "machine",
+      "type": "string",
+      "enum": [
+        "center",
+        "pointer"
+      ],
+      "python": "rotate_about"
+    },
+    "twist": {
+      "default": true,
+      "scope": "live",
+      "place": "machine",
+      "type": "boolean",
+      "python": "twist"
+    },
+    "axes": {
+      "default": {
+        "show": true,
+        "labels": "abc",
+        "anchor": "picture",
+        "corner": "bottom-left",
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "size": 112,
+        "unit": "px",
+        "margin": 12,
+        "ink": "none"
+      },
+      "scope": "live",
+      "place": "scene",
+      "type": "object",
+      "properties": {
+        "show": {
+          "default": true,
+          "type": "boolean"
+        },
+        "labels": {
+          "default": "abc",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "abc",
+                "xyz"
+              ]
+            },
+            {
+              "minItems": 3,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "vector": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                },
+                "required": [
+                  "label",
+                  "vector"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        "anchor": {
+          "default": "picture",
+          "type": "string",
+          "enum": [
+            "picture",
+            "box",
+            "point"
+          ]
+        },
+        "corner": {
+          "default": "bottom-left",
+          "type": "string",
+          "enum": [
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ]
+        },
+        "point": {
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "size": {
+          "default": 112,
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "default": "px",
+          "type": "string",
+          "enum": [
+            "px",
+            "box"
+          ]
+        },
+        "margin": {
+          "default": 12,
+          "type": "number",
+          "minimum": 0
+        },
+        "ink": {
+          "default": "none",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "python": "axes"
+    },
+    "showOutline": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_outline"
+    },
+    "fog": {
+      "default": 1,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "fog"
+    },
+    "spin": {
+      "default": false,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "auto_spin"
+    },
+    "rememberSettings": {
+      "default": true,
+      "scope": "live",
+      "place": "machine",
+      "type": "boolean",
+      "python": "remember_settings"
+    },
+    "syncSettings": {
+      "default": "style",
+      "scope": "live",
+      "place": "workspace",
+      "type": "string",
+      "enum": [
+        "off",
+        "style",
+        "all"
+      ],
+      "python": "sync_settings"
+    },
+    "imageScale": {
+      "default": 2,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "python": "image_scale"
+    },
+    "imageTransparent": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "image_transparent"
+    },
+    "imageCrop": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "image_crop"
+    },
+    "imageMargin": {
+      "default": 8,
+      "scope": "live",
+      "place": "scene",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 200,
+      "python": "margin"
+    },
+    "centerBox": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "center_box"
+    },
+    "panelOpen": {
+      "default": true,
+      "scope": "opening",
+      "place": "machine",
+      "type": "boolean",
+      "python": "panel_open"
+    },
+    "panelWidth": {
+      "default": 400,
+      "scope": "opening",
+      "place": "machine",
+      "type": "number",
+      "python": "panel_width"
+    },
+    "showPanelToggle": {
+      "default": true,
+      "scope": "opening",
+      "place": "machine",
+      "type": "boolean",
+      "python": "show_panel_toggle"
+    },
+    "showTitle": {
+      "default": true,
+      "scope": "figure",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_title"
+    },
+    "showChrome": {
+      "default": true,
+      "scope": "figure",
+      "place": "machine",
+      "type": "boolean",
+      "python": "show_chrome"
+    }
+  },
+  "additionalProperties": false
+}

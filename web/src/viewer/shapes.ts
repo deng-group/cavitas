@@ -1,0 +1,10 @@
+export { CELL_EDGE_COLOR } from "./constants";
+export type { Marker, CavityStyle, DrawnMarker } from "./shape-markers";
+export { cavityStyle, admitsProbe, admitted, markerColor, markersFor, drawnMarkers, markersBlend } from "./shape-markers";
+export type { Shell } from "./shape-shells";
+export { MASK_OF_MARKER, FILL_PROFILE, markerShells, cavityKey } from "./shape-shells";
+export type { HullMesh, HullFollow, HullFill } from "./shape-hulls";
+export { hullMeshes, homeOffset, addHull, faceNormal } from "./shape-hulls";
+export type { EdgeSegment, FrameStick, HomeOf } from "./shape-edges";
+export { DASH_LENGTH, DASH_GAP, DECLINED_WIDTH, DECLINED_COLOR, UNIT_CELL_EDGES, edgeBars, frameRows, unitCellEdges, declinedBy, declinedShown, declinedDashes, describePolyhedraRule } from "./shape-edges";
+export { arrivalDuration, markerArrival } from "./shape-arrival";

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B3036"/>
+      <stop offset="1" stop-color="#0B0D10"/>
+    </linearGradient>
+    <filter id="drop" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185.4" fill="url(#tile)" filter="url(#drop)"/>
+  <rect x="101" y="101" width="822" height="822" rx="184.4" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
+  <path transform="translate(264.80 264.80) scale(0.6180)" fill="#F1F3F5" fill-rule="evenodd" d="M 151.71 9.38 A 10 10 0 0 1 161.69 0 L 238.31 0 A 10 10 0 0 1 248.29 9.38 A 152 152 0 0 0 551.71 9.38 A 10 10 0 0 1 561.69 0 L 638.31 0 A 10 10 0 0 1 648.29 9.38 A 152 152 0 0 0 790.62 151.71 A 10 10 0 0 1 800 161.69 L 800 238.31 A 10 10 0 0 1 790.62 248.29 A 152 152 0 0 0 790.62 551.71 A 10 10 0 0 1 800 561.69 L 800 638.31 A 10 10 0 0 1 790.62 648.29 A 152 152 0 0 0 648.29 790.62 A 10 10 0 0 1 638.31 800 L 561.69 800 A 10 10 0 0 1 551.71 790.62 A 152 152 0 0 0 248.29 790.62 A 10 10 0 0 1 238.31 800 L 161.69 800 A 10 10 0 0 1 151.71 790.62 A 152 152 0 0 0 9.38 648.29 A 10 10 0 0 1 0 638.31 L 0 561.69 A 10 10 0 0 1 9.38 551.71 A 152 152 0 0 0 9.38 248.29 A 10 10 0 0 1 0 238.31 L 0 161.69 A 10 10 0 0 1 9.38 151.71 A 152 152 0 0 0 151.71 9.38 Z M 248 400 A 152 152 0 1 0 552 400 A 152 152 0 1 0 248 400 Z"/>
+</svg>

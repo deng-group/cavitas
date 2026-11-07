@@ -1,0 +1,21 @@
+{
+  "name": "@cavitas/viewer",
+  "version": "0.2.0",
+  "description": "Retired name of @cavitas/studio; re-exports it",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "THIRD-PARTY.md"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@cavitas/studio": "workspace:*"
+  }
+}

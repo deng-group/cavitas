@@ -1,0 +1,15 @@
+test
+1
+8 0 0
+1 9 0
+.5 1 10
+C O H
+1 1 1
+Direct configuration=1
+.1 .2 .3
+.2 .3 .4
+.3 .4 .5
+Direct configuration=2
+.11 .2 .3
+.21 .3 .4
+.31 .4 .5

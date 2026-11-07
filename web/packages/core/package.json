@@ -1,0 +1,21 @@
+{
+  "name": "@cavitas/core",
+  "version": "0.2.0",
+  "description": "Scene documents and static resource stores for cavitas",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "THIRD-PARTY.md"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "zod": "^4.6.5"
+  }
+}

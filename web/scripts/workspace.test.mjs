@@ -89,7 +89,7 @@ writeFileSync(join(work, "entry.ts"), `
     async ask(question: unknown) { host.asked.push(question); return host.answer; },
   };
   const handle = mountWorkspace(document.querySelector('#ws') as HTMLElement, host, {
-    theme, strip: { insetLeft: 76, attributes: { 'data-tauri-drag-region': '' } },
+    theme, strip: { insetLeft: 76, insetRight: 36, attributes: { 'data-tauri-drag-region': '' } },
   });
   const changes: unknown[] = [];
   const errors: unknown[] = [];
@@ -180,6 +180,23 @@ try {
     check("three files open as three lone tabs, the last showing", now.strip.length === 3
       && now.strip.map((entry) => entry.tabs.join()).join("|") === [a, b, c].join("|") && now.focused === c, JSON.stringify(now.strip));
     check("no tab shows a frame count", (await page.locator("#ws .ws-tab-frames").count()) === 0);
+    // A narrow window: the tabs narrow, then the row scrolls, and the new-tab button stays short of the strip's end inset.
+    const stripRow = () => page.evaluate(() => {
+      const root = document.querySelector("#ws").shadowRoot;
+      const row = root.querySelector(".ws-tabs");
+      const plus = root.querySelector(".ws-new").getBoundingClientRect();
+      const widths = [...row.querySelectorAll(":scope > .ws-tab")].map((tab) => Math.round(tab.getBoundingClientRect().width));
+      return { widths, scrolls: row.scrollWidth > row.clientWidth, plusRight: Math.round(plus.right), plusLeft: Math.round(plus.left), rowRight: Math.round(row.getBoundingClientRect().right), width: innerWidth };
+    });
+    await page.setViewportSize({ width: 520, height: 800 });
+    await page.waitForTimeout(300);
+    const narrowed = await stripRow();
+    check("in a narrower window the tabs narrow together, and the new-tab button stands after them, clear of the strip's end inset",
+      narrowed.widths.length === 3 && narrowed.widths.every((width) => width >= 96 && width < 184)
+      && narrowed.plusLeft >= narrowed.rowRight - 8 && narrowed.plusRight <= narrowed.width - 44, JSON.stringify(narrowed));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(300);
     // A tab put away keeps its own frame, as a browser's tab keeps its place; a tab coming to show takes the rail.
     const framesOf = () => page.evaluate(([x, y]) => [window.handle.pane(x).snapshot().frame, window.handle.pane(y).snapshot().frame], [a, b]);
     await page.evaluate((one) => window.handle.focus(one), a);
@@ -267,19 +284,19 @@ try {
       && now.strip[0].tabs.join() === [a, b].join() && now.strip[1].tabs.join() === c
       && now.layout.split === "row" && now.focused === b, JSON.stringify(now.strip));
 
-    // The split folds: the focused tab alone, the bare edge of the card behind, one close for the group.
+    // The split folds: the focused tab alone, a count of the tab behind it, one close for the group.
     await page.mouse.move(640, 600);
     await page.waitForTimeout(320);
     const folded = {
       open: await page.locator("#ws .ws-stack[data-open]").count(),
       shown: (await widths()).filter((one) => one.width > 1).map((one) => one.pane),
-      edges: await page.locator("#ws .ws-stack-edge").count(),
+      behind: await page.locator("#ws .ws-stack .ws-tab-behind").allTextContents(),
       closes: await page.locator("#ws .ws-stack .ws-tab-close").evaluateAll((buttons) =>
         buttons.filter((button) => getComputedStyle(button).display !== "none").map((button) => button.getAttribute("aria-label"))),
     };
     const firstTab = now.strip[0].tabs[0];
-    check("a split folds to its first tab, whichever has the focus, the edge behind it, one close and no mark",
-      folded.open === 0 && folded.shown.join() === firstTab && firstTab !== now.focused && folded.edges === 1
+    check("a split folds to its first tab, whichever has the focus, a count of the tab behind it and one close",
+      folded.open === 0 && folded.shown.join() === firstTab && firstTab !== now.focused && folded.behind.join() === "+1"
       && folded.closes.join() === "Close the split"
       && (await page.locator("#ws .ws-stack-mark").count()) === 0, JSON.stringify(folded));
     await shot("split-folded");
@@ -741,6 +758,86 @@ try {
       && now.focused === landed.pane && now.tabs.some((tab) => tab.pane === behindPane), JSON.stringify({ turned, focused: now.focused, behindPane }));
     for (const record of (await state()).tabs) await page.evaluate((one) => window.handle.close(one), record.pane);
     await settle();
+    {
+      // One run in three columns: the columns are equal, and every pane draws the run at one size.
+      const first = await page.evaluate((path) => window.handle.open(path), NEB);
+      await settle();
+      await page.evaluate((path) => window.handle.open(path, { split: "right" }), NEB);
+      await settle();
+      await page.evaluate((path) => window.handle.open(path, { split: "right" }), NEB);
+      await page.waitForTimeout(1500);
+      const layout = (await state()).layout;
+      check("a split of three columns gives each an equal share", layout?.sizes?.length === 3
+        && layout.sizes.every((share) => Math.abs(share - 1 / 3) < 1e-9), JSON.stringify(layout?.sizes));
+      await shot("three-columns");
+      for (const record of (await state()).tabs) await page.evaluate((one) => window.handle.close(one), record.pane);
+      await settle();
+      // Twelve tabs: past their narrowest they keep 96 px, the row scrolls with the one showing in view, and the
+      // new-tab button stays in view, clear of the strip's end inset.
+      for (let count = 0; count < 12; count += 1) await page.evaluate((path) => window.handle.open(path), LONE);
+      await page.waitForTimeout(1200);
+      const many = await page.evaluate(() => {
+        const root = document.querySelector("#ws").shadowRoot;
+        const row = root.querySelector(".ws-tabs");
+        const rowBox = row.getBoundingClientRect();
+        const plus = root.querySelector(".ws-new").getBoundingClientRect();
+        const showing = root.querySelector('.ws-tab[aria-selected="true"][data-focused]').getBoundingClientRect();
+        const widths = [...row.querySelectorAll(":scope > .ws-tab")].map((tab) => Math.round(tab.getBoundingClientRect().width));
+        return { widths, scrolls: row.scrollWidth > row.clientWidth, plusLeft: Math.round(plus.left), plusRight: Math.round(plus.right),
+          showingInView: showing.left >= rowBox.left - 1 && showing.right <= rowBox.right + 1, width: innerWidth };
+      });
+      check("past their narrowest the tabs keep 96 px and the row scrolls, the one showing in view",
+        many.widths.length === 12 && many.widths.every((width) => width === 96) && many.scrolls && many.showingInView, JSON.stringify(many));
+      check("with the row scrolling the new-tab button stays in view, clear of the strip's end inset",
+        many.plusLeft > 0 && many.plusRight <= many.width - 44, JSON.stringify(many));
+      const endsAt = (left) => page.evaluate(async (scroll) => {
+        const row = document.querySelector("#ws").shadowRoot.querySelector(".ws-tabs");
+        row.scrollLeft = scroll === "end" ? row.scrollWidth : 0;
+        await new Promise((done) => setTimeout(done, 150));
+        return { before: row.hasAttribute("data-before"), after: row.hasAttribute("data-after") };
+      }, left);
+      const atEnd = await endsAt("end");
+      const atStart = await endsAt("start");
+      check("a scrolled row fades at the end with tabs past it, not at the end it reaches",
+        atEnd.before && !atEnd.after && !atStart.before && atStart.after, JSON.stringify({ atEnd, atStart }));
+      await shot("many-tabs");
+      for (const record of (await state()).tabs) await page.evaluate((one) => window.handle.close(one), record.pane);
+      await settle();
+      // Two lone tabs of one run, the second dragged into a split beside the first: each pane frames its run centred.
+      const left = await page.evaluate((path) => window.handle.open(path), NEB);
+      const right = await page.evaluate((path) => window.handle.open(path), NEB);
+      await page.waitForTimeout(1200);
+      await page.evaluate((one) => window.handle.focus(one), left);
+      await settle();
+      const target = await paneBox(left);
+      await dragTo(right, { x: target.x + target.width * 0.95, y: target.y + target.height * 0.5 });
+      await page.mouse.up();
+      await page.waitForTimeout(1500);
+      await shot("split-from-lone");
+      // A narrow pane's caption stays on the pane's foot, across the row and over the triad, inside the pane, on one line cut with "…".
+      await page.setViewportSize({ width: 420, height: 800 });
+      await page.waitForTimeout(800);
+      const captions = await page.evaluate(() => [...document.querySelector("#ws").shadowRoot.querySelectorAll(".shell-pane[data-pane]")]
+        .map((pane) => ({ pane: pane.getBoundingClientRect(), title: pane.querySelector(".scene-title"), triad: pane.querySelector(".scene-gizmo") }))
+        .filter(({ title }) => title && title.getBoundingClientRect().width > 0)
+        .map(({ pane, title, triad }) => {
+          const box = title.getBoundingClientRect(), words = title.querySelector(".truncate"), corner = triad.getBoundingClientRect();
+          return {
+            foot: Math.abs(pane.bottom - box.bottom) < 40,
+            over: box.left < corner.right && Number(getComputedStyle(title).zIndex) > Number(getComputedStyle(triad).zIndex),
+            inside: box.right <= pane.right + 1,
+            whole: !words || words.scrollWidth <= words.clientWidth + 1,
+            ellipsis: !!words && getComputedStyle(words).textOverflow === "ellipsis" && getComputedStyle(words).whiteSpace === "nowrap",
+          };
+        }));
+      check("a narrow pane's caption stays on the foot, over the triad, on one line that ends in an ellipsis when cut",
+        captions.length === 2 && captions.every((caption) => caption.foot && caption.over && caption.inside && caption.ellipsis), JSON.stringify(captions));
+      await shot("narrow-captions");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await settle();
+      for (const record of (await state()).tabs) await page.evaluate((one) => window.handle.close(one), record.pane);
+      await settle();
+    }
 
     const pageErrors = await page.evaluate(() => window.errors);
     check("no errors", errors.length === 0 && pageErrors.length === 0, [...errors, ...pageErrors].join(" | "));

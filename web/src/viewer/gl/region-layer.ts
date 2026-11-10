@@ -15,6 +15,7 @@ import { fieldOf, fieldReady, fieldShape, prepareField } from "./region-fields";
 import { cellBox, regionDomain } from "./region-domain";
 import { regionMaterial } from "./region-material";
 import { fieldTexture } from "./region-textures";
+import { installRegionDetail } from "./region-detail";
 import { pathWeights } from "../glide";
 import { channels } from "../../lib/color";
 import { type SceneUniforms } from "./imposters";
@@ -156,6 +157,7 @@ class RegionDraw {
       if (!surface) material.userData.regionOutline = outline;
       const mesh = new Mesh(this.box, material);
       followViewport(mesh, material);
+      installRegionDetail(mesh);
       mesh.frustumCulled = false;
       mesh.renderOrder = REGION_ORDER;
       if (surface) {

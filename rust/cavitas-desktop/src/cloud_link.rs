@@ -1,5 +1,10 @@
 //! The Mac's end of the cloud link (`spec/desktop/cloud-link.md`, "The link").
 //!
+//! Every command here that waits on ssh, the network or the disk runs off the window's thread
+//! (`#[tauri::command(async)]`): a synchronous Tauri command runs on the main thread, where a round trip to the cloud
+//! froze the window for as long as it took (user, 2026-11-09: "if its due to ssh sync ... it need to be async so that
+//! it dont trigger lag").
+//!
 //! The Mac opens it: one SSH connection to the cloud's host, by the account's own SSH configuration (`ssh HOST`),
 //! that forwards the cloud service's socket to a socket file here. Nothing listens on a network port on either side.
 //! Over that socket the page speaks the service's routes (`app`, `link`, `file`, `job`, `sessions`), and a thread
@@ -183,7 +188,7 @@ pub fn cloud_list() -> Vec<Cloud> {
 }
 
 /// Add `cloud`, or change the one called `previous` (renaming it); answers the list as it now stands.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cloud_save(cloud: Cloud, previous: Option<String>) -> Result<Vec<Cloud>, String> {
     let cloud = checked_cloud(&cloud)?;
     let mut clouds = read_clouds();
@@ -200,7 +205,7 @@ pub fn cloud_save(cloud: Cloud, previous: Option<String>) -> Result<Vec<Cloud>, 
 }
 
 /// Forget the cloud called `name`; answers the list as it now stands.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cloud_remove(name: String) -> Result<Vec<Cloud>, String> {
     let mut clouds = read_clouds();
     clouds.retain(|cloud| cloud.name != name);
@@ -355,7 +360,7 @@ fn ask(_local: &Path, _secret: &str, _body: Value) -> Result<Value, String> {
 
 /// Link to `host`'s cloud cavitas: forward its socket here and follow its events. Linking again to a host already
 /// linked answers with that link.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_connect(app: AppHandle, links: State<'_, Links>, host: String, peer: String) -> Result<Value, String> {
     let host = host_name(&host)?.to_owned();
     if let Some(link) = links.links.lock().map_err(|e| e.to_string())?.get(&host) {
@@ -416,7 +421,7 @@ pub fn link_connect(app: AppHandle, links: State<'_, Links>, host: String, peer:
 }
 
 /// This app's name among the peers of a link: the machine and the process, so two apps on one Mac are two peers.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_peer() -> String {
     let machine = Command::new("hostname").arg("-s").output().ok()
         .and_then(|out| String::from_utf8(out.stdout).ok())
@@ -427,7 +432,7 @@ pub fn link_peer() -> String {
 }
 
 /// One request to a linked cloud: `{route, method?, params?, ...}`, answered as the service answers it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_call(links: State<'_, Links>, host: String, body: Value) -> Result<Value, String> {
     let (local, secret) = {
         let held = links.links.lock().map_err(|e| e.to_string())?;
@@ -438,7 +443,7 @@ pub fn link_call(links: State<'_, Links>, host: String, body: Value) -> Result<V
 }
 
 /// Pull a cloud tab's file into the cache, named by its hash, and say where it is. A file already there is not pulled.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_pull(app: AppHandle, links: State<'_, Links>, host: String, path: String, hash: Option<String>) -> Result<String, String> {
     let (local, secret) = {
         let held = links.links.lock().map_err(|e| e.to_string())?;
@@ -488,7 +493,7 @@ pub fn link_pull(app: AppHandle, links: State<'_, Links>, host: String, path: St
 
 /// Send a file of this Mac to a linked cloud that asked for it (`tab.pull`): hashed first, then in pieces the cloud
 /// writes in order and checks against the hash before it keeps the file. Answers the hash.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_push(links: State<'_, Links>, host: String, path: String, ws: String, tab: String, peer: String) -> Result<String, String> {
     let (local, secret) = {
         let held = links.links.lock().map_err(|e| e.to_string())?;
@@ -531,14 +536,14 @@ pub fn close_all(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_disconnect(links: State<'_, Links>, host: String) -> Result<Value, String> {
     let gone = links.links.lock().map_err(|e| e.to_string())?.remove(&host).is_some();
     Ok(json!({"host": host, "disconnected": gone}))
 }
 
 /// The clouds the app is linked to, and whether each forward is still up.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_list(links: State<'_, Links>) -> Result<Value, String> {
     let mut held = links.links.lock().map_err(|e| e.to_string())?;
     let mut list = Vec::new();

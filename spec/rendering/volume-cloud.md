@@ -29,13 +29,13 @@
 - **`scale`**: `"linear"` (the default) puts dots per volume in proportion to the density; `"log"` in proportion to
   `max(0, log₁₀(ρ / peak) + 3) / 3`, so the peak is 1, a thousandth of the peak 0 and nothing below it gets a dot:
   three decades, so a site a hundred times rarer than the main one still shows as a cloud, and the flat tail does not
-  fill the cell. The weight is taken on the grid and sampled as the density is, from its trilinear interpolant. Raw
+  fill the cell. The weight is taken on the grid and sampled as the density is, from its six-tetrahedron interpolant. Raw
   samples take `"linear"` only: a sample is an observation, not a weight, and `"log"` with them is refused. The panel
   names the source "samples from smoothed density, log scale".
 - **Samples from the smoothed density** (`source="grid"`, the default with a grid): `density` points, 100,000 by
-  default, drawn from the trilinear interpolant, so the cloud and the surfaces describe the same field:
-  1. a grid cell (the voxel between eight grid points) is chosen with probability proportional to its trilinear
-     mass, the mean of its eight corners (all voxels have one volume);
+  default, drawn from the six-tetrahedron interpolant, so the cloud and the surfaces describe the same field:
+  1. a grid cell (the voxel between eight grid points) is chosen with probability proportional to its six-tetrahedron
+     mass, the mean of the six tetrahedron corner means (all voxels have one volume);
   2. a point is proposed uniformly inside it;
   3. it is kept with probability `ρ(point) / max(corners)`, otherwise another is proposed in the same voxel.
   Float64 throughout; `seed` (0) decides everything. The panel names this source "samples from smoothed density".
@@ -52,13 +52,20 @@
 ## Never
 
 - Dot size or alpha that follows density: it double-counts what the dot count already says.
-- Uniform jitter in a voxel alone: that samples a piecewise-constant field, not the trilinear one drawn as surfaces.
+- Uniform jitter in a voxel alone: that samples a piecewise-constant field, not the six-tetrahedron one drawn as surfaces.
 - Minimum separation between dots (blue noise): it stops the count following density.
 
 ## Checks
 
 `tests/test_volume.py`: raw mode keeps every sample exactly once, coordinates wrapped and unchanged otherwise;
 `density` below the sample count without replacement; `count` refused by name; on a log scale, dots per voxel
-against the trilinear weight `max(0, log₁₀(ρ/peak) + 3)/3` and none where the grid is under a thousandth of the peak; the grid cloud's dots per voxel against the voxel's probability (a pooled chi-squared
-test), and no dot in a zero-density voxel; each voxel's eight octants against the trilinear field at the octant's
-centre (a multilinear field's mean over a box), which uniform jitter fails; the record's dots are `u16`. `web/scripts/volume.test.ts`: the steps decoded.
+against the six-tetrahedron weight `max(0, log₁₀(ρ/peak) + 3)/3` and none where the grid is under a thousandth of the peak; the grid cloud's dots per voxel against the voxel's probability (a pooled chi-squared
+test), and no dot in a zero-density voxel; each voxel's eight octants against the exact six-tetrahedron integral on a conforming factor-two refinement, which uniform jitter fails; the record's dots are `u16`. `web/scripts/volume.test.ts`: the steps decoded.
+
+## Status
+
+Raw observations and dot drawing are unchanged. Grid-generated dots sample the shared six-tetrahedron field.
+
+## Where it lives
+
+`cavitas/volume.py`, `cavitas/volume_tetra.py`, `web/src/viewer/gl/volume-layer.ts`.

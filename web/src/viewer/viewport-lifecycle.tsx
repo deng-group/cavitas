@@ -58,6 +58,9 @@ import type { MarkFields, SceneDocument, Vec3 } from "../types";
 
 import type { ViewportContext } from "./viewport-context";
 import { stepFog, MEASURED_BY_BRICKS, boxMover, drawnAtoms, channelsOf } from "./viewport-helpers";
+import { currentPlayback } from "./playback";
+import { watchEngineLayers } from "./layers-adapter";
+import { layersFor } from "../state/layers";
 
 export function useViewportLifecycle(ctx: ViewportContext) {
 
@@ -74,6 +77,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     ctx.markerRootRef.current = markerRoot;
     ctx.cavityRef.current = new CavityLayer(markerRoot);
     viewer.subject.add(markerRoot);
+    const engineLayers = watchEngineLayers(ctx);
 
     // Everything that depends on the camera the frame is about to be drawn
     // with, solved inside the draw rather than in a callback after one: the
@@ -129,6 +133,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       return { state, measured, groups };
     };
     const releaseHook = viewer.beforeDraw((view) => {
+      engineLayers.draw();
       ctx.dashesRef.current?.sync();
       ctx.hullRef.current?.order?.(viewer.three);
       const { state, measured, groups } = standFor(view);
@@ -141,7 +146,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       for (const layer of ctx.standingLayers()) applyFog(layer.materials, band, ground);
       const tags = ctx.tagsRef.current;
       const shown = marked(state.document);
-      textOverlay = overlayOf(host, textOverlay, carriesText(shown));
+      textOverlay = overlayOf(host, textOverlay, carriesText(shown) || engineLayers.hasDecoration());
       if (textOverlay) {
         const index = usePlayback.of(ctx.runtime).getState().index;
         shownText = planShownText({
@@ -154,7 +159,12 @@ export function useViewportLifecycle(ctx: ViewportContext) {
             ? cavitySpots(shown, state.settings, state.cavityOverrides, ctx.cellsRef.current, index, ctx.cavityRef.current?.shifts() ?? {})
             : [],
         });
+        const extra = engineLayers.text(shownText);
         drawOverlay(textOverlay, host, shownText);
+        const painter = textOverlay.getContext("2d")!, pixels = window.devicePixelRatio || 1;
+        extra.paint(painter, pixels);
+        const key = engineLayers.legend(); if (key) key.draw(painter, 12 * pixels, (host.clientHeight - key.height - 12) * pixels, pixels);
+        shownText = [...shownText, ...extra.texts];
       }
       // Where a badge stands off its marker, how large it is and how hazed are
       // worked out on the card (gl/labels.ts); only its fading in is said here.
@@ -239,6 +249,8 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       host,
       screenshot: async (options) => {
         await whenExact(usePlayback.of(ctx.runtime));
+        const standing = currentPlayback(ctx.runtime)?.standing();
+        await layersFor(ctx.runtime).waitFrame(standing ? standing.from + (standing.to - standing.from) * standing.phase : usePlayback.of(ctx.runtime).getState().index);
         const { title, settings, document } = useScene.of(ctx.runtime).getState();
         const shown = marked(document);
         return capturePng(viewer, host, {
@@ -251,9 +263,12 @@ export function useViewportLifecycle(ctx: ViewportContext) {
             const plan = currentMarks(across);
             const ink = markInk(plan, settings);
             const legend = arrowLegend(plan, shown, settings);
+            const extra = engineLayers.text([], across), key = engineLayers.legend();
             return {
               ink: (painter, pixels) => {
                 ink?.(painter, pixels);
+                extra.paint(painter, pixels);
+                if (key) key.draw(painter, 12 * pixels, (viewer.height() - key.height - 12) * pixels, pixels);
                 painted = plan;
               },
               legend,
@@ -312,7 +327,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         const frame = useCamera.of(ctx.runtime).getState().frame;
         ctx.fitScene(viewer, centralOnly);
         if (keepCamera) {
-          ctx.homeRef.current = homeFrom(viewer.getView(), viewer.CAMERA_Z);
+          ctx.homeRef.current = homeFrom(viewer.getView(), viewer.CAMERA_Z, viewer.getCanvas());
           moveCamera(frame);
         }
         ctx.requestDraw(viewer);
@@ -372,6 +387,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       detach();
       scrollHint.dispose();
       releaseHook();
+      engineLayers.dispose();
       setViewerHandle(null, ctx.runtime);
       useCamera.of(ctx.runtime).getState().forget();
       ctx.stopStep();

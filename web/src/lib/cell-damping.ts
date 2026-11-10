@@ -10,3 +10,8 @@
 export function cellDamping(settings: { smoothMotion: boolean; smoothMotionDamping: number }): number {
   return settings.smoothMotion ? Math.max(1, Math.round(settings.smoothMotionDamping)) : 1;
 }
+
+/** Damping used by drawing fits; zero disables both fitting and feature preprocessing. */
+export function motionDamping(settings: { smoothMotion: boolean; smoothMotionDamping: number }): number {
+  return settings.smoothMotion ? Math.max(0, Math.round(settings.smoothMotionDamping)) : 0;
+}

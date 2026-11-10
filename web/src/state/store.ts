@@ -23,12 +23,15 @@ import { timeOpening } from "../lib/open-timing";
  * page last left there, and a white notebook opened a dark window.
  */
 const openingOf = paneSlot((runtime): Opening => {
-  const wire = openingMember(runtime) ?? readDocument(runtime);
+  // A run opens on its member, and the view's layers, described across the whole run, come with it.
+  const member = openingMember(runtime), scene = readDocument(runtime);
+  const wire = !member ? scene : member.layers || !scene.layers ? member : { ...member, layers: scene.layers };
   const document = timeOpening(wire, "decode", () => decodeDocument(wire));
   const pane = paneBootstrap(runtime);
   const transient = bootValue(runtime, "__CAVITAS_LIBRARY__") || pane?.linked;
   const sceneKey = transient ? "" : timeOpening(document, "identity", () => sceneIdentity(document));
   const remembered = transient ? NOTHING_REMEMBERED : recallFor(sceneKey);
+  if (!document.layers && remembered.snapshot?.layers) document.layers = structuredClone(remembered.snapshot.layers);
   const linked = pane ? (pane.linked ? paneOpening(pane.index)?.scene : undefined) : (bootValue(runtime, "__CAVITAS_LIBRARY__") ? undefined : viewerOpening()?.scene);
   return { document, sceneKey, remembered, camera: openingFrame(remembered.snapshot?.camera, runtime), linked };
 });
@@ -299,10 +302,12 @@ export const useScene = paneStore((runtime) => {
   // structures reads as one structure morphing, which is a false claim about
   // chemistry. The display settings are kept, because they are the person's
   // preferences and not a property of the member; everything filed under a
-  // label is dropped, because a label means nothing in another structure.
+  // label is dropped, because a label means nothing in another structure. Layers are the view's, described across
+  // the whole run, so a member that arrives without its own keeps the ones on screen.
   setDocument: (arriving) =>
     set((state) => {
-      const next = decodeDocument(arriving);
+      const decoded = decodeDocument(arriving);
+      const next = decoded.layers || !state.document.layers ? decoded : { ...decoded, layers: state.document.layers };
       return {
         document: regroup(next, documentRung(next)).document,
         base: next,

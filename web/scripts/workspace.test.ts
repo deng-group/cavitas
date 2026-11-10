@@ -28,7 +28,7 @@ describe("the Workspace's model", () => {
     expect(allTabs(model)).toEqual(["p0", "p2", "p1"]);
   });
 
-  it("splits right and down beside a group of the split showing, each taking half its share", () => {
+  it("splits right and down beside a group of the split showing, the groups of a split sharing it equally", () => {
     let model = opened("p0");
     model = addTab(model, "p1", { side: "right" });
     expect(model.entries).toHaveLength(1);
@@ -39,8 +39,10 @@ describe("the Workspace's model", () => {
       children: [{ pane: 1 }, { split: "column", sizes: [0.5, 0.5], children: [{ pane: 2 }, { pane: 3 }] }],
     });
     model = addTab(model, "p3", { group: "g1", side: "right" });
-    // A row already runs that way, so the new group is a sibling and g1's half is halved.
-    expect(layoutOf(model)).toMatchObject({ split: "row", sizes: [0.25, 0.25, 0.5] });
+    // A row already runs that way, so the new group is a sibling and the row's three groups share it equally.
+    const thirds = (layoutOf(model) as { sizes: number[] }).sizes;
+    expect(thirds).toHaveLength(3);
+    for (const share of thirds) expect(share).toBeCloseTo(1 / 3);
     expect(orderedGroups(model).map((group) => group.id)).toEqual(["g1", "g4", "g2", "g3"]);
     expect(model.focused).toBe("g4");
   });
@@ -118,13 +120,13 @@ describe("the Workspace's model", () => {
     expect(model.focused).toBeNull();
   });
 
-  it("closes a split's group, its share going to its neighbours, and the split keeps showing", () => {
+  it("closes a split's group, the groups left sharing the split equally, and the split keeps showing", () => {
     let model = addTab(addTab(opened("p0"), "p1", { side: "right" }), "p2", { group: "g2", side: "right" });
     model = removeTab(model, "p1");
     expect(model.groups.map((group) => group.id)).toEqual(["g1", "g3"]);
     const sizes = (layoutOf(model) as { sizes: number[] }).sizes;
-    expect(sizes[0]).toBeCloseTo(2 / 3);
-    expect(sizes[1]).toBeCloseTo(1 / 3);
+    expect(sizes[0]).toBeCloseTo(1 / 2);
+    expect(sizes[1]).toBeCloseTo(1 / 2);
     expect(model.focused).toBe("g3");
     expect(removeTab(model, "p2").focused).toBe("g1");
   });

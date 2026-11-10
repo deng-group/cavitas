@@ -91,6 +91,7 @@ function state(runtime: Runtime) {
   const camera = currentViewerHandle(runtime)?.camera();
   return {
     frame,
+    ...(document.layers ? { layers: document.layers } : {}),
     camera,
     settings: settingsChanged(settings),
     picked: atoms.map(({ site, image }) => ({ site, image })),
@@ -103,8 +104,19 @@ function state(runtime: Runtime) {
 }
 
 /** One command carried out, as its reply's `result`, or an `error` with the `fix` that supplies what it lacked. */
-export function carryOut(command: AgentCommand, runtime: Runtime = onlyRuntime()): Record<string, unknown> {
+async function carryLayers(command: AgentCommand, runtime: Runtime): Promise<Record<string, unknown>> {
+    try {
+      const operation = LayerOperationSchema.parse(command.params ?? {}), layers = layersFor(runtime);
+      if (operation.operation === "set") await layers.set(operation.id, operation.description);
+      else if (operation.operation === "update") await layers.update(operation.id, operation.patch);
+      else await layers.remove(operation.id);
+      return { result: { layers: layers.snapshot() } };
+    } catch (error) { return { error: (error as Error).message, fix: "cavitas layers --help" }; }
+}
+
+export function carryOut(command: AgentCommand, runtime: Runtime = onlyRuntime()): Record<string, unknown> | Promise<Record<string, unknown>> {
   const params = command.params ?? {};
+  if (command.method === "view.layers") return carryLayers(command, runtime);
   const frames = frameCount(runtime);
   const frame = params.frame as number | undefined;
   if (frame !== undefined && !(Number.isInteger(frame) && frame >= 0 && frame < Math.max(frames, 1))) {
@@ -175,7 +187,7 @@ export function installAgent(runtime: Runtime = onlyRuntime()): void {
     for (const command of commands) {
       after = Math.max(after, command.seq);
       quiet = true;
-      const done = carryOut(command, runtime);
+      const done = command.method === "view.layers" ? await carryLayers(command, runtime) : carryOut(command, runtime);
       quiet = false;
       await send({ kind: "reply", for: command.id, ...done });
     }
@@ -239,3 +251,5 @@ function watchTheHuman(runtime: Runtime, send: (message: Record<string, unknown>
     }, SETTLE);
   });
 }
+import { layersFor } from "../state/layers";
+import { LayerOperationSchema } from "../engine/layers/schema";

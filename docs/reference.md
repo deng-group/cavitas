@@ -563,7 +563,7 @@ The angles are extrinsic x-y-z, exactly the convention `rotation_from_angles`
 and every guest pose use, so a rotation found in one place can be typed into the
 other. All three are measured from the framing the scene would otherwise open
 at, which is what makes them worth writing down: zero is square on and centred,
-and `camera_zoom=2` is twice as close as the whole structure in view whatever
+and `camera_zoom=2` is twice as close as the drawn cells in view whatever
 the structure is. Any of the three can be left out, and what is left out is left
 alone.
 
@@ -1251,7 +1251,7 @@ viewer = show(loaded, cavities=cavities, camera_projection="perspective")
 ```
 
 `zoom_to_cell=True` used to fit the camera to the central cell while leaving the
-neighbours visible at the edges. The panel frames the whole scene and lets you
+neighbours visible at the edges. The panel frames every drawn cell and lets you
 say how close from there, so `camera_zoom` is what replaces it.
 
 The camera is set as numbers — `camera_angles`,

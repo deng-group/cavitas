@@ -21,6 +21,7 @@ NEEDS = {
     "read_body": "a capped HTTP request body",
     "send_json": "a small JSON answer",
     "send_empty": "an empty answer with a status",
+    "layer_structure": "a layer payload checked against its published JSON Schema",
 }
 
 _supplied: dict[str, Any] = {}

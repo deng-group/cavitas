@@ -23,6 +23,8 @@ SIGNOFF_SCHEMA = "cavitas-signoff/1"
 
 
 def dispatch(agent: Any, method: str, params: dict[str, Any]) -> Any:
+    if method == "view.layers":
+        return agent.layers(**_only(params, ("operation", "id", "description", "patch"), method))
     if method == "view.state":
         return agent.state()
     if method == "view.set":

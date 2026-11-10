@@ -96,3 +96,73 @@ fn brickExit(f: vec3f, d: vec3f, shape: vec3f) -> f32 {
   return min(min(distance.x, distance.y), distance.z);
 }
 `;
+
+/** Exact simplex intervals for scalar fields. Visits cube faces and all three internal diagonal planes.
+ * No fixed step can jump over a thin closed sheet. Region programs retain their established sample lattice.
+ */
+export const SURFACE_SIMPLEX = /* wgsl */ `
+struct SimplexInterval { tetra: Tetra, probe: f32, end: f32 };
+fn simplexInterval(o: vec3f, d: vec3f, t: f32, far: f32, shape: vec3f) -> SimplexInterval {
+ let rate=d*shape;
+ let speed=max(max(abs(rate.x),abs(rate.y)),max(abs(rate.z),1e-10));
+ let epsilon=2e-6/speed;
+ let p=(o+d*t)*shape-0.5;
+ // At a nearly parallel face, advancing t can round back onto that same face.
+ // Choose its outgoing simplex symbolically; never depend on a finite probe crossing it.
+ let nearest=round(p);
+ let biased=select(p,nearest+sign(rate)*2e-5,abs(p-nearest)<vec3f(2e-5));
+ let base=vec3i(floor(biased));let w=p-vec3f(base);
+ let sorting=w+rate*(2e-5/speed);var axes=vec3i(0,1,2);
+ if(sorting[axes.x]<sorting[axes.y]){let a=axes.x;axes.x=axes.y;axes.y=a;}
+ if(sorting[axes.y]<sorting[axes.z]){let a=axes.y;axes.y=axes.z;axes.z=a;}
+ if(sorting[axes.x]<sorting[axes.y]){let a=axes.x;axes.x=axes.y;axes.y=a;}
+ var b=base;var c=base;b[axes.x]++;c[axes.x]++;c[axes.y]++;
+ let simplex=Tetra(base,b,c,base+1,vec4f(1.0-w[axes.x],w[axes.x]-w[axes.y],w[axes.y]-w[axes.z],w[axes.z]));
+ var end=far;
+ for(var axis=0;axis<3;axis++){
+  if(abs(rate[axis])>1e-12){
+   let boundary=f32(base[axis])+select(0.0,1.0,rate[axis]>0.0);
+   let crossing=t+(boundary-p[axis])/rate[axis];
+   if(crossing>t+epsilon){end=min(end,crossing);}
+  }
+ }
+ for(var a=0;a<3;a++){for(var b=a+1;b<3;b++){
+  let delta=rate[a]-rate[b];
+  if(abs(delta)>1e-12){let crossing=t-(w[a]-w[b])/delta;
+   if(crossing>t+epsilon){end=min(end,crossing);}
+  }
+ }}
+ return SimplexInterval(simplex,t,end);
+}
+`;
+
+/** Hit-map outline consumer. Programs supply distance reads, pixel radius and fold tolerance. */
+export function surfaceOutlineCode(boundHitPixels = false): string { return /* wgsl */ `
+fn surfaceOutline(p: vec2i, size: vec2i) -> f32 {
+ let centre=outlineDistance(p);
+ ${boundHitPixels ? "let extent=select(12,i32(ceil(outlineRadius(centre))),centre>0.0);" : ""}
+ for(var y=-${boundHitPixels ? "extent" : "12"};y<=${boundHitPixels ? "extent" : "12"};y++){for(var x=-${boundHitPixels ? "extent" : "12"};x<=${boundHitPixels ? "extent" : "12"};x++){
+  let q=p+vec2i(x,y);if(any(q<vec2i(0))||any(q>=size)){continue;}
+  let other=outlineDistance(q);
+  let distance=select(other,centre,centre>0.0);
+  if(distance<=0.0 || f32(x*x+y*y)>pow(outlineRadius(distance),2.0)){continue;}
+  if((centre==0.0)!=(other==0.0) && outlineVisible(p,distance)){return distance;}
+  if(centre>0.0 && other>centre+outlineFold(centre) && outlineVisible(p,centre)){return centre;}
+ }}
+ return 0.0;
+}
+`; }
+export const SURFACE_OUTLINE = surfaceOutlineCode();
+
+/** Conservative scalar ranges may skip whole cubes/bricks, but never an interval containing a level. */
+export const SURFACE_RANGE = /* wgsl */ `
+fn outgoingCell(p: vec3f, rate: vec3f) -> vec3i {
+ let nearest=round(p);
+ return vec3i(floor(select(p,nearest+sign(rate)*2e-5,abs(p-nearest)<vec3f(2e-5))));
+}
+fn rangeExit(p: vec3f, rate: vec3f, low: vec3f, high: vec3f) -> f32 {
+ let boundary=select(low,high,rate>=vec3f(0));
+ let distances=select((boundary-p)/rate,vec3f(1e30),abs(rate)<vec3f(1e-12));
+ return min(min(distances.x,distances.y),distances.z);
+}
+`;

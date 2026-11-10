@@ -22,7 +22,7 @@ export async function measureDrag(workspace: WorkspaceHandle, pane: string | nul
   const gl = sharedCanvas()?.getContext("webgl2");
   const box = workspace.rect(pane);
   if (!viewer || !gl || !box) return refused(`pane ${pane} has no scene drawn yet`, "cavitas viewing");
-  const before = workspace.command(pane, "view.state", {});
+  const before = await workspace.command(pane, "view.state", {});
   if ("error" in before) return before;
   const camera = (before.result as { camera: unknown }).camera;
   const x0 = box.left + box.width / 2;

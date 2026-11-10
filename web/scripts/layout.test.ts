@@ -108,11 +108,11 @@ describe("pane rectangles", () => {
     expect(panes.get(0)!.width + 1 + right[0].width).toBe(1001);
   });
 
-  it("gives the panes on the left edge the rail's strip on top of their share", () => {
-    const { panes } = layoutRects(evenRow(3), { x: 0, y: 0, width: 961, height: 500 }, 1, 61);
+  it("gives every pane of an even row one width, the rail taking none of it", () => {
+    const { panes } = layoutRects(evenRow(3), { x: 0, y: 0, width: 961, height: 500 }, 1);
     const widths = [0, 1, 2].map((pane) => panes.get(pane)!.width);
     expect(panes.get(0)!.x).toBe(0);
-    expect(widths[0] - 61).toBe(widths[1]);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
     expect(panes.get(2)!.x + widths[2]).toBe(961);
   });
 

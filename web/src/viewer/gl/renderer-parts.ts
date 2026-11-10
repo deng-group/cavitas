@@ -6,11 +6,11 @@ import type { Detail } from "./detail";
 import { type CurvePass } from "./curve-pass";
 
 import { type Band } from "./camera-math";
-import { narrowness, railShift } from "../frame";
+import { narrowness } from "../frame";
 
 /** What a view is read against when it travels between panes; see `gl/camera-math.ts`. */
 export function bandOf(canvas: HTMLCanvasElement): Band {
-  return { height: Math.max(1, canvas.getBoundingClientRect().height), narrowness: narrowness(canvas), shift: railShift(canvas) };
+  return { height: Math.max(1, canvas.getBoundingClientRect().height), narrowness: narrowness(canvas), shift: 0 };
 }
 
 /**

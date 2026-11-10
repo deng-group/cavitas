@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import cavitas.volume as volume
+import cavitas.field_surface as reference
 from test_volume import (
     TRICLINIC,
     Density,
@@ -25,26 +26,37 @@ def straddling_and_inside():
             Density(gaussian(centre=(0.5, 0.5, 0.5)), cell=TRICLINIC))
 
 
-def test_without_periodic_padding_the_straddling_surface_is_not_whole(monkeypatch):
-    monkeypatch.setattr(volume, "periodic_padding", lambda grid: grid)
+def test_without_periodic_reads_the_straddling_surface_is_not_whole(monkeypatch):
+    extract = reference.extract_surface
+    def omit_seam(*args, **kwargs):
+        mesh = extract(*args, **kwargs)
+        keep = (mesh["fractional"] <= 1).all(axis=(1, 2))
+        return {key: value[keep] for key, value in mesh.items()}
+    monkeypatch.setattr(reference, "extract_surface", omit_seam)
     with pytest.raises(AssertionError):
         check_on_level_inside_and_whole(*straddling_and_inside())
 
 
 def test_with_transposed_axes_the_vertices_leave_their_level(monkeypatch):
-    padded = volume.periodic_padding
-    monkeypatch.setattr(volume, "periodic_padding", lambda grid: np.ascontiguousarray(padded(grid).transpose(2, 1, 0)))
+    extract = reference.extract_surface
+    monkeypatch.setattr(reference, "extract_surface", lambda values, shape, *args, **kw: extract(values.transpose(2, 1, 0), shape, *args, **kw))
     with pytest.raises((AssertionError, ValueError, IndexError)):
         check_on_level_inside_and_whole(*straddling_and_inside())
 
 
 def test_without_the_triclinic_transform_the_normals_leave_the_sheet(monkeypatch):
-    monkeypatch.setattr(volume, "normals_to_cartesian", lambda normals, to_cartesian: normals)
+    extract = reference.extract_surface
+    def wrong_normals(values, shape, cell, *args, **kwargs):
+        mesh = extract(values, shape, cell, *args, **kwargs)
+        wrong = extract(values, shape, np.eye(3), *args, **kwargs)
+        mesh["normals"] = wrong["normals"]
+        return mesh
+    monkeypatch.setattr(reference, "extract_surface", wrong_normals)
     with pytest.raises(AssertionError):
-        check_normals(Density(gaussian(centre=(0.5, 0.5, 0.5)), cell=TRICLINIC))
+        check_normals(Density(gaussian(centre=(0.5, 0.5, 0.5), sigma=0.8), cell=TRICLINIC))
 
 
-def test_uniform_jitter_in_a_voxel_misses_the_trilinear_field_inside_it(monkeypatch):
+def test_uniform_jitter_in_a_voxel_misses_the_tetrahedron_field_inside_it(monkeypatch):
     monkeypatch.setattr(volume, "accepted", lambda uniform, tops, values: np.ones(len(uniform), bool))
     with pytest.raises(AssertionError):
         check_dots_within_voxels(Density(gaussian(shape=(8, 8, 8), sigma=1.2), cell=TRICLINIC))

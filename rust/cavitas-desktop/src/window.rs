@@ -184,7 +184,7 @@ async fn export_static(id: String, path: String, state: State<'_, AppState>) -> 
     .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())
 }
-#[tauri::command]
+#[tauri::command(async)]
 fn save_image(path: String, png: String) -> Result<(), String> {
     crate::files::image(&PathBuf::from(path), &png).map_err(|e| e.to_string())
 }

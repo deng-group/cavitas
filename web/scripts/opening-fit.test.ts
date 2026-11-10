@@ -1,34 +1,17 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { SettingsSchema } from "../src/settings/schema";
-import type { SceneDocument, Vec3 } from "../src/types";
-import { sitesOf } from "../src/document/sites";
-import { atomRadius, drawnGroups } from "../src/viewer/drawn";
-import { drawStyleFor } from "../src/lib/draw-style";
-import { initialFit } from "../src/viewer/fit-scene";
-import { measureFit } from "../src/viewer/gl/viewer-fit";
-import { drawnMarkers } from "../src/viewer/shapes";
+import type { SceneDocument } from "../src/types";
+import { drawnGroups } from "../src/viewer/drawn";
+import { cellFit } from "../src/viewer/fit-scene";
 
-it("keeps exact framing against an eight-corner oracle for every degenerate envelope and signed zero", () => {
+it("frames a scene on its cell alone: centred on it, the sphere through its farthest corner", () => {
   const document = JSON.parse(readFileSync(new URL("./cut.fixture.json", import.meta.url), "utf8")).document as SceneDocument;
-  const sites = sitesOf(document), settings = SettingsSchema.parse({});
-  const { groups, cells } = drawnGroups(document, settings);
-  const low = sites.cartesians().map(point => [...point] as Vec3);
-  const high = low.map((point, site) => point.map((value, axis) => value + (site & (1 << axis) ? .13 : 0)) as Vec3);
-  low[0] = [-0, 0, 1]; high[0] = [0, 0, 1];
-  document.periodicContext = { id: "oracle", index: 0, tracks: low.map((_, i) => i), low, high,
-    fractionalLow: low, fractionalHigh: high, units: [], required: [] };
-  const oracle = measureFit(take => {
-    for (const group of groups) {
-      const { radii, scale, stick } = drawStyleFor(settings, document, group);
-      for (const { site, offset } of group.entries) for (let corner = 0; corner < 8; corner++) {
-        take((corner & 1 ? high : low)[site][0] + offset[0], (corner & 2 ? high : low)[site][1] + offset[1],
-          (corner & 4 ? high : low)[site][2] + offset[2], atomRadius(sites.symbol(site), radii, scale, stick));
-      }
-    }
-    for (const { center, radius } of [...drawnMarkers(document, settings, {}, cells), ...(document.shapes ?? [])]) {
-      take(center[0], center[1], center[2], radius);
-    }
-  });
-  expect(initialFit(document, settings, groups, cells, false)).toEqual(oracle);
+  const settings = SettingsSchema.parse({});
+  const [a, b, c] = document.lattice.matrix;
+  const diagonal = (sa: number, sb: number, sc: number) => [0, 1, 2].map((axis) => sa * a[axis] + sb * b[axis] + sc * c[axis]);
+  const fit = cellFit(document, settings, drawnGroups(document, settings).cells, false);
+  for (let axis = 0; axis < 3; axis += 1) expect(fit.centre[axis]).toBeCloseTo(diagonal(1, 1, 1)[axis] / 2, 9);
+  const farthest = Math.max(...[[1, 1, 1], [1, 1, -1], [1, -1, 1], [-1, 1, 1]].map((signs) => Math.hypot(...diagonal(signs[0], signs[1], signs[2]))));
+  expect(fit.radius).toBeCloseTo(Math.max(2.5, farthest / 2), 9);
 });

@@ -717,24 +717,23 @@ def _rotation(q: np.ndarray) -> np.ndarray:
                      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
 
 
-def home_view(objects: Sequence[Mapping[str, Any]], document: Mapping[str, Any], size: tuple[int, int],
+def home_view(document: Mapping[str, Any], settings: Mapping[str, Any], size: tuple[int, int],
               central_only: bool = False) -> tuple[np.ndarray, float]:
-    """``Fit All`` as a still opens on it (``viewport-camera.ts`` ``fitScene``, ``viewer-fit.ts`` ``fitView``): the
-    translation and the depth every camera number is measured from."""
-    solids = []
-    for item in objects:
-        identity = item["identity"]
-        if identity["kind"] != "atom" or (central_only and identity["copy"] == "repeat"):
+    """``Fit All`` as a still opens on it (``fit-scene.ts`` ``cellFit``): the drawn cells alone, never what stands in them,
+    as the translation and the depth every camera number is measured from."""
+    matrix = np.asarray(document["lattice"]["matrix"], dtype=float)
+    window = settings["window"]
+    origin = np.asarray(window["origin"], dtype=float) + np.asarray(window["offset"], dtype=float)
+    corners = []
+    for index, central in _cells(settings["repeat"]):
+        if central_only and not central:
             continue
-        solids.append((*item["solid"]["at"], item["solid"]["radius"]))
-    for shape in document.get("shapes") or []:
-        solids.append((*shape["center"], shape["radius"]))
-    solids = np.asarray(solids, dtype=float)
-    low = (solids[:, :3] - solids[:, 3:]).min(axis=0)
-    high = (solids[:, :3] + solids[:, 3:]).max(axis=0)
-    centre = (low + high) / 2
-    radius = float((np.sqrt(((solids[:, :3] - centre) ** 2).sum(axis=1)) + solids[:, 3]).max())
-    radius = max(radius, MINIMUM_EXTENT)
+        for bits in range(8):
+            corner = origin + np.asarray(index, dtype=float) + np.array([bits & 1, (bits >> 1) & 1, (bits >> 2) & 1])
+            corners.append(corner @ matrix)
+    corners = np.asarray(corners)
+    centre = (corners.min(axis=0) + corners.max(axis=0)) / 2
+    radius = max(float(np.sqrt(((corners - centre) ** 2).sum(axis=1)).max()), MINIMUM_EXTENT)
     vertical = math.tan(math.radians(FIELD_OF_VIEW) / 2)
     horizontal = vertical * max(size[0] / max(size[1], 1), 1e-6)
     depth = radius * FIT_MARGIN / max(min(vertical, horizontal), 1e-6)
@@ -746,7 +745,7 @@ def camera_of(objects: Sequence[Mapping[str, Any]], document: Mapping[str, Any],
               frame: Mapping[str, Any], size: tuple[int, int]) -> tuple[dict[str, Any], Any]:
     """The rays' camera and the world-to-camera map for a camera frame (``frame.ts`` ``viewFrom``, ``camera-math.ts``)."""
     fit = (document.get("camera") or {}).get("fit") == "central"
-    translation, home_depth = home_view(objects, document, size, central_only=fit)
+    translation, home_depth = home_view(document, settings, size, central_only=fit)
     zoom = frame["zoom"] if frame["zoom"] and frame["zoom"] > 0 else 1
     shift = translation - np.asarray(frame["offset"], dtype=float)
     distance = CAMERA_Z - max(1.0, home_depth / zoom)
@@ -852,7 +851,7 @@ def covering(
     if settings.get("cut"):
         raise ValueError("cavitas.covering does not cut the scene; ask the page (view.covering) or leave cut= out")
     if settings.get("showCavities") and document.get("cavities"):
-        raise ValueError("cavitas.covering does not draw cavity markers, which also frame the scene: give "
+        raise ValueError("cavitas.covering does not draw cavity markers: give "
                          "cavities=[] or show_cavities=False, or ask the page (view.covering)")
     if asked.get("view") and camera_angles is None and "angles" not in asked:
         raise ValueError("cavitas.covering takes the camera as camera_angles, not camera_view")

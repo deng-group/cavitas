@@ -47,6 +47,7 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
   const tone = useMemo(() => adaptiveChrome(view.background), [view.background]);
   const layer = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const tabsRow = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [menu, setMenu] = useState<{ pane: string; x: number; y: number } | null>(null);
   // The split under the pointer, spread out; every other split stands folded.
@@ -112,8 +113,31 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
     return variables as CSSProperties;
   }, [tone, view.background]);
 
+  // A row of tabs that scrolls keeps the one showing in view.
+  useEffect(() => {
+    tabsRow.current?.querySelector<HTMLElement>('.ws-tab[aria-selected="true"][data-focused]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [view.model.showing, view.model.focused]);
+
+  // Each end of the row says whether tabs are scrolled past it.
+  const markEnds = () => {
+    const row = tabsRow.current;
+    if (!row) return;
+    // Read from the scroll itself, not from the tabs' boxes: a tab moving or growing under a switch is not a row scrolled past its end. The 8 px each end reaches out for the showing tab's feet is not a tab hidden.
+    const hidden = row.scrollWidth - row.clientWidth - row.scrollLeft;
+    row.toggleAttribute("data-before", row.scrollLeft > 8);
+    row.toggleAttribute("data-after", hidden > 8);
+  };
+  useLayoutEffect(markEnds);
+  useEffect(() => {
+    const row = tabsRow.current;
+    if (!row) return;
+    const observer = new ResizeObserver(markEnds);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
+
   /** The strip's places as they stand now. */
-  const placesNow = () => [...(strip.current?.querySelectorAll<HTMLElement>(":scope > [data-entry]") ?? [])].map((element) => {
+  const placesNow = () => [...(strip.current?.querySelectorAll<HTMLElement>(".ws-tabs > [data-entry]") ?? [])].map((element) => {
     const box = element.getBoundingClientRect();
     return { x: box.left, width: box.width };
   });
@@ -169,7 +193,7 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
     // The places are read once, as the drag begins: what moves then is only the tabs making room.
     let begun = drag;
     if (moving && !drag.slots) {
-      const entryElements = [...(strip.current?.querySelectorAll<HTMLElement>(":scope > [data-entry]") ?? [])];
+      const entryElements = [...(strip.current?.querySelectorAll<HTMLElement>(".ws-tabs > [data-entry]") ?? [])];
       const held = drag.whole
         ? entryElements.find((element) => element.dataset.entry === drag.whole)
         : strip.current?.querySelector<HTMLElement>(`.ws-tab[data-pane="${drag.pane}"]`);
@@ -207,18 +231,38 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
     return () => window.removeEventListener("keydown", cancel, true);
   }, [drag?.moving]);
 
-  // The tabs move, never jump: a tab joining or leaving a split, a split folding into place, a tab reordered or
-  // closed beside it, each slides from where it stood to where it now stands. A tab newly in the strip fades in.
+  // The tabs move, never jump: a tab joining or leaving a split, a tab reordered or closed beside it, each slides
+  // from where it stood to where it now stands. A tab newly in the strip fades in. Only a change in what stands where
+  // slides: a tab coming to show moves nothing, and a split folding moves its neighbours by its own transition. Where
+  // the tabs stood is read again whenever a transition in the strip ends, so a slide never starts from a place the
+  // tabs had already left (user, 2026-11-09: "the tab I see werid flashing when I enter different tabs").
   const stood = useRef(new Map<string, { x: number; width: number }>());
-  useLayoutEffect(() => {
+  const order = useRef("");
+  const placesOfTabs = () => {
     const tabs = [...(strip.current?.querySelectorAll<HTMLElement>(".ws-tab[data-pane]") ?? [])];
-    const nameOf = (element: HTMLElement) => element.dataset.pane!;
-    const now = new Map(tabs.map((element) => {
+    const places = new Map(tabs.map((element) => {
       const box = element.getBoundingClientRect();
-      return [nameOf(element), { x: box.left, width: box.width }] as const;
+      return [element.dataset.pane!, { x: box.left, width: box.width }] as const;
     }));
+    const arrangement = tabs.map((element) => `${element.closest<HTMLElement>(".ws-stack")?.dataset.entry ?? ""}:${element.dataset.pane}`).join("|");
+    return { tabs, places, arrangement };
+  };
+  useEffect(() => {
+    const element = strip.current;
+    if (!element) return;
+    const remeasure = (event: TransitionEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest(".ws-tab, .ws-stack")) stood.current = placesOfTabs().places;
+    };
+    element.addEventListener("transitionend", remeasure);
+    return () => element.removeEventListener("transitionend", remeasure);
+  }, []);
+  useLayoutEffect(() => {
+    const { tabs, places: now, arrangement } = placesOfTabs();
+    const nameOf = (element: HTMLElement) => element.dataset.pane!;
+    const rearranged = arrangement !== order.current;
+    order.current = arrangement;
     const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!still && !drag?.moving && typeof Element.prototype.animate === "function") {
+    if (rearranged && !still && !drag?.moving && typeof Element.prototype.animate === "function") {
       for (const element of tabs) {
         const was = stood.current.get(nameOf(element));
         const box = now.get(nameOf(element))!;
@@ -248,14 +292,23 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
         aria-label="Open structures"
         {...controller.options.strip?.attributes}
       >
+        <div
+          ref={tabsRow}
+          className="ws-tabs"
+          onScroll={markEnds}
+          onWheel={(event) => {
+            const row = event.currentTarget;
+            if (event.deltaX === 0 && event.deltaY !== 0 && row.scrollWidth > row.clientWidth) row.scrollLeft += event.deltaY;
+          }}
+        >
         {/* The window's tabs: a lone tab, or a split drawn as one tab. Folded, a split shows its first tab with the
-            edges of at most two cards peeking out beside it; under the pointer it spreads, smoothly, into one wide
+            count of the tabs behind it; under the pointer it spreads, smoothly, into one wide
             tab whose tabs are parted by hairlines. Folded it has one close, which asks whether to close it all. */}
         {entries.map((entry, place) => {
           const groups = entryGroups(view.model, entry);
           const dragged = (pane: string) => following && !drag!.whole && drag!.pane === pane;
           const shown = entry.id === view.model.showing;
-          const tabOf = (pane: string, own: EntryRecord | null, front = false, closeSplitAs?: () => void) => (
+          const tabOf = (pane: string, own: EntryRecord | null, front = false, closeSplitAs?: () => void, behind = 0) => (
             <Tab
               key={pane}
               entry={own?.id}
@@ -263,6 +316,7 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
               showing={!away && shown && groups.some((record) => record.active === pane)}
               focused={!away && shown && groups.some((record) => record.id === view.model.focused && record.active === pane)}
               front={front}
+              behind={behind}
               lifted={drag?.moving === true && !drag.whole && drag.pane === pane && !following}
               follow={dragged(pane) ? followX : undefined}
               aside={own !== null && !dragged(pane) ? aside(place) : 0}
@@ -293,16 +347,11 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
               data-following={following && drag!.whole === entry.id ? "" : undefined}
               data-breaking={breaking === entry.id ? "" : undefined}
               style={{
-                "--ws-behind": Math.min(groups.length - 1, 2),
                 transform: following && drag!.whole === entry.id ? `translateX(${followX}px)` : aside(place) ? `translateX(${aside(place)}px)` : undefined,
               } as CSSProperties}
               onPointerLeave={() => { holdSpread(); if (!drag) fold(); }}
             >
               <span className="ws-stack-reach" aria-hidden />
-              {/* The further edge first, so the nearer one is drawn over it. */}
-              {[2, 1].filter((layer) => layer < groups.length).map((layer) => (
-                <span key={layer} className="ws-stack-edge" data-layer={layer} style={{ "--ws-layer": layer } as CSSProperties} aria-hidden />
-              ))}
               <div
                 className="ws-stack-tabs"
                 // The pointer resting on the tabs spreads the split; on the folded front's close it is going to close
@@ -315,7 +364,7 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
                 {/* Folded, the front tab's own close is the split's, so the front keeps one width folded and spread. */}
                 {groups.map((group) => (
                   <div key={group.id} className="ws-group" data-group={group.id} data-focused={shown && group.id === view.model.focused ? "" : undefined}>
-                    {group.tabs.map((pane) => tabOf(pane, null, pane === front, !open && pane === front ? () => void closeSplit(tabs, front) : undefined))}
+                    {group.tabs.map((pane) => tabOf(pane, null, pane === front, !open && pane === front ? () => void closeSplit(tabs, front) : undefined, pane === front ? tabs.length - 1 : 0))}
                   </div>
                 ))}
               </div>
@@ -332,6 +381,7 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
             </button>
           </div>
         )}
+        </div>
         <button type="button" className="ws-new" aria-label="New tab" onClick={() => controller.newTab()}>
           <Plus size={14} strokeWidth={1.75} aria-hidden />
         </button>
@@ -386,7 +436,7 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
   );
 }
 
-function Tab({ entry, tab, showing, focused, front = false, lifted, follow, aside = 0, closesSplit = false, onClose, onMenu, ...pointer }: {
+function Tab({ entry, tab, showing, focused, front = false, behind = 0, lifted, follow, aside = 0, closesSplit = false, onClose, onMenu, ...pointer }: {
   /** A lone tab's entry, which the strip counts its places by. */
   entry?: string;
   tab: TabView | undefined;
@@ -394,6 +444,8 @@ function Tab({ entry, tab, showing, focused, front = false, lifted, follow, asid
   focused: boolean;
   /** The card in front of a folded split. */
   front?: boolean;
+  /** A split's front tab: how many tabs fold behind it. */
+  behind?: number;
   lifted: boolean;
   /** Dragged along the strip: how far it has followed the pointer. */
   follow?: number;
@@ -442,6 +494,7 @@ function Tab({ entry, tab, showing, focused, front = false, lifted, follow, asid
     >
       <span className="ws-tab-label">
         <span className="ws-tab-title">{tab.title}</span>
+        {behind > 0 && <span className="ws-tab-behind" aria-label={`and ${behind} more in this split`}>+{behind}</span>}
       </span>
       <button type="button" className="ws-tab-close" aria-label={closesSplit ? "Close the split" : `Close ${tab.title}`} onClick={onClose}>
         <X size={12} strokeWidth={2} aria-hidden />

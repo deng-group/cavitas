@@ -1,3 +1,4 @@
+import { DensitySurfaces } from "./density";
 import { htmlBoot } from "../../state/html-boot";
 
 
@@ -43,7 +44,7 @@ export function drawerEncode(ctx: DrawerContext) {
     whole ||= SAMPLES === 1;
     // A few hundred framework rows cost less than a full-resolution depth pyramid and two extra passes.
     // Drawing them whole is exact, and leaves the region march and its composite in one tile render pass.
-    whole ||= items.some(item => item.kind === "regions") && items.reduce((sum, item) => sum + (item.culled ? item.count : 0), 0) < 4096;
+    whole ||= items.some(item => item.kind === "regions" || item.kind === "density") && items.reduce((sum, item) => sum + (item.culled ? item.count : 0), 0) < 4096;
     ctx.keepOnly(items);
     const pointed = items.filter((item) => item.points);
     const points = pointed.length ? ctx.pointerFor() : null;
@@ -52,27 +53,34 @@ export function drawerEncode(ctx: DrawerContext) {
     let splatBase = 0;
     const splatted = new Map(splatting.map((item) => [item, (splatBase += item.count) - item.count]));
     ctx.writeUniforms(items, view, whole, splatted);
+    const hasDensity = items.some(item => item.kind === "density");
+    if (hasDensity) {
+      ctx.density ??= new DensitySurfaces(ctx);
+      ctx.density.prepare(items, view);
+    } else if (ctx.density) { ctx.density.dispose(); ctx.density = null; }
     const depthFormat = ctx.depthFormatOf(items);
     ctx.regions.prepare(items, view, depthFormat);
     // Opt-in diagnostic splits measure each draw at the cost of extra multisample store/load cycles.
     const regionItems = htmlBoot("__CAVITAS_REGION_PASSES__") === true || ctx.regions.streamed ? items.filter(item => item.kind === "regions") : [];
+    const fuseDensity = hasDensity && ctx.density!.reusesSurface && !regionItems.length;
     const needsCulling = !whole && items.some(item => item.culled);
-    const transient = !needsCulling && !splatting.length && !regionItems.length && htmlBoot("__CAVITAS_TRANSIENT__") !== false;
+    const transient = (!hasDensity || ctx.density!.isContour) && !needsCulling && !splatting.length && !regionItems.length && htmlBoot("__CAVITAS_TRANSIENT__") !== false;
     const frameTargets = ctx.targetsFor(...drawnSize(view), depthFormat, needsCulling, transient);
     const { colour, depth } = frameTargets;
     const hasSurface = ctx.regions.surface(encoder);
+    ctx.density?.surface(encoder);
 
     const [r, g, b, a] = view.background;
-    const pass = (name: "resolve" | "seeds" | "drawn" | "region-fill" | "region-edge", first: boolean, last: boolean, stamped = true) => encoder.beginRenderPass({
+    const pass = (name: "resolve" | "seeds" | "drawn" | "region-fill" | "region-edge" | "density-underlay", first: boolean, last: boolean, stamped = true) => { last &&= !(hasDensity && !ctx.density!.isContour && !fuseDensity); return encoder.beginRenderPass({
       colorAttachments: [SAMPLES === 1
-        ? { view: last ? resolve : colour.createView(), loadOp: first ? "clear" : "load", storeOp: "store", clearValue: { r: r * a, g: g * a, b: b * a, a } }
+        ? { view: last || hasDensity ? resolve : colour.createView(), loadOp: first ? "clear" : "load", storeOp: "store", clearValue: { r: r * a, g: g * a, b: b * a, a } }
         : { view: colour.createView(), resolveTarget: last ? resolve : undefined,
           loadOp: first ? "clear" : "load", storeOp: last ? "discard" : "store", clearValue: { r: r * a, g: g * a, b: b * a, a } }],
       depthStencilAttachment: { view: depth.createView(), depthLoadOp: first ? "clear" : "load", depthStoreOp: last ? "discard" : "store",
         depthClearValue: 1,
         ...(depthFormat === ctx.STENCILLED ? { stencilLoadOp: first ? "clear" : "load", stencilStoreOp: last ? "discard" : "store", stencilClearValue: 0 } : {}) },
       timestampWrites: stamped ? stampsFor(name) : undefined,
-    });
+    }); };
     const live = items.filter((item) => item.count > 0).map((item) => ({
       item, offset: items.indexOf(item) * GROUP_BYTES, held: item.kind === "atoms" || item.kind === "bonds" ? ctx.heldFor(item) : null,
     }));
@@ -104,6 +112,7 @@ export function drawerEncode(ctx: DrawerContext) {
     ] });
     const everyRow = (into: GPURenderPassEncoder, n: number) => {
       const { item, offset } = live[n];
+      if (item.kind === "density") { ctx.density!.contours(into, depthFormat); return; }
       if (item.kind === "regions") { ctx.regions.fill(into, item); return; }
       if (item.kind === "region-edge") { ctx.regions.edge(into); return; }
       into.setScissorRect(0, 0, ...drawnSize(view));
@@ -164,7 +173,7 @@ export function drawerEncode(ctx: DrawerContext) {
     }
     lastSplatted = ctx.splatter && splats.length ? ctx.splatter.counts.slice(0, splats.length) : [];
     const cleared = splats.length > 0;
-    const indices = live.map((_, n) => n).filter((n) => !live[n].item.partsWriter);
+    const indices = live.map((_, n) => n).filter((n) => !live[n].item.partsWriter && (live[n].item.kind !== "density" || ctx.density!.isContour));
     const opaque = indices.filter((n) => !live[n].item.material.transparent);
     const transparent = indices.filter((n) => live[n].item.material.transparent);
     const regionStart = regionItems.length ? transparent.findIndex(n => live[n].item.kind === "regions") : -1;
@@ -173,6 +182,7 @@ export function drawerEncode(ctx: DrawerContext) {
     const culled = whole ? [] : opaque.filter((n) => live[n].item.culled);
     lastRan = [...(pointing.length ? ["points"] : []), ...(stale.length ? ["shapes"] : []), ...(cleared ? ["splat", "resolve"] : []),
       ...(culled.length ? ["seeds", "pyramid", "cull", "drawn"] : ["drawn"])];
+    if (hasDensity) lastRan.push(...(ctx.density!.needsSnapshot ? ["density-depth", "density-underlay"] : []), ...(ctx.density!.buildsSurface ? ["density-surface"] : []), ...(ctx.density!.isContour || fuseDensity ? [] : ["density-overlay"]));
     if (hasSurface) lastRan.unshift("region-surface", ...(ctx.regions.computesEdges ? ["region-edge-compute"] : []));
     const finishRegions = () => {
       if (!regionItems.length) return;
@@ -208,12 +218,15 @@ export function drawerEncode(ctx: DrawerContext) {
     };
     if (!culled.length) lastCulled = [];
     if (!culled.length) {
-      const drawn = pass("drawn", !cleared, !regionItems.length);
+      let drawn = pass("drawn", !cleared, !regionItems.length);
       for (const n of opaque) everyRow(drawn, n);
       covered(drawn);
+      if (hasDensity && ctx.density!.needsSnapshot) { drawn.end(); ctx.density!.snapshot(encoder, depth); drawn = pass("density-underlay", false, false); }
       for (const n of translucent) everyRow(drawn, n);
+      if (fuseDensity) ctx.density!.compositeInto(drawn, depthFormat);
       drawn.end();
       finishRegions();
+      if (!fuseDensity) ctx.density?.finish(encoder, colour, resolve);
       return;
     }
     const kept = new Map(culled.map((n) => [n, ctx.keptFor(live[n].item, live[n].held as Held)]));
@@ -279,7 +292,7 @@ export function drawerEncode(ctx: DrawerContext) {
     }
     // (4) Over (1), in order, the rows kept now that it did not draw and the opaque items after the first culled one;
     // then everything translucent.
-    const drawn = pass("drawn", false, !regionItems.length);
+    let drawn = pass("drawn", false, !regionItems.length);
     opaque.forEach((n, at) => {
       const one = kept.get(n);
       if (!one) {
@@ -294,9 +307,12 @@ export function drawerEncode(ctx: DrawerContext) {
       one.side = next;
     });
     covered(drawn);
+    if (hasDensity && ctx.density!.needsSnapshot) { drawn.end(); ctx.density!.snapshot(encoder, depth); drawn = pass("density-underlay", false, false); }
     for (const n of translucent) everyRow(drawn, n);
+    if (fuseDensity) ctx.density!.compositeInto(drawn, depthFormat);
     drawn.end();
     finishRegions();
+    if (!fuseDensity) ctx.density?.finish(encoder, colour, resolve);
   };
 return {
     last: { enumerable: true, get: () => last, set: (value: DrawerContext["last"]) => { last = value; } },

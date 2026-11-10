@@ -1,8 +1,10 @@
+import { planElementText } from "../engine/labels";
+import type { Bordered } from "./atom-text";
+import { cavityLabelAnchor } from "../state/cavity-label-anchor";
+import { motionDamping } from "../lib/cell-damping";
 import type { Cell, CavityOverride, SceneDocument, Settings, Vec3 } from "../types";
 import type { ArrowMark, Ball, Lens } from "./arrows";
-import { meetsMarks, type LabelRun, type LabelSpec } from "./labels";
-import { linesOf } from "./label-paint";
-import { borderOf, fittedSize, INK, type Bordered } from "./atom-text";
+import { type LabelRun, type LabelSpec } from "./labels";
 import { admitted, markersFor } from "./shapes";
 import { cavitiesOnFrame } from "../state/cavity-track";
 
@@ -94,12 +96,13 @@ export function cavitySpots(
   shifts: Record<string, Vec3>,
 ): { label: string; center: Vec3; radius: number; own: boolean }[] {
   if (!settings.showCavities) return [];
-  const shown = { ...document, cavities: cavitiesOnFrame(document, index) };
+  const shown = { ...document, cavities: cavitiesOnFrame(document, index, motionDamping(settings)) };
   return admitted(shown.cavities, settings).flatMap((cavity) => {
     const shift = shifts[cavity.label] ?? [0, 0, 0];
+    const anchor = cavityLabelAnchor(cavity);
     return markersFor(cavity, shown, settings, overrides[cavity.label], cells as Cell[]).map((marker, order) => ({
       label: cavity.label,
-      center: [marker.center[0] + shift[0], marker.center[1] + shift[1], marker.center[2] + shift[2]] as Vec3,
+      center: marker.center.map((value, axis) => value + shift[axis] + anchor[axis] - cavity.cartesian[axis]) as Vec3,
       radius: cavity.radius,
       own: order === 0,
     }));
@@ -107,87 +110,19 @@ export function cavitySpots(
 }
 
 export function planCavityText(input: {
-  specs: readonly CavityTextSpec[];
-  spots: readonly CavitySpot[];
-  lens: Lens;
-  /** Width of runs at 1 px type, CSS pixels. */
-  widthOf(runs: readonly LabelRun[]): number;
-  /** The motion marks the picture paints. */
-  marks?: readonly ArrowMark[];
+  specs: readonly CavityTextSpec[]; spots: readonly CavitySpot[]; lens: Lens;
+  widthOf(runs: readonly LabelRun[]): number; marks?: readonly ArrowMark[];
 }): { texts: CavityTextMark[]; beside: CavityLabel[]; omitted: UnprintedCavity[] } {
-  const placed: (CavityTextMark & { depth: number; radius: number; spot: CavitySpot; leader: boolean; given: Pick<LabelSpec, "halo" | "haloWidth"> })[] = [];
-  const beside: CavityLabel[] = [];
-  const omitted: UnprintedCavity[] = [];
-  for (const spec of input.specs) {
-    const shown: { label: string; text: string; runs: LabelRun[]; at: [number, number]; radius: number; copy: boolean; depth: number; spot: CavitySpot }[] = [];
-    spec.labels.forEach((label, index) => {
-      const spots = input.spots.filter((spot) => spot.label === label && (spot.own || spec.periodic));
-      if (!spots.some((spot) => spot.own)) {
-        omitted.push({ label, reason: "its marker is not drawn in the central cell in front of the camera" });
-      }
-      for (const spot of spots) {
-        shown.push({
-          label,
-          text: spec.texts[index],
-          runs: spec.runs[index],
-          at: input.lens.screen(spot.at),
-          radius: spot.radius / input.lens.perPixel(spot.at),
-          copy: !spot.own,
-          depth: spot.at[2],
-          spot,
-        });
-      }
-    });
-    const size = spec.size ?? fittedSize(shown, input.widthOf);
-    const color = spec.color ?? INK;
-    const border = borderOf(spec, size);
-    const given = { ...(spec.halo !== undefined ? { halo: spec.halo } : {}), ...(spec.haloWidth ? { haloWidth: spec.haloWidth } : {}) };
-    for (const one of shown) placed.push({ ...one, size, color, leader: spec.leader, ...border, given });
-  }
-  const texts: CavityTextMark[] = [];
-  // A text moved off an arrow still holds its centre for the copies behind it.
-  const holding: CavityTextMark[] = [];
-  const box = (mark: CavityTextMark) => ({ half: (input.widthOf(mark.runs) * mark.size) / 2, tall: (linesOf(mark.runs).length * mark.size) / 2 });
-  const held = (mark: CavityTextMark, at: readonly number[], among: readonly CavityTextMark[]) => among.find((other) => {
-    const own = box(mark), theirs = box(other);
-    return Math.abs(other.at[0] - at[0]) < own.half + theirs.half && Math.abs(other.at[1] - at[1]) < own.tall + theirs.tall;
+  const result = planElementText({ ...input,
+    specs: input.specs.map(({ labels, ...spec }) => ({ ...spec, ids: labels })),
+    spots: input.spots.map(({ label, ...spot }) => ({ ...spot, id: label })),
   });
-  for (const { depth: _depth, radius, spot, leader, given, ...mark } of placed.sort((near, far) => far.depth - near.depth)) {
-    const own = box(mark);
-    const front = held(mark, mark.at, [...texts, ...holding]);
-    const border = mark.size * mark.haloEm;
-    const covered = (at: readonly number[]) => meetsMarks({ left: at[0] - own.half - border, right: at[0] + own.half + border,
-      top: at[1] - own.tall - border, bottom: at[1] + own.tall + border }, input.marks ?? []);
-    const marked = !front && covered(mark.at);
-    if (marked) holding.push(mark);
-    const inside = marked ? nudge(mark.at, own.half + border, own.tall + border, radius, (at) => !covered(at) && !held(mark, at, texts)) : null;
-    if (!front && !marked) texts.push(mark);
-    else if (inside) texts.push({ ...mark, at: inside, nudged: true });
-    else if (front && !leader) omitted.push({ label: mark.label, reason: `its centre is held by ${front.label}'s text, whose cavity is nearer the camera; give leader=True or turn the camera` });
-    else beside.push({
-      spec: { text: mark.text, sites: [], runs: mark.runs, color: mark.color, size: mark.size, margin: 4, leader: true, at: null, cavity: { label: mark.label, copy: mark.copy }, ...given },
-      marker: { site: -1, at: spot.at, radius: spot.radius },
-    });
-  }
-  return { texts, beside, omitted };
-}
-
-/** Headings a text is nudged along inside its marker, straight before slanted. */
-const HEADINGS: readonly [number, number][] = [[0, -1], [0, 1], [-1, 0], [1, 0], ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(
-  ([x, y]) => [x * Math.SQRT1_2, y * Math.SQRT1_2] as [number, number])];
-
-/**
- * The nearest centre, a pixel at a time, where a box `half` by `tall` either side stays inside the circle of
- * `radius` round `at` and `clear` holds, or null when the circle has no such place.
- */
-function nudge(at: readonly [number, number], half: number, tall: number, radius: number,
-  clear: (centre: [number, number]) => boolean): [number, number] | null {
-  for (let step = 1; step <= radius; step += 1) {
-    for (const [x, y] of HEADINGS) {
-      if (Math.hypot(Math.abs(x * step) + half, Math.abs(y * step) + tall) > radius) continue;
-      const centre: [number, number] = [at[0] + x * step, at[1] + y * step];
-      if (clear(centre)) return centre;
-    }
-  }
-  return null;
+  return {
+    texts: result.texts.map(({ id, ...mark }) => ({ ...mark, label: id })),
+    beside: result.beside.map(({ spec: { element, ...spec }, marker }) => ({
+      marker, spec: { ...spec, sites: [], cavity: { label: element.id, copy: element.copy } },
+    })),
+    omitted: result.omitted.map(({ id, reason }) => ({ label: id,
+      reason: reason.replace("whose element is nearer", "whose cavity is nearer") })),
+  };
 }

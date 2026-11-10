@@ -1,4 +1,4 @@
-export type Resource = { kind: "scene-page" | "chunk" | "frame" | "whole-frame" | "polyhedra"; id: string };
+export type Resource = { kind: "scene-page" | "chunk" | "frame" | "whole-frame" | "polyhedra" | "layer"; id: string };
 export interface SourceInfo {
   randomAccess: boolean;
   latency: "memory" | "disk" | "lan" | "wan";

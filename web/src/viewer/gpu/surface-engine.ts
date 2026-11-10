@@ -3,8 +3,8 @@ import { surfaceBricks } from "./surface-bricks";
 /** Borrowed bytes are immutable for a volume; mutable 2-D lookup tables use version. Texture axes are x,y,z. */
 export interface SurfaceField {
   key: object;
-  data: Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer>;
-  format?: "rgba8unorm" | "r32float";
+  data: Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
+  format?: "rgba8unorm" | "r32float" | "rg32float" | "rgba32float" | "rg32uint";
   size: readonly [number, number, number];
   volume: boolean;
   extrema: "scalar" | "curve" | "none";
@@ -43,7 +43,7 @@ export interface SurfaceProgram {
 }
 type Binding = { layout: GPUBindGroupLayout; entries: GPUBindGroupEntry[]; group: GPUBindGroup };
 const pixelBytes: Partial<Record<GPUTextureFormat, number>> = {
-  rgba8unorm: 4, rgba16float: 8, r32float: 4, rg8uint: 2, r32uint: 4, depth16unorm: 2,
+  rgba8unorm: 4, rgba16float: 8, r32float: 4, rg32float: 8, rgba32float: 16, rg32uint: 8, rg8uint: 2, r32uint: 4, depth16unorm: 2,
 };
 function sameResource(a: GPUBindingResource, b: GPUBindingResource): boolean {
   if (a === b) return true;
@@ -55,6 +55,7 @@ function sameResource(a: GPUBindingResource, b: GPUBindingResource): boolean {
 export class SurfaceEngine {
   private readonly fields = new Map<object, FieldHeld>();
   private readonly targets = new Map<object, TargetHeld>();
+  private readonly accumulations = new WeakMap<SurfaceProgram, GPURenderPipeline>();
   private readonly programs = new WeakMap<SurfaceProgram, GPURenderPipeline>();
   private readonly direct = new WeakMap<SurfaceProgram, Map<string, GPURenderPipeline>>();
   private readonly bindings = new WeakMap<object, Binding>();
@@ -66,14 +67,23 @@ export class SurfaceEngine {
   }
 
   field(source: SurfaceField): ResidentField {
-    const floats = source.data instanceof Float32Array;
-    if (floats !== (source.format === "r32float") || (floats && source.extrema !== "none")) {
-      throw new Error("Surface fields require RGBA8 bytes with optional extrema, or R32F values without extrema");
+    const known = this.fields.get(source.key);
+    // Prepared volume descriptors are immutable. Camera-only bindings need no repeated device-limit queries.
+    if (source.volume && known?.source === source) return known;
+    const limit = source.volume ? this.device.limits.maxTextureDimension3D : this.device.limits.maxTextureDimension2D;
+    if (source.size.some(n => !Number.isSafeInteger(n) || n < 1 || n > limit)) {
+      throw new Error(`Cannot reserve surface field ${source.name}: dimensions exceed texture capacity ${limit}`);
     }
-    if (source.data.byteLength !== 4 * source.size[0] * source.size[1] * source.size[2]) {
+    const floats = source.data instanceof Float32Array;
+    const integers = source.data instanceof Uint32Array;
+    if (floats !== (["r32float", "rg32float", "rgba32float"].includes(source.format ?? "")) || integers !== (source.format === "rg32uint") || ((floats || integers) && source.extrema !== "none")) {
+      throw new Error("Surface fields require RGBA8 bytes with optional extrema, or R32F/RG32F values without extrema");
+    }
+    const stride = pixelBytes[source.format ?? "rgba8unorm"]!;
+    if (source.data.byteLength !== stride * source.size[0] * source.size[1] * source.size[2]) {
       throw new Error("Surface field byte length does not match its dimensions");
     }
-    let held = this.fields.get(source.key);
+    let held = known;
     if (held && (source.size.some((n, i) => n !== held!.source.size[i]) || source.volume !== held.source.volume || (source.format ?? "rgba8unorm") !== (held.source.format ?? "rgba8unorm"))) {
       held.textures.forEach(t => t.destroy()); this.fields.delete(source.key); held = undefined;
     }
@@ -88,7 +98,7 @@ export class SurfaceEngine {
     }
     const [width, height] = source.size;
     this.device.queue.writeTexture({ texture: held.textures[0] }, source.data,
-      { bytesPerRow: width * 4, rowsPerImage: height }, source.size);
+      { bytesPerRow: width * stride, rowsPerImage: height }, source.size);
     this.uploaded += source.data.byteLength;
     if (source.extrema !== "none") {
       const curve = source.extrema === "curve";
@@ -154,6 +164,26 @@ export class SurfaceEngine {
     }
     const pass = encoder.beginRenderPass({ label: "surface producer", colorAttachments: target.attachments, timestampWrites: stamps });
     pass.setScissorRect(0, 0, Math.max(1, width), Math.max(1, height));
+    pass.setPipeline(pipeline); pass.setBindGroup(0, bind, [offset]); pass.draw(3); pass.end();
+  }
+
+  /** All scalar crossings deposit into shared weighted OIT targets, independent of field/level order. */
+  accumulate(encoder: GPUCommandEncoder, program: SurfaceProgram, target: SurfaceTarget,
+    bind: GPUBindGroup, offset: number, width: number, height: number, first: boolean, stamps?: GPURenderPassTimestampWrites): void {
+    let pipeline = this.accumulations.get(program);
+    if (!pipeline) {
+      const module = this.device.createShaderModule({ label: "surface crossing producer", code: program.code });
+      const blend: GPUBlendState = { color: { srcFactor: "one", dstFactor: "one", operation: "add" },
+        alpha: { srcFactor: "one", dstFactor: "one", operation: "add" } };
+      pipeline = this.device.createRenderPipeline({ label: "surface crossing producer",
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [program.layout] }),
+        vertex: { module, entryPoint: "vertex" }, fragment: { module, entryPoint: "accumulate",
+          targets: [{ format: "rgba16float", blend }, { format: "rgba16float", blend }] } });
+      this.accumulations.set(program, pipeline);
+    }
+    const pass = encoder.beginRenderPass({ label: "surface weighted crossings", timestampWrites: stamps,
+      colorAttachments: target.attachments.map(a => ({ ...a, loadOp: first ? "clear" : "load" })) });
+    pass.setViewport(0, 0, width, height, 0, 1); pass.setScissorRect(0, 0, width, height);
     pass.setPipeline(pipeline); pass.setBindGroup(0, bind, [offset]); pass.draw(3); pass.end();
   }
 

@@ -2,54 +2,15 @@ import type { Vec3 } from "../../types";
 import type { Viewer } from "./viewer";
 import { CAMERA_Z, FIELD_OF_VIEW, type View } from "./renderer";
 
-/**
- * Frame the given solids, keeping the rotation the scene is already in.
- *
- * Each solid is four numbers in `solids`: its centre's x, y and z, then its
- * radius. Packed rather than one object a solid, so framing a million atoms
- * is one buffer rather than a million objects to collect.
- *
- * The rule is the one `Fit All` has always used, written out: the centre is the
- * middle of the bounding box, the extent is the radius of the smallest sphere
- * about that centre which contains everything, and the depth that makes a
- * sphere of that radius fill the frustum is `radius / tan(half-angle)`.
- *
- * Two things about it are worth stating because they are easy to get wrong by
- * writing something simpler.
- *
- * **The centre is the bounding box's, not the centroid.** A structure with a
- * dense slab at one end and a sparse tail at the other has a centroid inside
- * the slab, and framing about that pushes the tail off the canvas even though
- * the radius was measured correctly.
- *
- * **Everything is fitted at its own size.** Each solid contributes its centre
- * *plus its radius*, so the outermost atom's surface is inside the frame rather
- * than its centre being on the edge of it, and a cavity marker two and a half
- * angstroms across is fitted as the body it is drawn as. The renderer this
- * replaces fitted atom centres and shape envelopes by two different rules, so a
- * structure with no markers came back with its outermost spheres cut in half.
- *
- * The narrower of the two half-angles decides, so a canvas taller than it is
- * wide is limited by its width. On the ordinary landscape canvas that is the
- * vertical angle and the framing is unchanged by the term.
- *
- * The camera does not move. `distance` pulls the *scene* back, which is the
- * contract `gl/renderer.ts` sets out, so what this returns is a view vector like
- * any other and can be handed straight to `setView`.
- */
-export function fitView(
-  viewer: Viewer,
-  solids: Float64Array,
-  aspect: number,
-): View | null {
-  if (!solids.length) return null;
-  return viewForFit(viewer, measureFit((take) => {
-    for (let at = 0; at < solids.length; at += 4) take(solids[at], solids[at + 1], solids[at + 2], solids[at + 3]);
-  }), aspect);
-}
-
 export interface FitSummary { centre: Vec3; radius: number }
-/** The same two exact passes, with no array of every solid required between them. */
+
+/**
+ * The sphere that frames the given solids: each is a centre and a radius, handed over one at a time.
+ *
+ * The centre is the middle of the bounding box, not the centroid: a dense slab at one end and a sparse tail at the
+ * other have a centroid inside the slab, and framing about that pushes the tail off the canvas. The extent is the
+ * radius of the smallest sphere about that centre which contains every solid at its own size.
+ */
 export function measureFit(solids: (take: (x: number, y: number, z: number, radius: number) => void) => void): FitSummary {
   const low: Vec3 = [Infinity, Infinity, Infinity];
   const high: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -77,6 +38,11 @@ export function measureFit(solids: (take: (x: number, y: number, z: number, radi
   return { centre, radius };
 }
 
+/**
+ * The view that makes a fitted sphere fill the frustum, at depth `radius / tan(half-angle)`, keeping the rotation the
+ * scene is already in. The narrower of the two half-angles decides, so a canvas taller than it is wide is limited by
+ * its width. The camera does not move: the depth pulls the *scene* back, the contract `gl/renderer.ts` sets out.
+ */
 export function viewForFit(viewer: Viewer, { centre, radius }: FitSummary, aspect: number): View {
   const vertical = Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
   const horizontal = vertical * Math.max(aspect, 1e-6);

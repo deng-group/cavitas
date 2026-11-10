@@ -129,7 +129,7 @@ fn beside_the_app(name: &str) -> Option<std::path::PathBuf> {
 /// A `cavitas` already there that is not the app's (the Python package's entry point) is left alone: it answers the
 /// same verbs (`spec/desktop/cloud-link.md`, "One command: `cavitas`"). What an app installed under the old name
 /// `cavitas-app` (its link and its skill) is removed.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install_agent_tools() -> Result<Value, String> {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("no home folder")?;
     let home = std::path::Path::new(&home);

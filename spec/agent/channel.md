@@ -11,6 +11,12 @@
 
 ## Behaviour
 
+- Layer operation results may be asynchronous: the Workspace command waits for
+  resource reads and validation before reporting atomic success. Existing
+  synchronous operations keep their behavior. Python, CLI and app socket
+  dispatchers await results when routing arbitrary methods.
+  *(user, 2026-11-09, choice "1")*
+
 - **One message set, three carriers** (the Mac app is the third, below).
   - Python calls on a `View`, for an agent running in the notebook's kernel.
   - `cavitas` verbs in a shell, for an agent outside it, modelled on folio's `viewing` and `watch`: `cavitas
@@ -104,6 +110,16 @@
 - An MCP server as the primary carrier (user preferred the CLI, like cavitas and folio).
 
 ## Status
+
+Layer payload acceptance (user, 2026-11-09: "yes"): [the accepted schema](../engine/layers.md#payload-schema-review--accepted-2026-11-09)
+defines the accepted `view.layers` method with the set/update/remove operation
+envelope in `cavitas/studio/assets/layers-operation.schema.json`. The accepted
+shell spelling is `cavitas layers set ID DESCRIPTION.json`, `cavitas layers
+update ID PATCH.json` and `cavitas layers remove ID`. It addresses the selected
+view through the existing carrier. Implemented (2026-11-09): the page carries a `view.layers` command through the
+same binding as Python and the viewer handle (structural validation, then the run-dependent binding checks), answers
+once the layer is bound, and refuses with the field path and what was expected; a refused operation leaves the
+previous layer in place.
 
 - 2026-10-21: built on the served page and the linked window (*from code*):
   - The page asks its own `agent` question (`View.agent_request` hands it to `View.agent`; in a notebook a custom

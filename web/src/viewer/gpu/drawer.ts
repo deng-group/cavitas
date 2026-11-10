@@ -16,5 +16,6 @@ export async function drawerFor(canvas: HTMLCanvasElement, redraw: () => void = 
   Object.defineProperties(ctx, drawerResources(ctx));
   Object.defineProperties(ctx, drawerEncode(ctx));
   ctx.regions = new Regions(ctx);
+  ctx.density = null;
   return drawerHandle(ctx);
 }

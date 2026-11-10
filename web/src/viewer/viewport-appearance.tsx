@@ -41,7 +41,7 @@ export function useViewportAppearance(ctx: ViewportContext) {
     const held = viewer.getView();
     viewer.silently(() => {
       ctx.fitScene(viewer, false);
-      ctx.homeRef.current = homeFrom(viewer.getView(), viewer.CAMERA_Z);
+      ctx.homeRef.current = homeFrom(viewer.getView(), viewer.CAMERA_Z, viewer.getCanvas());
       viewer.setView(held);
     });
     ctx.reportCamera(viewer);

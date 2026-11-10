@@ -1,5 +1,8 @@
+import { smoothMarkerSeries } from "../engine/marker-smoothing";
 import type { CavityDocument, CavityTrackDocument, SceneDocument, TrackedCavityDocument, Vec3 } from "../types";
-import { robustSmooth, SPHERE_SMOOTHING } from "../viewer/cavity-smooth";
+import { smoothCavity } from "../viewer/cavity-smooth";
+import { DEFAULT_SETTINGS } from "./defaults";
+import { cavityLabelAnchor, withCavityLabelAnchor } from "./cavity-label-anchor";
 
 /**
  * A sequence's cavities on one frame, when somebody has asked for them followed.
@@ -50,13 +53,14 @@ export function searchedFrame(document: SceneDocument, frame: number): number {
 /** Where a tracked cavity stands on one frame once its path is smoothed: the move from its own search, fractional. */
 interface SmoothedStand {
   shift: Vec3;
+  labelShift: Vec3;
   radius: number;
 }
 
-const smoothings = new WeakMap<CavityTrackDocument, Map<string, SmoothedStand>[]>();
+const smoothings = new WeakMap<CavityTrackDocument, Map<number, Map<string, SmoothedStand>[]>>();
 
 /**
- * Every tracked cavity's path through the frames, smoothed once per track (`viewer/cavity-smooth.ts`): each name's
+ * Every tracked cavity's path through the frames, smoothed once per track and damping (`engine/smoother.ts`): each name's
  * unbroken run of frames, its centres unwrapped across the cell's faces, fitted in fractional coordinates so a run
  * whose cell changes is smoothed as one whose cell stands still.
  *
@@ -66,55 +70,26 @@ const smoothings = new WeakMap<CavityTrackDocument, Map<string, SmoothedStand>[]
  * sphere now also jumps"; "this should be a sysmtatic fix ... avoid any future occurance"). Every reader of a frame's
  * cavities goes through `cavitiesOnFrame`, so every one now reads the same smoothed path.
  */
-export function smoothedTrack(track: CavityTrackDocument): Map<string, SmoothedStand>[] {
-  const known = smoothings.get(track);
+export function smoothedTrack(track: CavityTrackDocument, damping = DEFAULT_SETTINGS.smoothMotionDamping): Map<string, SmoothedStand>[] {
+  let byDamping = smoothings.get(track);
+  const known = byDamping?.get(damping);
   if (known) return known;
-  const stands = track.frames.map(() => new Map<string, SmoothedStand>());
-  const runs = new Map<string, { frames: number[]; at: Vec3[]; radii: number[] }[]>();
-  track.frames.forEach((cavities, frame) => {
-    for (const cavity of cavities ?? []) {
-      const own = runs.get(cavity.label) ?? [];
-      runs.set(cavity.label, own);
-      const run = own[own.length - 1];
-      if (run && run.frames[run.frames.length - 1] === frame - 1) {
-        const last = run.at[run.at.length - 1];
-        run.frames.push(frame);
-        run.at.push(cavity.fractional.map((value, axis) => value - Math.round(value - last[axis])) as Vec3);
-        run.radii.push(cavity.radius);
-      } else {
-        own.push({ frames: [frame], at: [[...cavity.fractional] as Vec3], radii: [cavity.radius] });
-      }
-    }
-  });
-  for (const [label, own] of runs) {
-    for (const run of own) {
-      const axes = [0, 1, 2].map((axis) => robustSmooth(run.at.map((point) => point[axis]), SPHERE_SMOOTHING));
-      const radii = robustSmooth(run.radii, SPHERE_SMOOTHING);
-      run.frames.forEach((frame, at) => {
-        // Only the fit's own correction: the whole cells the unwrap added stay out, so the sphere keeps its image. A
-        // correction within rounding is none, so a path the fit keeps (a steady drift) is drawn exactly as searched.
-        const shift = [0, 1, 2].map((axis) => axes[axis][at] - run.at[at][axis]) as Vec3;
-        const radius = Math.max(0, radii[at]);
-        const raw = run.radii[at];
-        stands[frame].set(label, {
-          shift: shift.map((value) => (Math.abs(value) < 1e-9 ? 0 : value)) as Vec3,
-          radius: Math.abs(radius - raw) < 1e-9 ? raw : radius,
-        });
-      });
-    }
-  }
-  smoothings.set(track, stands);
+  if (!byDamping) smoothings.set(track, (byDamping = new Map()));
+  const stands = smoothMarkerSeries(track.frames.map(frame => frame?.map(item => ({
+    id: item.label, fractional: item.fractional, radius: item.radius,
+  }))), (values, factor = 1) => smoothCavity(values, damping, factor));
+  byDamping.set(damping, stands);
   return stands;
 }
 
 /** The cavities to draw on one frame: the tracked ones, each on its smoothed path (`smoothedTrack`), or the scene's own. */
-export function cavitiesOnFrame(document: SceneDocument, frame: number): CavityDocument[] {
+export function cavitiesOnFrame(document: SceneDocument, frame: number, damping = DEFAULT_SETTINGS.smoothMotionDamping): CavityDocument[] {
   const track = cavityTrack(document);
   const searched = searchedFrame(document, frame);
   const own = track?.frames[searched];
   if (pendingTrack(document) && !own) return [];
   if (!track || !own) return document.cavities;
-  const stands = smoothedTrack(track)[searched];
+  const stands = smoothedTrack(track, damping)[searched];
   const matrix = document.lattice.matrix;
   const fallback = document.cavities[0];
   return own.flatMap((tracked, index) => {
@@ -125,7 +100,7 @@ export function cavitiesOnFrame(document: SceneDocument, frame: number): CavityD
     const moved = shift.some((value) => value !== 0);
     const radius = stand?.radius ?? tracked.radius;
     return [
-      {
+      withCavityLabelAnchor({
         ...template,
         index: document.cavities.length + index,
         label: tracked.label,
@@ -136,7 +111,9 @@ export function cavitiesOnFrame(document: SceneDocument, frame: number): CavityD
           shift[0] * matrix[0][axis] + shift[1] * matrix[1][axis] + shift[2] * matrix[2][axis]) as Vec3 : tracked.cartesian,
         fractional: moved ? [0, 1, 2].map((axis) => tracked.fractional[axis] + shift[axis]) as Vec3 : tracked.fractional,
         boundaryImages: tracked.boundaryImages,
-      },
+      }, [0, 1, 2].map((axis) => tracked.cartesian[axis] +
+        (stand?.labelShift[0] ?? 0) * matrix[0][axis] + (stand?.labelShift[1] ?? 0) * matrix[1][axis] +
+        (stand?.labelShift[2] ?? 0) * matrix[2][axis]) as Vec3),
     ];
   });
 }
@@ -168,7 +145,8 @@ export function eventOnFrame(document: SceneDocument, label: string, frame: numb
  * playing frames, it uses spline to smoothly go through frames, with smart connection of different frame cavities").
  */
 export function dressedFrame(frame: SceneDocument, index: number, run: string,
-  followed?: { reference: SceneDocument; track: CavityTrackDocument | null }): SceneDocument {
+  followed?: { reference: SceneDocument; track: CavityTrackDocument | null },
+  damping = DEFAULT_SETTINGS.smoothMotionDamping): SceneDocument {
   const own = { ...frame, selectionIndex: index, selectionRun: run };
   if (!followed) return own;
   const { reference, track } = followed;
@@ -204,14 +182,18 @@ export function dressedFrame(frame: SceneDocument, index: number, run: string,
     const at = [0, 1, 2].map((axis) => cavity.fractional[axis] + image[axis]);
     return [0, 1, 2].map((axis) => at[0] * matrix[0][axis] + at[1] * matrix[1][axis] + at[2] * matrix[2][axis]) as Vec3;
   };
-  const cavities = cavitiesOnFrame(scene, index).map((cavity) => ({
-    ...cavity,
-    cartesian: inCell(cavity),
-    index: place.get(cavity.label) ?? track.labels.length,
-    source: sources.get(cavity.label) ?? [],
-    segments: undefined,
-    segmentAreas: undefined,
-  })).sort((first, second) => first.index - second.index || first.label.localeCompare(second.label));
+  const cavities = cavitiesOnFrame(scene, index, damping).map((cavity) => {
+    const cartesian = inCell(cavity);
+    const labelAnchor = cavityLabelAnchor(cavity).map((value, axis) => value - cavity.cartesian[axis] + cartesian[axis]) as Vec3;
+    return withCavityLabelAnchor({
+      ...cavity,
+      cartesian,
+      index: place.get(cavity.label) ?? track.labels.length,
+      source: sources.get(cavity.label) ?? [],
+      segments: undefined,
+      segmentAreas: undefined,
+    }, labelAnchor);
+  }).sort((first, second) => first.index - second.index || first.label.localeCompare(second.label));
   const regions = track.regions?.[index];
   const colorOf = new Map(cavities.map((cavity) => [cavity.label, cavity.color]));
   const cavityRegions = regions

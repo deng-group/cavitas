@@ -39,6 +39,11 @@ export function mountWithBoot(el: HTMLElement, scene: SceneDocument, options: Op
   // Disconnection can precede the caller's await; the exposed promise still rejects.
   void ready.catch(() => {});
   return {
+    layers: {
+      async set(id, description) { await ready; abort.signal.throwIfAborted(); await live!.layers.set(id, description); },
+      async update(id, patch) { await ready; abort.signal.throwIfAborted(); await live!.layers.update(id, patch); },
+      async remove(id) { await ready; abort.signal.throwIfAborted(); await live!.layers.remove(id); },
+    },
     ready,
     snapshot: () => last ?? live?.snapshot() ?? Object.freeze(structuredClone(initial)),
     set(patch) { if (disposed) return; if (live) live.set(patch); else queued.push(patch); },

@@ -211,8 +211,8 @@ check(
 const [opened0, opened1] = await views();
 check("linked panes open turned and zoomed alike", same(opened0, opened1, 3, 8));
 check(
-  "they open framed, not on the default camera, each centred in what the rail leaves it",
-  opened0[3] > 1 && Math.abs(opened0[3] - opened1[3]) < 1e-6 && Math.abs(opened0[0] - opened1[0]) > 0.1,
+  "they open framed, not on the default camera, each centred in the whole pane, the rail taking none of it",
+  opened0[3] > 1 && Math.abs(opened0[3] - opened1[3]) < 1e-6 && Math.abs(opened0[0] - opened1[0]) < 1e-3,
   `distance ${opened0[3].toFixed(2)}, pan x ${opened0[0].toFixed(2)} and ${opened1[0].toFixed(2)}`,
 );
 
@@ -320,11 +320,10 @@ check(
   `row ends ${row.x + row.width}, toggle at ${narrowToggle.x}`,
 );
 const widths = await drawn();
-const railBox = await page.locator(".frame-rail").boundingBox();
 check(
-  "the pane behind the rail is wider by the rail's strip, and as wide as the others beside it",
-  Math.abs(widths[0] - (railBox.x + railBox.width + 5) - widths[1]) <= 1,
-  `${JSON.stringify(widths)} rail strip ${railBox.x + railBox.width + 5}`,
+  "the pane behind the rail is as wide as the others beside it",
+  Math.max(...widths) - Math.min(...widths) <= 1,
+  JSON.stringify(widths),
 );
 await page.locator(".strip-toggle").focus();
 for (let step = 0; step < 3; step += 1) await page.keyboard.press("ArrowLeft");

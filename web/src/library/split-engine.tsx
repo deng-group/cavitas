@@ -7,6 +7,7 @@ import type { PanesPage } from "../shell/protocol";
 import type { Handle, Options, Source } from "./types";
 import css from "./viewer.css?inline";
 import { registerProperties } from "./styles";
+import { layersFor } from "../state/layers";
 
 /** A frozen export owns its document's existing shell, with the library's source/lifecycle. */
 export async function startSplit(
@@ -58,6 +59,11 @@ export async function startSplit(
   const playback = usePlayback.of(runtime);
   const stop = playback.subscribe((now, before) => { if (now.index !== before.index) emit("frame", now.index); });
   return {
+    layers: {
+      async set(id, description) { await ready; const pane = madePaneScenes().find(Boolean); if (!pane) throw Error("layers: expected a mounted pane"); await layersFor(pane).set(id, description); },
+      async update(id, patch) { await ready; const pane = madePaneScenes().find(Boolean); if (!pane) throw Error("layers: expected a mounted pane"); await layersFor(pane).update(id, patch); },
+      async remove(id) { await ready; const pane = madePaneScenes().find(Boolean); if (!pane) throw Error("layers: expected a mounted pane"); await layersFor(pane).remove(id); },
+    },
     ready,
     snapshot: () => {
       const pane = madePaneScenes().find(Boolean) ?? runtime;

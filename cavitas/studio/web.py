@@ -64,7 +64,9 @@ SCENE_FILE_VERSION = 1
 CAVITY_SHAPE = ("narrowing", "region_probe", "radii", "depth", "separation")
 
 
-class View(SceneSearch, PanelRequests, Page):
+from .layers import LayerMethods
+
+class View(SceneSearch, PanelRequests, LayerMethods, Page):
     """A prepared Cavitas scene and the ways to present it.
 
     The document is kept beside the page so a caller can read what was sent —
@@ -94,6 +96,7 @@ class View(SceneSearch, PanelRequests, Page):
         width: int | str = "100%",
         height: int = 620,
         repeat: Mapping[str, Any] | None = None,
+        layers: Mapping[str, Any] | None = None,
         **options: Unpack[ViewOptions],
     ) -> None:
         from ..show import _prepare
@@ -139,6 +142,8 @@ class View(SceneSearch, PanelRequests, Page):
         self.__dict__.update(prepared.__dict__)
         self._cavity_shape = shape
         self._event_frames = event_frames
+        for layer_id, description in (layers if layers is not None else self.document.get("layers", {})).items():
+            self.layers.set(layer_id, description, notify=False)
         if shape and self.analysis is not None and self.structure is not None and not self.document.get("frames"):
             self._searched_scene(accuracy=self.analysis.settings.accuracy)
         if scene_keywords:

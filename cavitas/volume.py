@@ -1,20 +1,21 @@
 """A probability density in a periodic cell, and what the viewer draws of it (``spec/rendering/volume-data.md``).
 
-The density between grid points is the periodic trilinear interpolant of the grid, normalised so that its integral
+The density between grid points is the periodic six-tetrahedron interpolant of the grid, normalised so that its integral
 over the cell is one (Å⁻³). Every geometry prepared here lies in the half-open fundamental cell, fractional
 ``[0, 1)³``: the cloud of dots (``volume-cloud.md``), the nested surfaces at fractions of the peak
-(``volume-surfaces.md``) and the contour lines on a lattice plane (``figure/density-contours.md``).
+(``volume-surfaces.md``) and the camera-facing outlines of the level surfaces (``figure/density-contours.md``).
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-#: Sub-cells per voxel edge for the midpoint quadrature of an enclosed probability.
+from . import volume_tetra
+
+#: Legacy integration argument; enclosed probability now clips the linear simplices exactly.
 QUADRATURE_CUTS = 4
 #: Section samples per smallest voxel edge.
 SECTION_REFINE = 4
@@ -41,7 +42,7 @@ def _skimage_measure() -> Any:
     try:
         from skimage import measure
     except ImportError as error:
-        raise ImportError(f"surfaces and contours of a density need scikit-image: {VOLUME_EXTRA}") from error
+        raise ImportError(f"the optional density section helper needs scikit-image: {VOLUME_EXTRA}") from error
     return measure
 
 
@@ -108,20 +109,19 @@ class Density:
         return self.grid
 
     def value(self, fractional: Any) -> np.ndarray:
-        """The density (Å⁻³) at fractional points, by periodic trilinear interpolation."""
+        """The density (Å⁻³) at fractional points, by periodic six-tetrahedron interpolation."""
         grid = self._need_grid()
         sizes = np.asarray(grid.shape)
         index = (np.asarray(fractional, dtype=float) - self.origin_fractional) * sizes
         low = np.floor(index)
         t = index - low
         low = low.astype(np.int64) % sizes
-        high = (low + 1) % sizes
-        out = np.zeros(len(index))
-        for corner in range(8):
-            pick = [(corner >> axis) & 1 for axis in range(3)]
-            at = tuple(np.where(pick[axis], high[:, axis], low[:, axis]) for axis in range(3))
-            weight = np.prod([np.where(pick[axis], t[:, axis], 1 - t[:, axis]) for axis in range(3)], axis=0)
-            out += weight * grid[at]
+        indices, bary = volume_tetra.weights(t)
+        out = np.zeros(index.shape[:-1])
+        for k in range(4):
+            corner = indices[..., k]
+            at = tuple((low[..., axis] + ((corner >> axis) & 1)) % sizes[axis] for axis in range(3))
+            out += bary[..., k] * grid[at]
         return out
 
     def _corners(self, grid: np.ndarray | None = None) -> list[np.ndarray]:
@@ -131,21 +131,12 @@ class Density:
         return [np.roll(grid, [-((corner >> axis) & 1) for axis in range(3)], axis=(0, 1, 2)) for corner in range(8)]
 
     def enclosed(self, levels: Sequence[float], cuts: int = QUADRATURE_CUTS) -> list[float]:
-        """The probability where the density is at least each value, by midpoint quadrature, ``cuts``³ per voxel."""
-        corners = self._corners()
-        totals = np.zeros(len(levels))
-        middles = (np.arange(cuts) + 0.5) / cuts
-        for ta in middles:
-            for tb in middles:
-                for tc in middles:
-                    t = (ta, tb, tc)
-                    values = sum(
-                        np.prod([t[axis] if (corner >> axis) & 1 else 1 - t[axis] for axis in range(3)]) * corners[corner]
-                        for corner in range(8)
-                    )
-                    for at, level in enumerate(levels):
-                        totals[at] += values[values >= level].sum()
-        return list(totals * self.volume / (corners[0].size * cuts**3))
+        """Exact probability above each level on the six-tetrahedron field.
+
+        ``cuts`` remains accepted for compatibility; no quadrature is needed.
+        """
+        corners = np.stack([c.ravel() for c in self._corners()], -1)
+        return volume_tetra.enclosed(corners, levels, self.volume)
 
     # -- the cloud -------------------------------------------------------------------------------------------------
 
@@ -174,7 +165,7 @@ class Density:
         return dots, "samples from smoothed density" + (", log scale" if scale == "log" else "")
 
     def _grid_cloud(self, count: int, rng: np.random.Generator, grid: np.ndarray) -> np.ndarray:
-        """``count`` fractional dots from the trilinear interpolant of ``grid`` (the density, or a weight of it)."""
+        """``count`` fractional dots from the six-tetrahedron interpolant of ``grid`` (the density, or a weight of it)."""
         if count <= 0:
             raise ValueError(f"density must be a positive number of dots, not {count}")
         sizes = np.asarray(grid.shape)
@@ -187,9 +178,7 @@ class Density:
         waiting = np.arange(count)
         while waiting.size:
             proposed = rng.random((waiting.size, 3))
-            weights = [np.prod([proposed[:, axis] if (corner >> axis) & 1 else 1 - proposed[:, axis] for axis in range(3)], axis=0)
-                       for corner in range(8)]
-            values = sum(weight * corners[voxels[waiting], corner] for corner, weight in enumerate(weights))
+            values = volume_tetra.interpolate(corners[voxels[waiting]], proposed)
             kept = accepted(rng.random(waiting.size), tops[waiting], values)
             jitter[waiting[kept]] = proposed[kept]
             waiting = waiting[~kept]
@@ -200,25 +189,25 @@ class Density:
     def surface(self, fraction: float) -> tuple[np.ndarray, np.ndarray]:
         """Triangles of the surface at ``fraction`` of the peak: fractional corners ``(T, 3, 3)`` in ``[0, 1)³``
         and cartesian unit normals ``(T, 3, 3)``."""
-        measure = _skimage_measure()
-        grid = self._need_grid()
+        from .field_surface import extract_surface
+
+        # Display/export consume the same prepared float32 field and threshold as the GPU.
+        # Keep the scientific grid, point evaluation and sampling at their original precision.
+        grid = np.asarray(self._need_grid(), dtype=np.float32)
         sizes = np.asarray(grid.shape, dtype=float)
-        padded = periodic_padding(grid)
-        level = fraction * self.peak
-        if not grid.min() < level < grid.max():
-            return np.zeros((0, 3, 3)), np.zeros((0, 3, 3))
-        vertices, faces, normals, _ = measure.marching_cubes(padded, level, allow_degenerate=False)
-        normals = normals_to_cartesian(normals, np.diag(1 / sizes) @ self.matrix)
-        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-300)
-        corners = (np.mod(self.origin_fractional, 1.0) + vertices / sizes)[faces]
-        corners, normals = clipped_into_cell(corners, normals[faces])
+        mesh = extract_surface(grid, grid.shape, self.matrix, float(np.float32(fraction * self.peak)))
+        # The engine's samples are half-grid centred; Density's origin is sample zero.
+        corners = mesh["fractional"] + np.mod(self.origin_fractional, 1.0) - 0.5 / sizes
+        corners, normals = clipped_into_cell(corners, mesh["normals"])
         edges = (corners[:, 1:] - corners[:, :1]) @ self.matrix
         kept = np.linalg.norm(np.cross(edges[:, 0], edges[:, 1]), axis=1) > 1e-12
         return corners[kept], normals[kept]
 
     def surfaces(self, levels: Sequence[float] = DEFAULT_LEVELS) -> list[dict[str, Any]]:
-        values = [fraction * self.peak for fraction in levels]
-        enclosed = self.enclosed(values)
+        values = [float(np.float32(fraction * self.peak)) for fraction in levels]
+        prepared = np.asarray(self._need_grid(), dtype=np.float32)
+        corners = np.stack([c.ravel() for c in self._corners(prepared)], -1)
+        enclosed = volume_tetra.enclosed(corners, values, self.volume)
         out = []
         for fraction, value, share in zip(levels, values, enclosed):
             corners, normals = self.surface(fraction)
@@ -290,7 +279,7 @@ class Density:
 
     def _on_level(self, path: np.ndarray, level: float, point: np.ndarray, s0: float, t0: float, step: float,
                   e1: np.ndarray, e2: np.ndarray) -> np.ndarray:
-        """Each marching-squares vertex moved along its sample edge to where the trilinear field equals ``level``."""
+        """Each marching-squares vertex moved along its sample edge to where the six-tetrahedron field equals ``level``."""
         along_t = np.abs(path[:, 0] - np.round(path[:, 0])) < 1e-9
         fixed = np.where(along_t, np.round(path[:, 0]), np.round(path[:, 1]))
         low = np.floor(np.where(along_t, path[:, 1], path[:, 0]))
@@ -324,8 +313,8 @@ def log_weight(grid: np.ndarray) -> np.ndarray:
 
 
 def voxel_mass(corners: np.ndarray) -> np.ndarray:
-    """A voxel's share of the trilinear field: the mean of its eight corners (all voxels have one volume)."""
-    return corners.mean(axis=1)
+    """A voxel's share of the six-tetrahedron field (all voxels have one volume)."""
+    return volume_tetra.voxel_mass(corners)
 
 
 def accepted(uniform: np.ndarray, tops: np.ndarray, values: np.ndarray) -> np.ndarray:
@@ -392,7 +381,8 @@ def clipped_into_cell(corners: np.ndarray, extra: np.ndarray) -> tuple[np.ndarra
             moved = moved.copy()
             moved[..., axis] += shift
             corners, extra = np.concatenate([kept, moved]), np.concatenate([kept_extra, moved_extra])
-    return corners, extra
+    # Interpolating an intersection can leave a roundoff residue beyond its clipping face.
+    return np.clip(corners, 0.0, 1.0), extra
 
 
 def clipped_segments(segments: np.ndarray) -> np.ndarray:

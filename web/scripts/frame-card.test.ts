@@ -3,6 +3,11 @@
  * lines `cavitas.View(card)` reads back, the lines for the reader, and the
  * lines left out.
  */
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { frameCard } from "../src/lib/frame-card";
 import { DEFAULT_SETTINGS } from "../src/state/defaults";
@@ -87,5 +92,32 @@ describe("the frame card", () => {
   it("puts the cell of a copy beside its index", () => {
     const copy = { site: 2, image: [0, 0, 1] as [number, number, number], at: [5.7, 6.9, 17.6] as Vec3 };
     expect(card({ atoms: [at(0), copy] })).toContain("select   #0 O, #2 H (cell 0 0 1)");
+  });
+
+  it("carries the scene's layers, which cavitas.View(card) reads back as they were", () => {
+    const layers = {
+      anchor: {
+        engineApi: "0.1.0",
+        periodicity: "none",
+        time: {
+          mode: "static",
+          data: {
+            primitives: [{ id: "tube", primitive: "tube", points: [{ site: 0, image: [0, 0, 0] }, { site: 1, image: [0, 0, 0] }], radius: 0.2 }],
+          },
+        },
+      },
+    };
+    // The reader opens the file a card names, so the card names one that is here.
+    const folder = mkdtempSync(join(tmpdir(), "card-")), path = join(folder, "band.extxyz");
+    writeFileSync(path, "3\n\nO 0 0 0\nH 1 0 0\nH 0 1 0\n");
+    const source = { host: "here", path, sha256: createHash("sha256").update("3\n\nO 0 0 0\nH 1 0 0\nH 0 1 0\n").digest("hex"), frames: 3 };
+    try {
+      const text = card({ document: { ...document, source, layers } as unknown as SceneDocument });
+      const read = execFileSync(process.env.PYTHON ?? "python", ["-c", "import json, sys\nfrom cavitas.studio.frame_card import read_card\nprint(json.dumps(read_card(sys.stdin.read()).layers))"],
+        { input: text, cwd: resolve(import.meta.dirname, "../.."), encoding: "utf8" });
+      expect(JSON.parse(read)).toEqual(layers);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

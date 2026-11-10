@@ -1,10 +1,10 @@
+import { markerCopies } from "../engine/marker-copies";
 
 import type { CavityDocument, CavityOverride, Cell, SceneDocument, Settings, Vec3 } from "../types";
-import { cellKey } from "../lib/cells";
 import { muted } from "../lib/color";
 import { cavityPaint } from "./cavity-paint";
 
-import { add, cellOffset } from "../lib/math";
+import { add } from "../lib/math";
 
 import { isRecentred, recentredMarker } from "./origin";
 
@@ -136,8 +136,6 @@ export function markersFor(
   const style = cavityStyle(cavity, document, settings, override);
   if (style.hidden || !admitsProbe(cavity, settings)) return [];
   const color = markerColor(style.color, settings);
-  const drawn = new Set(cells.map((cell) => cellKey(cell.index)));
-  const markers: Marker[] = [];
   if (settings.cavityMode === "regions" && cavity.segments?.length) {
     // Every piece of the region the cell box cuts it into carries the cavity's badge, with its footprint, so the
     // badges can show one name for each area the pieces cover on screen.
@@ -153,63 +151,13 @@ export function markersFor(
     base = add(base, moved.shift);
     boundaryImages = moved.boundaryImages;
   }
-  // A whole-cell repeat carries a label only when it is asked for. Every repeat
-  // of every cavity labelled at once stacks nine copies of eight names over the
-  // same few pixels, and the result names nothing. A copy across a face is the
-  // other case: it stands where no other copy does, so it is named like the
-  // marker it completes.
-  markers.push({
-    cavity,
-    center: base,
-    opacity: style.opacity,
-    color,
-    labelled: true,
-    borderOpacity: settings.cavityBorderOpacity,
-    borderWidth: settings.cavityBorderWidth,
-  });
-
-  if (settings.showBoundaryCavityImages) {
-    const occupiedCells = settings.showPeriodicCavities ? drawn : new Set(["0,0,0"]);
-    for (const image of boundaryImages) {
-      if (occupiedCells.has(cellKey(image))) continue;
-      const offset = cellOffset(document.lattice.matrix, image as unknown as Vec3);
-      markers.push({
-        cavity,
-        center: add(base, offset),
-        opacity: style.opacity,
-        color,
-        labelled: true,
-        borderOpacity: settings.cavityBorderOpacity,
-        borderWidth: settings.cavityBorderWidth,
-      });
-    }
-  }
-  if (settings.showPeriodicCavities) {
-    // A copy in a neighbouring cell fades on top of its own opacity by the same
-    // factor that cell's framework does, so the surrounding lattice recedes as
-    // one picture rather than as markers floating over a haze. The border
-    // carries its own opacity, so it cannot simply follow the fill: scaling it
-    // by the same factor the fill was faded by keeps the pair together, unless
-    // the panel has pinned a border opacity of its own.
-    const imageOpacity =
-      settings.periodicCavityOpacity ?? style.opacity * settings.periodicOpacity;
-    const fade = style.opacity > 0 ? imageOpacity / style.opacity : 0;
-    const border = settings.periodicCavityBorderOpacity ?? settings.cavityBorderOpacity * fade;
-    const width = settings.periodicCavityBorderWidth ?? settings.cavityBorderWidth;
-    for (const cell of cells) {
-      if (cell.central) continue;
-      markers.push({
-        cavity,
-        center: add(base, cell.offset),
-        opacity: imageOpacity,
-        color,
-        labelled: settings.labelPeriodicCavities,
-        borderOpacity: border,
-        borderWidth: width,
-      });
-    }
-  }
-  return markers;
+  return markerCopies(base, boundaryImages, document.lattice.matrix, cells, color, {
+    boundary: settings.showBoundaryCavityImages, periodic: settings.showPeriodicCavities,
+    labelPeriodic: settings.labelPeriodicCavities, opacity: style.opacity,
+    borderOpacity: settings.cavityBorderOpacity, borderWidth: settings.cavityBorderWidth,
+    imageOpacity: settings.periodicCavityOpacity, imageBorderOpacity: settings.periodicCavityBorderOpacity,
+    imageBorderWidth: settings.periodicCavityBorderWidth, contextOpacity: settings.periodicOpacity,
+  }).map(marker => ({ ...marker, cavity }));
 }
 
 /** One drawn cavity marker, as something other than the renderer can be told about it. */

@@ -21,7 +21,7 @@ cavitas.View(host, volume=field, volume_style={"mode": "contours"})   # each lev
 ```
 
 `grid[i, j, k]` is the density at `origin + (i/nₐ) a + (j/n_b) b + (k/n_c) c`; a histogram's values stand at bin
-centres, so its `origin` is half a bin. Values between grid points are the periodic trilinear interpolant, and the
+centres, so its `origin` is half a bin. Values between grid points are the periodic six-tetrahedron interpolant, and the
 grid is normalised so that it integrates to one over the cell (Å⁻³). cavitas never smooths it. A density straddling a
 cell face is drawn whole, and `box=` slides the lattice box so a site sits in the middle of the picture:
 
@@ -59,8 +59,12 @@ The default mode is `"surface"` with a grid and `"cloud"` with samples alone.
 The panel's Structure tab has a **Density** fold: on and off, the mode, the opacity and the colour. Python's
 `show_volume`, `volume_mode`, `volume_opacity` and `volume_color` are the same four settings.
 
-Surfaces and contour lines need scikit-image: `pip install 'cavitas[volume]'`.
+Surfaces and camera-facing contours use the shared periodic field march on WebGPU. WebGL uses prepared reference triangles. Display and surface export need no scikit-image; the optional `Density.section` helper still uses `pip install 'cavitas[volume]'`.
 
 ## What it costs
 
 The geometry goes to the card once: sliding the box or the cut plane changes uniforms only.
+
+Surface export and display share float32 samples and absolute thresholds. The enclosed-probability readout integrates
+that exact prepared field, including thresholds rounded onto a flat plateau. The original grid, `value`, `enclosed`
+and grid sampling retain their full precision; raw observations are unchanged.

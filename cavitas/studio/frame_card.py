@@ -24,6 +24,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import inspect
+import json
 import os
 import re
 import socket
@@ -115,6 +116,7 @@ class FrameCard:
     title: str | None
     picked: list[dict[str, Any]]
     view: dict[str, Any]
+    layers: dict[str, Any] | None = None
 
     def target(self) -> Any:
         from .trajectory import Trajectory
@@ -127,6 +129,8 @@ class FrameCard:
             document["frames"]["start"] = self.frame
         if self.picked:
             document["picked"] = self.picked
+        if self.layers is not None:
+            document["layers"] = self.layers
 
 
 def is_card(target: Any) -> bool:
@@ -166,6 +170,7 @@ def read_card(text: str) -> FrameCard:
         title=lines.get("title"),
         picked=picked,
         view=_keywords(lines.get("view", "")),
+        layers=json.loads(lines["layers"]) if "layers" in lines else None,
     )
 
 

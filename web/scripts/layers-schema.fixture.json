@@ -1,0 +1,48 @@
+{
+  "description": {
+    "engineApi": "0.1.0",
+    "periodicity": "cell",
+    "time": {
+      "mode": "static",
+      "data": {
+        "primitives": [
+          {"primitive": "spheres", "id": "centres", "centers": [{"site": 0, "image": [0, 0, 0]}], "radii": [0.2]},
+          {"primitive": "tube", "id": "path", "points": [{"site": 0, "image": [0, 0, 0]}, {"fractional": [1.1, 0.4, 0.5]}], "radius": 0.1, "sampleFrames": [0, 1]},
+          {"primitive": "lines", "id": "line", "points": [{"cartesian": [0, 0, 0]}, {"cartesian": [1, 0, 0]}], "segments": [0, 1], "width": 0.05},
+          {"primitive": "arrows", "id": "arrow", "starts": [{"fractional": [0, 0, 0]}], "ends": [{"fractional": [0.5, 0, 0]}], "radius": 0.05, "headLength": 0.2, "headRadius": 0.1},
+          {"primitive": "labels", "id": "text", "entries": [{"at": {"element": "path", "point": 1}, "text": "Path end"}], "size": 12, "leader": true},
+          {"primitive": "mesh", "id": "triangle", "vertices": {"space": "cartesian", "values": [0, 0, 0, 1, 0, 0, 0, 1, 0]}, "triangles": [0, 1, 2]},
+          {"primitive": "box", "id": "cell", "corner": {"fractional": [0, 0, 0]}, "edges": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "space": "fractional"},
+          {"primitive": "ellipsoid", "id": "ellipsoid", "center": {"cartesian": [0, 0, 0]}, "axes": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "radii": [1, 2, 3]},
+          {"primitive": "field-surface", "id": "field", "field": {"kind": "scalar", "shape": [2, 2, 2], "values": [0, 1, 0, 1, 0, 1, 0, 1], "level": 0.5}}
+        ],
+        "atomChannels": [{"target": "color", "sites": [0], "values": [0.5], "mapping": {"map": "viridis", "range": [0, 1], "scale": "linear"}, "legend": {"label": "Displacement", "unit": "Å"}}]
+      }
+    },
+    "window": {"mode": "playhead", "before": null, "after": 0},
+    "charts": [{"id": "distance", "label": "Distance", "xLabel": "Time", "yLabel": "Displacement", "unit": "Å", "points": [{"x": 0, "y": 0}, {"x": 1, "y": null}]}],
+    "settings": {
+      "namespace": "org.example.paths",
+      "schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": {"draw": {"type": "boolean", "default": true, "label": "Draw paths", "help": "Show the paths", "scope": "scene", "place": "scene"}}, "additionalProperties": false},
+      "values": {"draw": true}
+    }
+  },
+  "invalidMutations": [
+    {"label": "future version", "path": ["engineApi"], "value": "0.2.0", "field": "engineApi"},
+    {"label": "unknown top-level field", "path": ["renderer"], "value": {}, "field": "renderer"},
+    {"label": "unknown primitive field", "path": ["time", "data", "primitives", 1, "raduis"], "value": 0.1, "field": "time.data.primitives.1"},
+    {"label": "negative radius", "path": ["time", "data", "primitives", 1, "radius"], "value": -1, "field": "time.data.primitives.1.radius"},
+    {"label": "obsolete field primitive", "path": ["time", "data", "primitives", 8, "primitive"], "value": "labelled-volume", "field": "time.data.primitives.8.primitive"},
+    {"label": "negative site", "path": ["time", "data", "primitives", 0, "centers", 0, "site"], "value": -1, "field": "time.data.primitives.0.centers.0.site"},
+    {"label": "noninteger image", "path": ["time", "data", "primitives", 0, "centers", 0, "image"], "value": [0, 0.5, 0], "field": "time.data.primitives.0.centers.0.image.1"},
+    {"label": "mixed anchor", "path": ["time", "data", "primitives", 0, "centers", 0, "cartesian"], "value": [0, 0, 0], "field": "time.data.primitives.0.centers.0"},
+    {"label": "unknown periodic policy", "path": ["periodicity"], "value": "automatic", "field": "periodicity"},
+    {"label": "negative window", "path": ["window", "before"], "value": -1, "field": "window.before"},
+    {"label": "unregistered map", "path": ["time", "data", "atomChannels", 0, "mapping", "map"], "value": "rainbow", "field": "time.data.atomChannels.0.mapping.map"},
+    {"label": "unknown atom target", "path": ["time", "data", "atomChannels", 0, "target"], "value": "energy", "field": "time.data.atomChannels.0.target"},
+    {"label": "unknown field kind", "path": ["time", "data", "primitives", 8, "field", "kind"], "value": "mesh", "field": "time.data.primitives.8.field.kind"},
+    {"label": "empty grid dimension", "path": ["time", "data", "primitives", 8, "field", "shape"], "value": [0, 2, 2], "field": "time.data.primitives.8.field.shape.0"},
+    {"label": "invalid hex colour", "path": ["time", "data", "primitives", 0, "style"], "value": {"color": "red"}, "field": "time.data.primitives.0.style.color"},
+    {"label": "non JSON setting", "path": ["settings", "values"], "value": "callback", "field": "settings.values"}
+  ]
+}

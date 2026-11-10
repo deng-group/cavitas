@@ -19,6 +19,8 @@
   linked zoom of 3× zooms every pane 3× from its own opening framing; a pan moves every pane by the same share of
   its view; a turn turns every pane by the same angle. A million-site box and a small molecule side by side both
   stay framed and move at the same pace on screen.
+  Each pane's framing is its drawn cells alone, so panes of equal cells show them at one size and in one place
+  *(user, 2026-11-10: "the display always depend on unit cell and unit cell only (size, relative position, etc)")*.
 - **The axis triad in each pane's corner turns with its scene**: "the 3 axis
   at bottom left is not sync with the rest. that should sync as well".
   *(user, 2026-09-30)*
@@ -34,7 +36,11 @@
   the pane's shorter side, and measured against the sending pane's opening framing:
   the offset as a share of that framing's depth, the zoom as a multiple of it. The
   receiving pane sets the same shares against its own opening framing. Rearranging
-  the grid keeps structures in view. A pane not yet framed sends and takes views as
+  the grid keeps structures in view. **The opening framing is read as the band it was framed on**: its narrowness,
+  the shift that centred it in the free band and the turn it had then are kept with it, so a pane that framed at
+  another shape (a lone tab with the rail, later a column of a split) still measures against its structure centred and
+  fitted, and linked panes of one structure draw it at one size, centred (user, 2026-11-09: "as u can see they are not
+  equal size right now"). A pane not yet framed sends and takes views as
   they are.
 - A pane put away is owed the view rather than handed it, and takes it when it
   is drawn again.

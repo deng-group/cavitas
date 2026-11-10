@@ -13,7 +13,7 @@
  * Pure: every edit returns a new model and touches no store, so it is tested without a browser. A tab is named by
  * its pane id.
  */
-import { isPane, normalize, panesIn, removePane, type LayoutNode } from "../shell/layout";
+import { isPane, normalize, panesIn, type LayoutNode } from "../shell/layout";
 
 export interface GroupRecord {
   id: string;
@@ -102,7 +102,8 @@ export function focusedTab(model: Model): string | null {
 
 /**
  * The tree with leaf `leaf` put against `side` of leaf `target`. A split already running that way takes it as a
- * sibling, halving the target's share; otherwise the target becomes a split of two halves.
+ * sibling, and every group of that split then takes an equal share (user, 2026-11-09: "it should auto equal width in
+ * split"); otherwise the target becomes a split of two halves.
  */
 export function insertBeside(root: LayoutNode, target: number, leaf: number, side: Side): LayoutNode {
   const direction = side === "left" || side === "right" ? "row" : "column";
@@ -114,18 +115,32 @@ export function insertBeside(root: LayoutNode, target: number, leaf: number, sid
     }
     const at = node.children.findIndex((child) => isPane(child) && child.pane === target);
     if (at >= 0 && node.split === direction) {
-      const half = node.sizes[at] / 2;
       const children = node.children.slice();
-      const sizes = node.sizes.slice();
-      sizes[at] = half;
-      const where = before ? at : at + 1;
-      children.splice(where, 0, { pane: leaf });
-      sizes.splice(where, 0, half);
-      return { split: node.split, sizes, children };
+      children.splice(before ? at : at + 1, 0, { pane: leaf });
+      return { split: node.split, sizes: evenShares(children.length), children };
     }
     return { ...node, children: node.children.map(walk) };
   };
   return normalize(walk(root));
+}
+
+/** `count` equal shares of a split. */
+function evenShares(count: number): number[] {
+  return Array.from({ length: count }, () => 1 / count);
+}
+
+/** The tree without leaf `leaf`: the groups left in the split it stood in share that split equally. */
+function withoutLeaf(root: LayoutNode, leaf: number): LayoutNode | null {
+  const walk = (node: LayoutNode): LayoutNode | null => {
+    if (isPane(node)) return node.pane === leaf ? null : node;
+    if (node.children.some((child) => isPane(child) && child.pane === leaf)) {
+      const children = node.children.filter((child) => !(isPane(child) && child.pane === leaf));
+      return children.length ? { split: node.split, sizes: evenShares(children.length), children } : null;
+    }
+    return { ...node, children: node.children.map((child) => walk(child) ?? child) };
+  };
+  const kept = walk(root);
+  return kept ? normalize(kept) : null;
 }
 
 function withEntry(model: Model, id: string, edit: (entry: EntryRecord) => EntryRecord): Model {
@@ -182,7 +197,7 @@ export function removeTab(model: Model, pane: string): Model {
   const groups = model.groups.filter((other) => other.id !== group.id);
   const maximized = model.maximized === group.id ? null : model.maximized;
   if (!entry) return { ...model, groups, maximized };
-  const layout = removePane(entry.layout, groupNumber(group.id));
+  const layout = withoutLeaf(entry.layout, groupNumber(group.id));
   if (layout) {
     const kept = withEntry({ ...model, groups, maximized }, entry.id, (record) => ({ ...record, layout }));
     const focused = model.focused === group.id && model.showing === entry.id

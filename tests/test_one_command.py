@@ -185,6 +185,7 @@ CASES = [
     ["covering", "--target", '[1, 2, {"shape": "all"}]', "--margin", "2"], ["covering", "--target", "7"],
     ["shot", "-o", "out.png"], ["shot", "--window", "window.png"], ["shot", "--view", "p2", "--size", "800x600", "p2.png"],
     ["shot"],
+    ["layers", "set", "glow"], ["layers", "remove", "glow", "--view", "p1"],
     ["check"], ["signoff", "--decision", "accept", "--note", "pose 3 is sound"],
     ["call", "view.state", "--view", "p1"], ["call", "app.windows"],
     ["call", "group.set", '{"distribution": "normalize"}'],

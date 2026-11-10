@@ -24,6 +24,7 @@ Views (a pane of the app; --pane is --view):
   select [--mode highlight|frame] SITE[@FRAME][+i,j,k] ... | annotate [--arrows J] [--text J] [--atom-text J]
   covering --target J [--margin PX] [--margin-angstrom A] | shot [--size WxH] [--window] (-o OUT.png | OUT.png)
   check [--names N ...] | signoff --decision D [--note N] [--out PATH] | call METHOD [JSON]
+  layers set ID DESCRIPTION.json | layers update ID PATCH.json | layers remove ID
 The app:
   launch | apps | present MODE | open PATH [--split right|down] [--group G] [--topology PATH]
   close P | focus P | window P | windows | split P right|down
@@ -35,7 +36,7 @@ The Python package's own (pip install cavitas): cavitas PATH ..., show, batch, e
 
 /// The verbs on a view, the app's, the cloud link's reserved two, and the aliases, as Python lists them.
 pub const VIEW_VERBS: &[&str] =
-    &["viewing", "watch", "set", "keywords", "select", "selection", "annotate", "covering", "shot", "check", "signoff", "call"];
+    &["viewing", "watch", "set", "keywords", "select", "selection", "annotate", "covering", "shot", "check", "signoff", "call", "layers"];
 pub const APP_VERBS: &[&str] = &[
     "launch", "apps", "present", "open", "close", "focus", "window", "windows", "split", "group", "graphics", "measure",
     "manual", "skill",
@@ -525,6 +526,24 @@ fn covering(args: &Args, reach: &Reach) -> Answer {
     printed(&reach.call(args, "view.covering", params)?)
 }
 
+/// An engine layer set, updated or removed on a view, from the same JSON file Python's `cavitas layers` reads.
+fn layers(args: &Args, reach: &Reach) -> Answer {
+    let shape = "cavitas layers set ID DESCRIPTION.json";
+    let rest = args.rest();
+    let (Some(operation), Some(id)) = (rest.first(), rest.get(1)) else { return refused("layers needs an operation and a layer id", shape) };
+    if !["set", "update", "remove"].contains(&operation.as_str()) {
+        return refused(format!("the operation is set, update or remove, not {operation}"), shape);
+    }
+    let mut params = json!({"operation": operation, "id": id});
+    if operation != "remove" {
+        let Some(path) = rest.get(2) else { return refused("a description or patch JSON file is required", shape) };
+        let text = std::fs::read_to_string(path).or_else(|e| refused(e.to_string(), "supply a readable JSON file"))?;
+        let payload: Value = serde_json::from_str(&text).or_else(|e| refused(e.to_string(), "supply a readable JSON file"))?;
+        params[if operation == "set" { "description" } else { "patch" }] = payload;
+    }
+    printed(&reach.call(args, "view.layers", params)?)
+}
+
 fn shot(args: &Args, reach: &Reach) -> Answer {
     let Some(out) = args.flag("output").map(str::to_owned).or_else(|| args.rest().first().cloned()) else {
         return refused("shot needs the PNG to write", "cavitas shot -o OUT.png");
@@ -689,6 +708,7 @@ fn verb(args: &Args, reach: &Reach) -> Result<u8, Refused> {
         "selection" => printed(&reach.call(args, "selection.get", json!({}))?),
         "annotate" => annotate(args, reach),
         "covering" => covering(args, reach),
+        "layers" => layers(args, reach),
         "shot" => shot(args, reach),
         "check" => check(args, reach),
         "signoff" => signoff(args, reach),

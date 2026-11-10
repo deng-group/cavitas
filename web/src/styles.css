@@ -128,6 +128,8 @@
   /* A split's own input over a pane's scene: above the pane frames (1), below every overlay. */
   --z-input: 2;
   --z-overlay: 10;
+  /* A pane's caption, which may stand over the triad it shares the foot with. */
+  --z-caption: 11;
   --z-panel: 20;
   --z-popover: 30;
 }
@@ -1563,10 +1565,13 @@
   /* A pane's caption is the viewer's own, in its own material and type, set at
      the foot of the pane: the row it would follow along the top is the page's,
      and the page's row covers every pane. It ends where an open panel begins,
-     and it may run left as far as the triad in the other corner. */
+     and it runs left as far as the rail, standing over the triad where they
+     meet; past that it ends in an ellipsis. */
   .shell-pane[data-pane] .scene-title {
-    --title-x: calc(max(var(--corner-x), var(--shell-edge, 0px)) + var(--gizmo-size));
+    --title-x: max(var(--corner-x), var(--shell-edge, 0px));
     --title-end: var(--corner-x);
+    max-width: calc(100% - var(--title-x) - var(--title-end));
+    z-index: var(--z-caption);
     top: auto;
     bottom: var(--corner-x);
     left: auto;

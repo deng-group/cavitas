@@ -213,7 +213,7 @@ async function moveToWindow(pane: string) {
   const tab = tabOf(pane);
   const path = tab && paths.get(tab.id);
   if (!tab || !path) return;
-  const state = workspace.command(pane, "view.state", {});
+  const state = await workspace.command(pane, "view.state", {});
   const shown = "error" in state ? null : (state.result as { camera: unknown; frame: number });
   const automation = workspace.pane(pane).automation() as { settings(): Record<string, unknown> } | undefined;
   const handing: Handed = { id: tab.id, path, camera: shown?.camera ?? null, frame: shown?.frame ?? 0, settings: automation?.settings() ?? {} };
@@ -289,7 +289,10 @@ const TELL_FOR_MS = 2600;
 const QUIET_MS = 30_000;
 let lastHeard = 0;
 let telling = 0;
+/** The agent's mark at the strip's end, 28 px and its 8 px margin: the new-tab button stops short of it once it shows. */
+const MARK_ROOM = 36;
 lastAction.listeners.add((text) => {
+  if (mark.hidden) workspace.insetEnd(MARK_ROOM);
   mark.hidden = false;
   mark.setAttribute("aria-label", `An agent is using cavitas. Last: ${text}`);
   mark.dataset.pulse = String(Date.now());

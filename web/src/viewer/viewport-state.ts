@@ -1,3 +1,4 @@
+import { motionDamping } from "../lib/cell-damping";
 import { useMemo, useRef, useState } from "react";
 import { CavityLayer } from "./gl/cavity-layer";
 import { GeometryVersion } from "./geometry-key";
@@ -248,6 +249,7 @@ export function useViewportState() {
   // unrelated reasons, and rebuilding the cell edges and every cross-boundary
   // bond on each frame of a colour drag was most of what that drag cost.
   const cavityKeys = JSON.stringify([
+    motionDamping(settings),
     settings.showCavities,
     // Which markers the filter leaves, rather than the settings it reads to
     // decide. The floor and the count are one filter in two controls, and a

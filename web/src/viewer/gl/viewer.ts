@@ -1,4 +1,5 @@
 import { mark } from "../../lib/timeline";
+import { finestFieldPicture, fieldDetails, type FieldDetail } from "../field-detail";
 import { yieldPage } from "../../lib/yield-page";
 import { Object3D, Vector3, type Camera, type OrthographicCamera } from "three";
 import type { Detail } from "./detail";
@@ -34,6 +35,8 @@ import { pointsRefusalOf, wantsWebGpu, withWebGpu } from "../gpu/backend";
  */
 
 export interface Viewer {
+  /** The prepared field level selected in this pane's last draw, with retained bytes per level. */
+  fieldDetails(): FieldDetail[];
   /** Where the camera sits; every fitted distance is measured against it. */
   readonly CAMERA_Z: number;
   /**
@@ -218,6 +221,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
       },
     },
     subject: renderer.subject,
+    fieldDetails: () => fieldDetails(renderer.subject),
     host,
     three: renderer.camera,
 
@@ -246,7 +250,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
     picture(): Promise<HTMLCanvasElement> {
       exactUnder(renderer.subject);
       // Drawn once: a pane of the page's canvas draws this exact frame straight into the picture's target.
-      return renderer.snapshot(() => this.draw(true));
+      return finestFieldPicture(renderer.camera, () => renderer.snapshot(() => this.draw(true)), renderer.subject);
     },
     paneRatio(): number | null {
       return renderer.paneRatio();
@@ -254,7 +258,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
 
     tiledPicture(across, down, tileSize): Promise<HTMLCanvasElement> {
       exactUnder(renderer.subject);
-      return renderer.tiledPicture(across, down, tileSize, () => this.draw(true));
+      return finestFieldPicture(renderer.camera, () => renderer.tiledPicture(across, down, tileSize, () => this.draw(true)), renderer.subject);
     },
     async pngURI(): Promise<string> {
       return (await this.picture()).toDataURL("image/png");
@@ -471,7 +475,6 @@ function multiply(
   ];
 }
 
-export { fitView } from "./viewer-fit";
 
 export type { View };
 export { CAMERA_Z, FIELD_OF_VIEW };

@@ -76,8 +76,8 @@ export interface WorkspaceOptions {
   distribution?: "leading" | "normalize";
   /** What a split's groups share; every channel on by default. Each split keeps its own. */
   link?: Partial<LinkState>;
-  /** The tab strip's left inset in CSS px (the app's traffic lights), and attributes put on the strip element, e.g. {"data-tauri-drag-region": ""}. */
-  strip?: { insetLeft?: number; attributes?: Record<string, string> };
+  /** The tab strip's left inset in CSS px (the app's traffic lights), its right inset (what the app stands at the strip's end, e.g. the agent's mark), and attributes put on the strip element, e.g. {"data-tauri-drag-region": ""}. */
+  strip?: { insetLeft?: number; insetRight?: number; attributes?: Record<string, string> };
   /**
    * Build the viewer once in the background as the Workspace starts, from `host.warm()`'s structure, so the first
    * file opened finds its renderer, programs and code already made. Off by default.
@@ -112,7 +112,7 @@ export interface WorkspaceState {
   newTab: boolean;
 }
 
-export type WorkspacePane = Pick<Handle, "snapshot" | "set" | "seek" | "automation">;
+export type WorkspacePane = Pick<Handle, "layers" | "snapshot" | "set" | "seek" | "automation">;
 
 export interface WorkspaceHandle {
   ready: Promise<void>;
@@ -142,7 +142,7 @@ export interface WorkspaceHandle {
    * Carry out one agent command on a tab's pane, the route Python's `View.agent`, the `cavitas` CLI and the app's
    * agent socket share: its `{result}`, or `{error, fix}`, in the same task.
    */
-  command(pane: string, method: string, params: Record<string, unknown>): Record<string, unknown>;
+  command(pane: string, method: string, params: Record<string, unknown>): Record<string, unknown> | Promise<Record<string, unknown>>;
   /**
    * Put `scene` in a tab in place of what it shows, keeping its camera and display settings: a run whose cell
    * changes is a scene per frame (`spec/desktop/app.md`, "Changing-cell runs").
@@ -156,6 +156,8 @@ export interface WorkspaceHandle {
   rect(pane: string): DOMRect | null;
   /** Move the strip's left inset, as `strip.insetLeft` set it: the app gives it up when its window's buttons go (fullscreen). */
   inset(left: number): void;
+  /** Move the strip's right inset, as `strip.insetRight` set it: the app makes room for what it stands at the strip's end once that shows. */
+  insetEnd(right: number): void;
   /**
    * `opened`: a tab of its own reached its first picture, `{pane, path, ms: {host, pieces?, pane, picture}}`, each in
    * milliseconds; `picture` counts from the ask and is null if no picture came within 30 s. `read`: the same stages

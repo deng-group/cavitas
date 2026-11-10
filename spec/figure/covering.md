@@ -72,7 +72,7 @@
     margin_angstrom=, **View keywords)` works the scene out in Python, as a still of `size` CSS pixels with no panel
     beside it draws it: the drawn atoms by the page's rule (the lattice box window with its tolerance and whole
     guests, the repeat, periodic context's padding and completion), the radii and sticks by the page's styles, the
-    opening framing as `Fit All` fits it, and the camera from the frame card's `camera_angles`, `camera_offset`
+    opening framing as `Fit All` fits it (the drawn cells alone), and the camera from the frame card's `camera_angles`, `camera_offset`
     and `camera_zoom`, orthographic or perspective (with the zoom limit of `spec/rendering/zoom.md`).
 - **Responding is the caller's, for now.** The result is shaped for it: `sites` goes straight into a part
   (`parts={"in front": {"sites": result["sites"], "opacity": 0.25}}`), and a bond's or shape's identity names it.

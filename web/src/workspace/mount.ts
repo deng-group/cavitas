@@ -20,10 +20,12 @@ export function mountWorkspace(el: HTMLElement, host: WorkspaceHost, options: Wo
     abort.signal.throwIfAborted();
     engine = startWorkspace(el, host, options, abort.signal, emit);
     if (insetLeft !== undefined) engine.inset(insetLeft);
+    if (insetRight !== undefined) engine.insetEnd(insetRight);
   }).catch((error) => { if (!disposed) emit("error", error); throw error; });
   void ready.catch(() => {});
   /** A strip inset asked for before the engine stood, given to it when it does. */
   let insetLeft: number | undefined;
+  let insetRight: number | undefined;
   const live = (): WorkspaceEngine => {
     if (!engine) throw new Error("cavitas: the Workspace is not ready yet; await handle.ready");
     return engine;
@@ -46,6 +48,7 @@ export function mountWorkspace(el: HTMLElement, host: WorkspaceHost, options: Wo
     pane: (pane) => live().pane(pane),
     rect: (pane) => engine?.rect(pane) ?? null,
     inset: (left) => { insetLeft = left; engine?.inset(left); },
+    insetEnd: (right) => { insetRight = right; engine?.insetEnd(right); },
     replaceScene: (pane, scene) => engine?.replaceScene(pane, scene),
     model: () => engine?.model() ?? structuredClone(EMPTY),
     adopt: (next) => live().adopt(next),

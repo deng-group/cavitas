@@ -36,6 +36,7 @@ import { onlyRuntime, type Runtime } from "./runtime";
 function sceneSnapshot(runtime: Runtime = onlyRuntime()): Partial<SceneSnapshot> {
   const state = useScene.of(runtime).getState();
   return {
+    layers: state.document.layers,
     overrides: state.cavityOverrides,
     poses: state.poses,
     framePoses: state.framePoses,

@@ -22,7 +22,7 @@
   is the density at the cartesian point `origin + (i/nₐ) a + (j/n_b) b + (k/n_c) c`. `origin` (Å, default the cell's
   corner) is where a bin-centred histogram says its half-bin shift. `samples` are `(N, 3)` cartesian points, Å, one
   per observation (for 55i the guest's centre of mass, from a molecule made whole first), all with equal weight.
-- **Normalised to integral one.** The density between grid points is the periodic trilinear interpolant of `grid`;
+- **Normalised to integral one.** The density between grid points is the periodic six-tetrahedron interpolant of `grid`;
   its integral over the cell is `mean(grid) × V`. The record keeps `integral` (what was given) and stores
   `grid / integral`, in Å⁻³. No smoothing is ever applied by cavitas: a grid is drawn as given.
 - **Refused by name**, with what is wrong: a grid that is not 3-D, has a side shorter than 2, holds a non-finite or
@@ -48,13 +48,14 @@
   `mode`, `opacity` and `color` become the view's settings (`volumeMode`, `volumeOpacity`, `volumeColor`); the rest
   decide what is prepared.
 - **What travels.** The document carries `volume`: the cell, the peak, the integral, the grid's shape and spacing,
-  the cloud's points, each surface level's mesh and enclosed probability (the contours are drawn from the meshes), as
-  packed blocks. The grid itself does not travel. All three representations that the data allows are prepared, so
+  the cloud's points, the normalized scalar grid and sample origin, and each level's value and enclosed probability, as
+  packed blocks. Display/export samples and absolute levels have float32 precision; their readouts integrate those
+  same prepared values without a second normalization. Reference triangles remain available for WebGL. All three representations that the data allows are prepared, so
   the panel switches mode without Python.
 - `plane` is refused with what replaced it: contours follow the view (`figure/density-contours.md`).
 - A mode the data cannot give is refused at the call: `mode="surface"` or `"contours"` without a grid.
-- `scikit-image` (marching cubes and squares) is the `[volume]` extra; without it a grid is refused with
-  `pip install 'cavitas[volume]'`. Samples alone need nothing beyond numpy.
+- Display and surface export need no scikit-image. The older optional `Density.section` marching-squares helper
+  still uses the `[volume]` extra.
 
 ## Never
 
@@ -66,7 +67,7 @@
 ## Status
 
 - A cube-file reader (`Density.read`) is not built.
-- A points scene (`spec/rendering/points-kernel.md`, drawn only by WebGPU) draws no volume layer.
+- WebGPU can draw scalar density surfaces and contours beside a points scene. Density dots retain the WebGL path.
 - The negative control "a cavity mask erases density" is not built: it needs a page whose depth pass takes every
   depth writer, which the bundle offers no switch for. The positive check (the coverage with a marker in front,
   `tests/test_volume_picture.py`) stands.
@@ -75,13 +76,13 @@
 
 `cavitas/volume.py` (`Density`, preparation), `cavitas/studio/volume_layer.py` (the document record and the
 keywords), `web/src/viewer/volume.ts` (the record as arrays; the window's shifts and span), `web/src/viewer/gl/volume-layer.ts`
-(the draws, the clip on the card, the blending), `web/src/viewer/viewport-volume.ts`, `web/src/panels/tabs/VolumeSettings.tsx`.
+(WebGL fallback draws and clip), `web/src/viewer/gpu/density.ts` (scalar march adapter and OIT), `web/src/viewer/viewport-volume.ts`, `web/src/panels/tabs/VolumeSettings.tsx`.
 
 ## Checks
 
 `tests/test_volume.py`: normalisation, refusals, wrapping, periodic straddle, the triclinic transform.
 `tests/test_volume_controls.py`: the negative controls, each breaking one rule of `cavitas/volume.py` (named as a
-function there) so that its check must fail: no periodic padding (the straddling surface is not whole), transposed
-axes (vertices leave their level), normals left in grid-index space (0.986 against 0.998 alignment), uniform jitter in
+function there) so that its check must fail: missing periodic reference faces (the straddling surface is not whole), transposed
+axes (vertices leave their level), normals left in fractional space (no longer perpendicular to the sheared sheet), uniform jitter in
 a voxel (the octant test inside voxels fails), nearest-point voxel mass (the per-voxel test fails).
 `web/scripts/volume.test.ts`: the window's shifts and span, counted. `tests/test_volume_picture.py`: the drawn layer.

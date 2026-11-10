@@ -11,7 +11,8 @@ fn atomShapeOf(row: u32) -> vec4f {
   var radius = rows[slot + 1u].x;
   let site = siteAt(placed.x);
   if (group.siteRadius > 0.5) { radius = max(0.0, radius + siteSample(placed.x + 1.0).x); }
-  return vec4f(site.xyz + placed.yzw, select(ABSENT, radius, shownPresenceOf(site) > 0.0));
+  // An atom with no opacity (a layer's visibility channel) is absent, as in gl/imposters.ts: it hides nothing behind it.
+  return vec4f(site.xyz + placed.yzw, select(ABSENT, radius, shownPresenceOf(site) > 0.0 && rows[slot + 2u].x > 0.0));
 }
 
 fn buriedIn(atom: f32, aside: f32, r: f32) -> f32 { return sqrt(max(atom * atom - (aside + r) * (aside + r), 0.0)); }
@@ -40,7 +41,7 @@ fn stickShapeOf(row: u32) -> array<vec4f, 4> {
     let off = select(0.0, length(cross(normalize(worldAxis), normalize(toward))), length(toward) > 1e-6);
     if (off > 0.1 && length(side) > 1e-6) { shift = normalize(side) * lateral; }
   }
-  let radius = select(0.0, joins.z + group.grow, present > 0.0);
+  let radius = select(0.0, joins.z + group.grow, present > 0.0 && joins.w > 0.0);
   let shown = shownOf(vec2f(nearLook.w, farLook.w), covers.xy, whole + shift, wholeEnd + shift, abs(lateral), radius);
   return array<vec4f, 4>(vec4f(whole + shift, radius), vec4f(wholeEnd + shift, present), vec4f(nearLook.w, farLook.w, shown),
     vec4f(shift, select(0.0, lateral, lanes)));

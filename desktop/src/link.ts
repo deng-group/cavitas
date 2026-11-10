@@ -205,14 +205,20 @@ export class CloudLink {
     return changes;
   }
 
+  /** One push at a time: what changes while one is on its way waits for the next, so a slow link never queues them. */
+  private pushing = false;
+
   private async push(): Promise<void> {
-    if (!this.outgoing.length || !this.up) return;
+    if (this.pushing || !this.outgoing.length || !this.up) return;
+    this.pushing = true;
     const changes = this.drain();
     try {
       await this.call({ route: "link", method: "push", peer: this.peer, ws: WS, changes });
     } catch {
       // The link is down: the changes stay on the replica, and the hello that comes back sends them.
       this.outgoing.unshift(...changes);
+    } finally {
+      this.pushing = false;
     }
   }
 
@@ -350,7 +356,8 @@ export class CloudLink {
 
   /** The atoms picked in a pane, `{site, image}` each, or null when the pane cannot say yet. */
   private picked(pane: string): { site: number; image: number[] }[] | null {
-    const state = this.workspace.command(pane, "view.state", {});
+    // This known method retains its synchronous contract (user, 2026-11-09).
+    const state = this.workspace.command(pane, "view.state", {}) as Record<string, unknown>;
     if ("error" in state) return null;
     const picked = (state.result as { picked?: { site: number; image: number[] }[] } | undefined)?.picked;
     return picked ? picked.map(({ site, image }) => ({ site, image })) : null;

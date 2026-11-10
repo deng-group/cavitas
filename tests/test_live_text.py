@@ -131,8 +131,9 @@ def test_a_dashed_lines_text_stands_on_its_middle_black_in_a_white_border_live_a
     xyz = structure.cart_coords
     line = {"shape": "line", "from": xyz[1], "to": xyz[5], "style": "dashed", "color": LINE, "width": 0.3,
             "text": "O···O\n3.680 Å", "leader": False}
-    page_html = _page_with_marks(view_of(shapes=[line]))
-    (bare, _), = _shots(_page_with_marks(view_of(shapes=[{**line, "text": None}])))
+    # The scene opens on its 16 Å cell, twice the reach of its atoms: looked at closer, so the line is thick enough to border the text.
+    page_html = _page_with_marks(view_of(shapes=[line], camera_zoom=2))
+    (bare, _), = _shots(_page_with_marks(view_of(shapes=[{**line, "text": None}], camera_zoom=2)))
     (shot, shown), = _shots(page_html)
     (text,) = shown
     box = text["box"]

@@ -9,21 +9,15 @@ import { forEachPoint } from "./points/pick";
 
 import { frameOf, bandShift, usableBand } from "./frame";
 
-import { drawnMarkers } from "./shapes";
-
 import { panBy } from "./pivot";
 
-import { drawStyleFor } from "../lib/draw-style";
-
-import { fitView, type Viewer } from "./gl/viewer";
+import type { Viewer } from "./gl/viewer";
 import { viewForFit } from "./gl/viewer-fit";
+import { cellFit } from "./fit-scene";
 import { preparedScene } from "./gl/prepared-scene";
-
-import { atomRadius } from "./drawn";
 
 import type { PointSet, SitePoints, Vec3 } from "../types";
 import { sitesOf } from "../document/sites";
-import { envelopeOf } from "../document/context";
 import type { ViewportContext } from "./viewport-context";
 import { flatten } from "./viewport-helpers";
 
@@ -125,84 +119,19 @@ export function cameraLogic(ctx: ViewportContext) {
   };
 
   /**
-   * Frame the whole scene, or only the cell under study.
+   * Frame the scene's cells, or only the central ones (`cellFit`): never what stands in them, so equal cells open at
+   * one size and in one place in every pane.
    *
-   * Everything drawn is fitted at the size it is drawn: the atoms at their own
-   * radii, and the cavity markers as the bodies they are. A marker is two and a
-   * half angstroms across against an atom's half, so a scene framed on the
-   * atoms alone puts its markers off the edge of the canvas. Shapes placed by
-   * hand are fitted as markers are.
+   * Fitted to the band between the surfaces rather than to the canvas, then moved into it. The surfaces are overlays
+   * by design, so a framing measured against the whole canvas is a structure as wide as the window: centring it
+   * afterwards only slides the parts that did not fit from one pane to the other. What it has to fit inside is what a
+   * person can see.
    */
   const fitScene = (viewer: Viewer, centralOnly: boolean): void => {
-    const scene = ctx.sceneRef.current;
-    if (!scene) return;
-    const { settings, document, cavityOverrides } = useScene.of(ctx.runtime).getState();
-    const opening = !ctx.framedRef.current ? preparedScene(document, settings)?.data.fit : undefined;
-    const measured = centralOnly ? opening?.central : opening?.all;
-    if (measured) {
-      const canvas = viewer.getCanvas(), band = usableBand(canvas);
-      viewer.setView(viewForFit(viewer, measured, (band.to - band.from) / (canvas.clientHeight || 1)));
-      const shift = bandShift(canvas);
-      if (shift) viewer.setView(panBy(viewer, canvas, viewer.getView(), shift, 0));
-      return;
-    }
-    const sites = ctx.positionsRef.current;
-    const symbols = sitesOf(document);
-    const context = document.periodicContext && envelopeOf(document.periodicContext);
-    const markers = centralOnly ? [] : [
-      ...drawnMarkers(document, settings, cavityOverrides, ctx.cellsRef.current),
-      ...(document.shapes ?? []).map(({ center, radius }) => ({ center, radius })),
-    ];
-    const framed = scene.groups.filter((group) => !centralOnly || group.central || group.context);
-    const corners = context ? 8 : 1;
-    // A points scene is framed by the box its points stand in, every corner at the largest radius: its atoms are never listed.
-    const box = isPointsScene(scene) ? scene.drawnPoints : null;
-    const solids = new Float64Array(4 * (markers.length + (box ? 8 : 0) + corners * framed.reduce((sum, group) => sum + group.entries.length, 0)));
-    let filled = 0;
-    for (let corner = 0; box && corner < 8; corner += 1) {
-      solids.set([(corner & 1 ? box.source.upper : box.source.lower)[0], (corner & 2 ? box.source.upper : box.source.lower)[1],
-        (corner & 4 ? box.source.upper : box.source.lower)[2], box.looks.largest], filled);
-      filled += 4;
-    }
-    for (const group of framed) {
-      const { radii, scale, stick } = drawStyleFor(settings, document, group);
-      // `atomRadius` builds a new string of the symbol on every call; an
-      // element's radius is one number for the whole group.
-      const radiusOf = new Map<string, number>();
-      const entries = group.entries;
-      for (let entry = 0; entry < entries.length; entry += 1) {
-        const { site, offset } = entries[entry];
-        const point = sites.at(site);
-        if (!point) continue;
-        const symbol = symbols.symbol(site);
-        let radius = radiusOf.get(symbol);
-        if (radius === undefined) radiusOf.set(symbol, (radius = atomRadius(symbol, radii, scale, stick)));
-        const low = context ? context.low(site) : point;
-        const high = context ? context.high(site) : point;
-        for (let corner = 0; corner < corners; corner++) {
-          solids[filled++] = (corner & 1 ? high : low)[0] + offset[0];
-          solids[filled++] = (corner & 2 ? high : low)[1] + offset[1];
-          solids[filled++] = (corner & 4 ? high : low)[2] + offset[2];
-          solids[filled++] = radius;
-        }
-      }
-    }
-    for (const marker of markers) {
-      solids.set(marker.center, filled);
-      solids[filled + 3] = marker.radius;
-      filled += 4;
-    }
-    const canvas = viewer.getCanvas();
-    // Fitted to the band between the surfaces rather than to the canvas, then
-    // moved into it. The surfaces are overlays by design, so a framing measured
-    // against the whole canvas is a structure as wide as the window: centring it
-    // afterwards only slides the parts that did not fit from one pane to the
-    // other. What it has to fit inside is what a person can see.
-    const band = usableBand(canvas);
-    const aspect = (band.to - band.from) / (canvas.clientHeight || 1);
-    const fitted = fitView(viewer, solids.subarray(0, filled), aspect);
-    if (!fitted) return;
-    viewer.setView(fitted);
+    if (!ctx.sceneRef.current) return;
+    const { settings, document } = useScene.of(ctx.runtime).getState();
+    const canvas = viewer.getCanvas(), band = usableBand(canvas);
+    viewer.setView(viewForFit(viewer, cellFit(document, settings, ctx.cellsRef.current, centralOnly), (band.to - band.from) / (canvas.clientHeight || 1)));
     const shift = bandShift(canvas);
     if (shift) viewer.setView(panBy(viewer, canvas, viewer.getView(), shift, 0));
   };

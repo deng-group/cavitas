@@ -36,6 +36,15 @@ export interface CameraHome {
   view: number[];
   /** The camera-to-scene depth it sat at, which is what a zoom of 1 means. */
   depth: number;
+  /**
+   * How narrow the band it framed was, `min(1, width / height)`: a fit stands further back on a narrow band
+   * (`gl/viewer-fit.ts`), so a linked view reads `depth` as that band had it. Absent on a home made with no canvas.
+   */
+  narrowness?: number;
+  /** How far right of the canvas's middle the fit moved the framing, in pixels (`bandShift` then). */
+  shift?: number;
+  /** The canvas's height then, in pixels: what `shift` is measured against. */
+  height?: number;
 }
 
 /** The camera as the scene opens: square on, centred, whole structure in view. */
@@ -118,41 +127,29 @@ export function visibleBand(
  * somebody dragged, a list that is collapsed at this window size, and a panel
  * animating shut are all facts about the document and none of them is a
  * boolean in the store. A pane of a split page has one more surface, standing
- * in the page rather than in the pane — the page's list and rail — and the page
- * says how far in it reaches as `--shell-edge`.
+ * in the page rather than in the pane — the page's list — and the page
+ * says how far in it reaches as `--shell-edge`. The page's rail alone (`--shell-rail`) takes nothing: it stands over
+ * the leftmost pane, which is as wide as the others and frames its structure in the middle as they do (user,
+ * 2026-11-09: "the left vertical drag should take no space").
  */
 export function usableBand(canvas: HTMLCanvasElement): { from: number; to: number } {
   const box = canvas.getBoundingClientRect();
   const root = rootOf(canvas);
   const strip = root.querySelector<HTMLElement>(".strip-frame-open .strip-pane")?.getBoundingClientRect();
   const panel = root.querySelector<HTMLElement>(".panel-frame-open .panel-pane")?.getBoundingClientRect();
-  const edge = parseFloat(root.style.getPropertyValue("--shell-edge")) || 0;
+  const reach = parseFloat(root.style.getPropertyValue("--shell-edge")) || 0;
+  const edge = reach > (parseFloat(root.style.getPropertyValue("--shell-rail")) || 0) ? reach : 0;
   const left = Math.max(strip?.right ?? box.left, box.left + edge);
   return visibleBand(box, left > box.left ? { right: left } : null, panel);
 }
 
-/** How far the page's rail reaches into a pane, which the page says as `--shell-rail`; 0 for a lone viewer. */
-function railOf(canvas: HTMLCanvasElement): number {
-  return parseFloat(rootOf(canvas).style.getPropertyValue("--shell-rail")) || 0;
-}
-
 /**
- * How much of its shorter side a pane spends across: the canvas's width less
- * the page's rail over it, over its height, capped at one. The panels and the
- * list are overlays that open and close over a structure without resizing it,
- * so they take nothing from it.
+ * How much of its shorter side a pane spends across: the canvas's width over its height, capped at one. The panels,
+ * the list and the page's rail are overlays that stand over a structure without resizing it, so they take nothing
+ * from it.
  */
 export function narrowness(canvas: HTMLCanvasElement): number {
-  return Math.min(1, Math.max(1, canvas.clientWidth - railOf(canvas)) / (canvas.clientHeight || 1));
-}
-
-/**
- * How far the middle of what the rail leaves stands right of the canvas's
- * middle, in pixels: the band a view travels in. Unlike `bandShift` it reads
- * no overlay, so opening the list or a panel never re-poses a pane.
- */
-export function railShift(canvas: HTMLCanvasElement): number {
-  return railOf(canvas) / 2;
+  return Math.min(1, Math.max(1, canvas.clientWidth) / (canvas.clientHeight || 1));
 }
 
 /** How far the middle of the usable band stands right of the canvas's middle, in pixels. */
@@ -240,8 +237,20 @@ function depthOf(distance: number, cameraZ: number): number {
 }
 
 /** Record a framing as the origin every later camera number is measured from. */
-export function homeFrom(view: number[], cameraZ: number): CameraHome {
-  return { view: view.slice(), depth: depthOf(view[3], cameraZ) };
+export function homeFrom(view: number[], cameraZ: number, canvas?: HTMLCanvasElement): CameraHome {
+  const home: CameraHome = { view: view.slice(), depth: depthOf(view[3], cameraZ) };
+  if (canvas) {
+    home.narrowness = fittedNarrowness(canvas);
+    home.shift = bandShift(canvas);
+    home.height = Math.max(1, canvas.getBoundingClientRect().height);
+  }
+  return home;
+}
+
+/** How narrow the band a fit frames is, as the fit reads it: the narrower half-angle over the vertical one. */
+export function fittedNarrowness(canvas: HTMLCanvasElement): number {
+  const band = usableBand(canvas);
+  return Math.min(1, Math.max(1e-6, band.to - band.from) / (canvas.clientHeight || 1));
 }
 
 /** Read a view vector as the six numbers and one multiplier the panel shows. */

@@ -1,3 +1,4 @@
+import type { DensitySurfaces } from "./density";
 import type { Regions } from "./regions";
 import type { TextureEventMap, NormalBufferAttributes, BufferGeometryEventMap } from "three";
 import type { Splatter } from "./splat";
@@ -15,7 +16,7 @@ import type { PASSES, PassName } from "./pass-timing";
  * rows or vertices, and where it stands to the camera.
  */
 export interface Item {
-  readonly kind: "atoms" | "bonds" | "badges" | "surfaces" | "lines" | "points" | "regions" | "region-edge";
+  readonly kind: "atoms" | "bonds" | "badges" | "surfaces" | "lines" | "points" | "regions" | "region-edge" | "density";
   readonly material: ShaderMaterial;
   readonly rows: DataTexture | null;
   readonly geometry: BufferGeometry | null;
@@ -33,6 +34,8 @@ export interface Item {
 
 /** The frame a draw is made for: the camera's projection and the canvas it lands on. */
 export interface FrameView {
+  /** Captures and movies retain the exact prepared field regardless of projected voxel size. */
+  readonly finestFields?: boolean;
   readonly projection: Matrix4;
   readonly width: number;
   readonly height: number;
@@ -172,6 +175,7 @@ export interface Drawer {
   export type Uniforms = Record<string, { value: unknown }>;
 export interface DrawerContext {
   regions: Regions;
+  density: DensitySurfaces | null;
   canvas: HTMLCanvasElement;
   redraw: () => void;
   adapter: any;

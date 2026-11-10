@@ -13,6 +13,13 @@ describe("library boundaries", () => {
     `;
     expect(() => execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: resolve(import.meta.dirname, "..") })).not.toThrow();
   });
+  it("exports the engine smoother from the built studio entry", async () => {
+    const { smoother } = await import("../dist-lib/index.js");
+    expect(Array.from(smoother([1, 4, 1], { damping: 0 }))).toEqual([1, 4, 1]);
+    const fitted = smoother([1, 4, 1], { damping: 10 });
+    expect(fitted[1]).toBeLessThan(4);
+    expect(fitted[0]).toBeGreaterThan(1);
+  });
   for (const [name, make, latency] of [["kernel", kernelSource, "lan"], ["static", staticSource, "disk"]] as const) {
     it(`${name} reads resource routes, counts bytes and unsubscribes`, async () => {
       const fetcher = vi.fn(async () => new Response(Uint8Array.of(2, 3, 4)));

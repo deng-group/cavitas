@@ -1,3 +1,4 @@
+import { SPACINGS } from "../engine/colormaps";
 import type { CavityDocument, SceneDocument, Settings } from "../types";
 import { legibleWindow, scaleColor, type ColorWindow, type SizeRange, type SizeScale } from "../lib/size-color";
 
@@ -34,13 +35,16 @@ export interface PaintScale {
 
 type Scheme = (document: SceneDocument, settings: Settings) => Paint;
 
+/** Radius display policy in Å; generic scalar maps do not choose this cutoff. */
+const LOG_COLOR_FLOOR = 0.01;
+
 const SCHEMES: Record<Settings["cavityColorBy"], Scheme> = {
   group: () => ({ colorOf: (cavity) => cavity.color, scale: null, key: "group" }),
   size: (document, settings) => {
     const range = sizeRange(document, settings);
     const scale = settings.cavityColorScale;
     const spacing = settings.cavitySizeSpacing;
-    const position = SPACINGS[spacing](range, radiiOf(document));
+    const position = SPACINGS[spacing](range, radiiOf(document), shown, LOG_COLOR_FLOOR);
     const window = settings.cavityColorRange ?? legibleWindow(scale, settings.background);
     const [from, to] = window;
     return {
@@ -81,38 +85,8 @@ export function cavityPaint(document: SceneDocument, settings: Settings): Paint 
  * colour as any neighbours; a value between two ranks stands proportionally
  * between them.
  */
-const SPACINGS: Record<
-  Settings["cavitySizeSpacing"],
-  (range: SizeRange, values: readonly number[]) => (value: number) => number
-> = {
-  linear: ([low, high]) => (value) => (high > low ? clamp((value - low) / (high - low)) : 0.5),
-  log: ([low, high]) => {
-    const [from, to] = [Math.log(Math.max(low, LOG_FLOOR)), Math.log(Math.max(high, LOG_FLOOR))];
-    return (value) => (to > from ? clamp((Math.log(Math.max(value, LOG_FLOOR)) - from) / (to - from)) : 0.5);
-  },
-  rank: ([low, high], values) => {
-    const knots = distinct([low, high, ...values.filter((value) => value >= low && value <= high)]);
-    return (value) => {
-      if (knots.length < 2) return 0.5;
-      const at = shown(value);
-      if (at <= knots[0]) return 0;
-      if (at >= knots[knots.length - 1]) return 1;
-      let below = 0;
-      while (knots[below + 1] < at) below += 1;
-      return (below + (at - knots[below]) / (knots[below + 1] - knots[below])) / (knots.length - 1);
-    };
-  },
-};
-
-/** The smallest radius a log scale reads, so an end pinned at zero stays finite. */
-const LOG_FLOOR = 0.01;
-
-/** Radii that read the same in the panel, which shows two decimals, are one rank. */
 const shown = (radius: number) => Number(radius.toFixed(2));
-
 const distinct = (values: readonly number[]) => [...new Set(values.map(shown))].sort((a, b) => a - b);
-
-const clamp = (fraction: number) => Math.min(1, Math.max(0, fraction));
 
 const radiiHeld = new WeakMap<SceneDocument, number[]>();
 

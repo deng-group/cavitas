@@ -96,8 +96,9 @@ def test_turning_the_camera_round_puts_the_atom_behind_in_front(scene):
 def test_a_shape_is_a_target_by_index_or_label(scene):
     import cavitas
 
-    by_index = cavitas.covering(scene, {"shape": 0}, size=SIZE)
-    by_label = cavitas.covering(scene, {"shape": "contact"}, size=SIZE)
+    # The scene opens on its 30 Å cell, where a line 0.1 Å wide is under a pixel: looked at closer, as a person would.
+    by_index = cavitas.covering(scene, {"shape": 0}, size=SIZE, camera_zoom=5)
+    by_label = cavitas.covering(scene, {"shape": "contact"}, size=SIZE, camera_zoom=5)
     assert by_index["covering"] == by_label["covering"]
     assert 1 in _atoms(by_index) and 0 in _atoms(by_index)  # the H stands over the middle of the line
     assert by_index["target"]["objects"][0]["kind"] == "shape"

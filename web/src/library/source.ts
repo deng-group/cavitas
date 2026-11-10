@@ -1,5 +1,5 @@
 import type { Resource, Source, SourceInfo } from "../core/source-types";
-const routes = { "scene-page": "scene", chunk: "chunk", frame: "frame", "whole-frame": "whole" };
+const routes = { "scene-page": "scene", chunk: "chunk", frame: "frame", "whole-frame": "whole", layer: "layer" };
 
 /** Auxiliary stream blocks also belong to the chunk resource namespace. */
 export function resourcePath(key: Resource): string {
@@ -12,7 +12,7 @@ export function resourcePath(key: Resource): string {
 export function resourceFor(path: string): Resource {
   const slash = path.indexOf("/");
   const route = path.slice(0, slash);
-  const kind = ({ scene: "scene-page", chunk: "chunk", frame: "frame", whole: "whole-frame" } as const)[route as "scene"];
+  const kind = ({ scene: "scene-page", chunk: "chunk", frame: "frame", whole: "whole-frame", layer: "layer" } as const)[route as "scene"];
   return kind ? { kind, id: path.slice(slash + 1) } : { kind: "chunk", id: path };
 }
 export async function responseBytes(response: Response): Promise<ArrayBuffer> {

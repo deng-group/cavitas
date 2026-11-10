@@ -255,22 +255,7 @@ export function layoutRects(
   root: LayoutNode,
   box: Rect,
   gutter: number,
-  lead = 0,
 ): { panes: Map<number, Rect>; dividers: Divider[] } {
-  if (lead > 0) {
-    // The page's rail stands down the left edge, and a pane behind it can use
-    // none of that strip. So the shares are shares of what is left of it, and a
-    // pane on that edge is given the strip on top of its share: it is wider by
-    // exactly what the rail takes, and has as much free as the others.
-    const inner = layoutRects(root, { ...box, x: box.x + lead, width: Math.max(0, box.width - lead) }, gutter);
-    for (const rect of inner.panes.values()) {
-      if (rect.x === box.x + lead) {
-        rect.x = box.x;
-        rect.width += lead;
-      }
-    }
-    return inner;
-  }
   const panes = new Map<number, Rect>();
   const dividers: Divider[] = [];
   const walk = (node: LayoutNode, rect: Rect, path: number[]) => {

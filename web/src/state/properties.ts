@@ -15,7 +15,7 @@ export interface Quantity {
   /** The symbol, then its subscript: F with max, σ with xx. */
   symbol: string;
   sub?: string;
-  unit: "eV" | "eV/Å" | "GPa";
+  unit: string;
 }
 
 export const SERIES: readonly { key: SeriesKey; label: string; quantity: Quantity }[] = [
@@ -31,6 +31,8 @@ export interface Properties {
   count: number;
   sites: number;
   xs: number[];
+  /** Explicit run-frame positions for a generic layer series. */
+  frames?: number[];
   /** Whether the scene placed its frames on an axis of its own. */
   placed: boolean;
   xLabel: string | null;
@@ -60,6 +62,7 @@ export function seriesAvailable(properties: Properties): SeriesKey[] {
 
 /** Where fractional frame `frame` stands on the plot's axis. */
 export function frameToX(properties: Properties, frame: number): number {
+  if (properties.frames) return interpolate(properties.frames, properties.xs, frame);
   const { xs } = properties;
   const last = xs.length - 1;
   const at = Math.max(0, Math.min(last, frame));
@@ -70,6 +73,7 @@ export function frameToX(properties: Properties, frame: number): number {
 
 /** The fractional frame standing at `x` on the plot's axis; the inverse of `frameToX`. */
 export function xToFrame(properties: Properties, x: number): number {
+  if (properties.frames) return interpolate(properties.xs, properties.frames, x);
   const { xs } = properties;
   const last = xs.length - 1;
   if (last < 1 || x <= xs[0]) return 0;
@@ -82,6 +86,16 @@ export function xToFrame(properties: Properties, x: number): number {
     else high = middle;
   }
   return low + (x - xs[low]) / (xs[high] - xs[low]);
+}
+
+function interpolate(xs: number[], ys: number[], x: number): number {
+  if (!xs.length) return 0;
+  if (x <= xs[0]) return ys[0];
+  const last = xs.length - 1;
+  if (x >= xs[last]) return ys[last];
+  let low = 0, high = last;
+  while (high - low > 1) { const mid = (low + high) >> 1; if (xs[mid] <= x) low = mid; else high = mid; }
+  return ys[low] + (ys[high] - ys[low]) * (x - xs[low]) / (xs[high] - xs[low]);
 }
 
 /** The values the plot draws for `key`, energy measured from the first frame that has one when `relative`. */

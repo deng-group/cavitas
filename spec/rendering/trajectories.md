@@ -326,7 +326,7 @@ atom, guest and framework alike, moves with it.
 - **The cell is the reference.** Each atom keeps its own fractional coordinates of its frame, exactly as read; nothing
   about an atom or a molecule is averaged across frames.
 - **The cell is fitted over the whole run by a damped smoothing spline**: a Whittaker smoother (a discrete smoothing
-  spline, the one a followed cavity's path is fitted with, `web/src/viewer/cavity-smooth.ts`; Eilers 2003,
+  spline, the one a followed cavity's path is fitted with, `web/src/engine/smoother.ts`; Eilers 2003,
   [doi:10.1021/ac034173t](https://doi.org/10.1021/ac034173t)) of each lattice component, with
   lambda = (damping / 2 pi)^4, so a change of the cell faster than the damping, in frames, goes and a slower one stays.
   A cell that grows or shrinks is followed; a steady drift is kept exactly. The cell is not pinned to any one frame's.

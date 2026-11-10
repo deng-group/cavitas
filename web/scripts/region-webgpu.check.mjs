@@ -19,6 +19,10 @@ const poses = Number(process.env.POSES ?? 5), rounds = Number(process.env.ROUNDS
 const seamStyle={cavityMode:'channels',regionOutline:'silhouette',regionOutlineColor:'#ff0000',cavityOpacity:1,periodicCavityOpacity:1,channelWallColor:'#42698c',labelCavities:false,showUnitCell:false,showPeriodicContext:false};
 const repeatStyle={showPeriodicCavities:true,repeat:{a:{count:2,mode:'positive'},b:{count:1,mode:'both'},c:{count:1,mode:'both'}}};
 const cases = {
+ spheres:{cavityMode:'spheres'},
+ 'regions-silhouette':{cavityMode:'regions',regionOutline:'silhouette'},
+ 'channels-silhouette':{cavityMode:'channels',regionOutline:'silhouette'},
+ 'region-cut':{cavityMode:'regions',regionOutline:'edges',cut:{hkl:[1,1,0],distance:1.5}},
  'seam-fill':{...seamStyle,...repeatStyle,regionOutline:'none'},
  'seam-window':{...seamStyle,...repeatStyle,window:{origin:[.5,-.25,.125]}},
  'seam-single':seamStyle,
@@ -58,7 +62,7 @@ try {
  for (let round = 0; round < rounds; round++) for (const name of selected) {
   assert.ok(cases[name], `unknown case ${name}`);
   const pictures = {};
-  for (const backend of ['webgl', 'webgpu']) {
+  for (const backend of (process.env.BACKENDS?.split(',')??['webgl', 'webgpu'])) {
    const style = { ...document.style, showChrome: false, panelOpen: false, labelCavities: true, ...cases[name], ...JSON.parse(process.env.STYLE ?? '{}') };
    served = bundle.replace('<head>', `<head><script>window.__CAVITAS_RENDERER__=${JSON.stringify(backend)};window.__CAVITAS_TRANSIENT__=${process.env.TRANSIENT !== '0'};window.__CAVITAS_REGION_SKIP__=${process.env.SKIP !== '0'};window.__CAVITAS_REGION_DIRECT__=${process.env.DIRECT === '1'};window.__CAVITAS_SCENE__=${JSON.stringify({ ...document, ...(style.repeat ? { repeat: style.repeat } : {}), style }).replace(/</g, '\\u003c')};</script>`);
    const page = await browser.newPage({ viewport: { width, height } });
@@ -156,7 +160,7 @@ try {
        const tiled = canvas.getContext('2d').getImageData(0,0,shot.width,shot.height).data;
        let different=0;
        for(let i=0;i<tiled.length;i++) if(tiled[i]!==shot.pixels[i]) different++;
-       if(different) throw Error('tiled picture differs in '+different+' channels');
+       if(different) throw Error('tiled picture differs in '+different+' channels '+JSON.stringify(a.renderedBy()));
       }
       if (lifecycle) {
        const generation=window.__surfaceDeviceGeneration;
@@ -241,9 +245,10 @@ try {
         if(Math.abs(rate)<1e-10){if(side>0)far=-1;}else if(rate>0)far=Math.min(far,-side/rate);else near=Math.max(near,-side/rate);}
        if(far<=near)continue;
        mask[y*shot.width+x]=1;end.copy(o).addScaledVector(d,near);
-       let solid=scalarAt(end)<.5-margin;
-       if(!solid){end.copy(o).addScaledVector(d,(near+far)/2);solid=scalarAt(end)<.5-margin;}
-       if(!solid&&Math.abs(d.x)>1e-12){const t=(1-o.x)/d.x;if(t>=near&&t<=far){end.copy(o).addScaledVector(d,t);solid=scalarAt(end)<.5-margin;}}
+       const isSolid=f=>u.regionInvert.value>.5?scalarAt(f)<.5-margin:scalarAt(f)>.5+margin;
+       let solid=isSolid(end);
+       if(!solid){end.copy(o).addScaledVector(d,(near+far)/2);solid=isSolid(end);}
+       if(!solid&&Math.abs(d.x)>1e-12){const t=(1-o.x)/d.x;if(t>=near&&t<=far){end.copy(o).addScaledVector(d,t);solid=isSolid(end);}}
        if(solid)mask[y*shot.width+x]=2;
        if(Math.abs(end.x-1)<.025&&high.x>1)exactFace++;
       }
@@ -257,13 +262,14 @@ try {
       }
       if(checked<100||background)throw Error('Analytic solid silhouette: '+JSON.stringify({checked,background,sectionLine,exactFace}));
       if(exactProbe&&!exactCellFaceChecked)throw Error('Exact cell face probe outside picture');
+      // Only the red-line seam fixtures encode their section border in this colour.
       if(expectSections && pose%5===4 && sectionLine<20)throw Error('Missing 3D/2D border inside channel: '+sectionLine);
       seam={checked,background,sectionLine,exactFace,exactCellFaceChecked,fieldMargin:margin};
      }
      let encoded = '';
      for (let i = 0; i < shot.pixels.length; i += 32768) encoded += String.fromCharCode(...shot.pixels.subarray(i, i + 32768));
      return { width: shot.width, height: shot.height, pixels: btoa(encoded), seam, hidden, allocations, reused, bytes: a.webGpuBytes(), drawn: a.renderedBy() };
-    }, { backend, pose, oracle:process.env.ORACLE==='1', hiddenOracle:process.env.HIDDEN_ORACLE==='1', expectedOrigin:cases[name].window?.origin??[0,0,0],expectSections:cases[name].regionOutline!=='none', regionOnly: process.env.REGION_ONLY === '1', tiles: process.env.TILES === '1', lifecycle: process.env.LIFECYCLE === '1' && pose === poses-1 });
+    }, { backend, pose, oracle:process.env.ORACLE==='1', hiddenOracle:process.env.HIDDEN_ORACLE==='1', expectedOrigin:cases[name].window?.origin??[0,0,0],expectSections:name.startsWith('seam-')&&cases[name].regionOutline!=='none', regionOnly: process.env.REGION_ONLY === '1', tiles: process.env.TILES === '1', lifecycle: process.env.LIFECYCLE === '1' && pose === poses-1 });
     if (backend === 'webgpu' && !process.env.BUNDLE && !(document.frames?.count > 1) && process.env.TILES !== '1' && process.env.LIFECYCLE !== '1') {
      firstAllocations ??= result.allocations;
      assert.deepEqual(result.allocations, firstAllocations, `${name}/${pose}: surface allocation on camera motion`);
@@ -279,14 +285,18 @@ try {
    await page.close();
   }
   for (let pose = 0; pose < poses; pose++) {
-   const gl = pictures.webgl[pose], gpu = pictures.webgpu[pose];
-   const comparison = diff(gl.pixels, gpu.pixels);
-   // The existing GPU parity suite permits 1% coverage difference between the two rasterizers.
-   assert.ok(comparison.coverage <= width * height * 0.01, `${name}/${pose}: coverage ${comparison.coverage}`);
-   if (process.env.REFERENCE) {
+   const gl = pictures.webgl?.[pose], gpu = pictures.webgpu?.[pose];
+   if (process.env.REFERENCE && gpu) {
     const prior = readFileSync(`${process.env.REFERENCE}/${name}/round-${round}/webgpu-${pose}.rgba`);
     assert.equal(diff(prior, gpu.pixels).different, 0, `${name}/${pose}: changed from the WebGPU reference`);
    }
+   if(!gl||!gpu){
+    const {pixels:_pixels,...details}=gpu??gl;
+    const result={round,name,pose,backend:gpu?'webgpu':'webgl',...details};results.push(result);console.log(JSON.stringify(result));continue;
+   }
+   const comparison = diff(gl.pixels, gpu.pixels);
+   // The existing GPU parity suite permits 1% coverage difference between the two rasterizers.
+   assert.ok(comparison.coverage <= width * height * 0.01, `${name}/${pose}: coverage ${comparison.coverage}`);
    const { pixels: _pixels, ...details } = gpu;
    const result = { round, name, pose, ...comparison, ...details };
    results.push(result); console.log(JSON.stringify(result));

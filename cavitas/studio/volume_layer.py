@@ -63,6 +63,8 @@ def volume_record(density: Any, style: Mapping[str, Any] | None = None) -> dict[
         record["peak"] = density.peak
         record["integral"] = density.integral
         record["grid"] = list(density.shape)
+        record["field"] = _block(np.asarray(density.grid, dtype=np.float32), "f32", density.shape)
+        record["origin"] = density.origin_fractional.tolist()
         record["surfaces"] = [
             {"fraction": surface["fraction"], "value": surface["value"], "enclosed": surface["enclosed"],
              "positions": _floats(surface["positions"]), "normals": _floats(surface["normals"])}

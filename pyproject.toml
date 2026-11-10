@@ -65,7 +65,7 @@ Issues = "https://github.com/pakaLFZ/cavitas-pre-publish/issues"
 cavitas = "cavitas.__main__:main"
 
 [project.optional-dependencies]
-viewer = ["ipython>=8", "trimesh>=4.6"]
+viewer = ["ipython>=8", "trimesh>=4.6", "jsonschema>=4.18"]
 # The channel the panel answers on in a notebook. It rides the websocket the
 # notebook has already opened, which is what lets viewer.to_pymatgen() work over
 # a plain ssh -L with no second port forward. Optional because the viewer draws
@@ -78,9 +78,8 @@ figures = ["matplotlib>=3.7", "tqdm>=4.66"]
 # `pytest-xdist` is here because the suite is long enough to want `-n auto`,
 # and because running it that way needs a little care rather than none: see
 # `tests/conftest.py`, which gives each worker a loopback port band of its own.
-test = ["pytest>=8", "pytest-xdist>=3"]
-# Surfaces and contour lines of a probability density (`cavitas.Density`, spec/rendering/volume-data.md): marching
-# cubes and squares. A density of samples alone draws its cloud without it.
+test = ["pytest>=8", "pytest-xdist>=3", "jsonschema>=4.18"]
+# Marching squares for the optional Density.section helper. Display and surface export do not need it.
 volume = ["scikit-image>=0.22"]
 # XTC and DCD, which hold positions only and are read beside their topology.
 # Optional because the runs this package is mostly shown are VASP's, which it

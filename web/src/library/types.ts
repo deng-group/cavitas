@@ -12,11 +12,13 @@ export interface Options {
 }
 /** The camera uses the same angles, offset and zoom as a frame card. */
 export interface ViewState {
+  layers?: Record<string, import("../engine/layers/schema").LayerDescription>;
   camera: { angles: [number, number, number]; offset: [number, number, number]; zoom: number };
   frame: number;
   settings: Settings;
 }
 export interface Handle {
+  layers: import("../engine/layers/set").Layers;
   ready: Promise<void>;
   snapshot(): Readonly<ViewState>;
   set(patch: Partial<ViewState>): void;

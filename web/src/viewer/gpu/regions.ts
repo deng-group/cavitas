@@ -7,6 +7,8 @@ import { SAMPLES, drawnSize, type DrawerContext, type FrameView, type Item } fro
 import { REGION_PRODUCER } from "./shader-region";
 import { REGION_EDGE, REGION_COMPUTED_COMPOSITE, REGION_EDGE_COMPUTE } from "./shader-region-edge";
 import { SurfaceEngine, type SurfaceTarget, type SurfaceProgram } from "./surface-engine";
+import { residentPyramid } from "./surface-pyramid";
+import { regionDetail } from "../region-detail";
 
 const UNIFORM_BYTES = 512;
 type Rect = [number, number, number, number];
@@ -207,12 +209,17 @@ export class Regions {
       layerKeys.add(this.ownersKey);
       this.owners = this.engine.target(this.ownersKey, this.size[0] + 2 * margin, this.size[1] + 2 * margin, ["r32uint"], "surface edge ownership", false, true);
     }
-    const field = (texture: Data3DTexture | DataTexture, name: string) => {
+    const field = (texture: Data3DTexture | DataTexture, name: string, level?: number) => {
       const image = texture.image as { width: number; height: number; depth?: number; data: Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer> };
       const key = image.depth === undefined ? texture : image.data;
       fieldKeys.add(key);
-      return this.engine.field({ key, data: image.data, format:image.data instanceof Float32Array?"r32float":"rgba8unorm", size: [image.width, image.height, image.depth ?? 1], volume: image.depth !== undefined,
-        extrema: image.depth === undefined || image.data instanceof Float32Array ? "none" : name === "surface curve" ? "curve" : "scalar", version: texture.version, name });
+      const source = { key, data: image.data, format:image.data instanceof Float32Array?"r32float" as const:"rgba8unorm" as const, size: [image.width, image.height, image.depth ?? 1] as const, volume: image.depth !== undefined,
+        extrema: image.depth === undefined || image.data instanceof Float32Array ? "none" as const : name === "surface curve" ? "curve" as const : "scalar" as const, version: texture.version, name };
+      if (level !== undefined) {
+        const levels = residentPyramid(this.engine, source, name === "surface curve" ? "curve" : "region", fieldKeys);
+        return levels[Math.min(level, levels.length - 1)];
+      }
+      return this.engine.field(source);
     };
     const common = (buffer: GPUBuffer) => [
       { binding: 0, resource: { buffer: this.ctx.frameBuffer } },
@@ -232,16 +239,21 @@ export class Regions {
       layerKeys.add(layerKey);
       draw.target = !style && this.single && htmlBoot("__CAVITAS_SURFACE_DIRECT__") === true ? null
         : this.engine.layer(layerKey, this.size[0]+2*margin,this.size[1]+2*margin,Boolean(style));
-      this.ctx.device.queue.writeBuffer(draw.uniform, 0, this.data(item, view, draw.rect, draw.data, draw.words));
       const u = item.material.uniforms;
+      const detail = regionDetail(item.material, item.modelView, view.projection, view.width, view.height, view.finestFields || Boolean(view.tile));
+      this.data(item, view, draw.rect, draw.data, draw.words);
+      draw.data.set([...detail.a[detail.ai].size].reverse(), 48);
+      draw.data.set([...detail.b[detail.bi].size].reverse(), 52);
+      draw.data[66] = detail.step;
+      this.ctx.device.queue.writeBuffer(draw.uniform, 0, draw.data);
       const pair=u.regionMix.value<=0?0:u.regionMix.value>=1?1:2;
       const constants={CHANNELS:+(u.regionInvert.value>0.5),CURVE:+(u.regionCurved.value>0.5),PAIR:pair,HOLES:+!!u.regionHoles.value,UNMASKED:+!!u.regionUnmasked.value};
       const key=`${+constants.CHANNELS}/${+constants.CURVE}/${pair}/${+constants.HOLES}/${constants.UNMASKED}/${+Boolean(style)}`;
       let program=this.programs.get(key);
       if(!program){program={code:REGION_PRODUCER,layout:this.marchLayout,labels:Boolean(style),constants};this.programs.set(key,program);}
       draw.program=program;
-      const a = field(u.regionFieldA.value, "surface fields"), b = field(u.regionFieldB.value, "surface fields");
-      const curve = field(u.regionCurve.value, "surface curve"), palette = field(u.regionPalette.value, "surface palette");
+      const a = field(u.regionFieldA.value, "surface fields", detail.ai), b = field(u.regionFieldB.value, "surface fields", detail.bi);
+      const curve = field(u.regionCurve.value, "surface curve", detail.ai), palette = field(u.regionPalette.value, "surface palette");
       const opacities=field(u.regionOpacity.value,"surface cell opacities");
       draw.producer = this.engine.bind(draw.producerKey, this.marchLayout, [...common(draw.uniform),
         ...[a.view, b.view, curve.view, palette.view].map((resource, n) => ({ binding: 3 + n, resource })),

@@ -1,3 +1,4 @@
+import { cavityLabelAnchor } from "../../state/cavity-label-anchor";
 import {
   BufferAttribute,
   BufferGeometry,
@@ -10,7 +11,7 @@ import {
   type ShaderMaterial,
 } from "three";
 import { backToFront } from "./back-to-front";
-import type { Cell, CavityDocument, CavityOverride, SceneDocument, Settings } from "../../types";
+import type { Cell, CavityDocument, CavityOverride, SceneDocument, Settings, Vec3 } from "../../types";
 import { channels } from "../../lib/color";
 import {
   cylinderMaterial,
@@ -796,7 +797,7 @@ function addTag(
       opacity: Math.min(1, Math.max(0, settings.cavityLabelOpacity)),
       inFront,
     },
-    center,
+    cavityLabelAnchor(cavity).map((value, axis) => value - cavity.cartesian[axis] + center[axis]) as Vec3,
     // A badge held in front of everything is already where it belongs and
     // stands off its marker by nothing; one sitting in the scene is pushed out
     // to the surface the camera can see, and the depth cue moves it there.

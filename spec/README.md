@@ -25,6 +25,13 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 
 | Folder | File | Topic |
 |--------|------|-------|
+| `engine/` | `README.md` | Public engine pieces, feature boundary and acceptance gates |
+| | `layers.md` | Versioned layer data, anchors, time, periodicity and the three public surfaces |
+| | `correspondence.md` | Generic item identity, event animation and retained tracked markers |
+| | `smoother.md` | One Whittaker fit under Motion damping, with shared numerical vectors |
+| | `workers.md` | JSON-RPC scientific workers, host-supplied Arrow coordinates and notebook calls |
+| | `extensions.md` | Zip manifest, installation, activation, compatibility and removal |
+| | `field-surface-and-mesh.md` | March-drawn periodic fields and CPU reference geometry for export |
 | `split/` | `panes-and-layout.md` | What a split is, how panes are arranged, and each pane's chrome |
 | | `linked-camera.md` | A turn, pan or zoom reaches every linked pane in the same frame |
 | | `playhead.md` | One rail drives every pane; alignment and interpolated gaps |

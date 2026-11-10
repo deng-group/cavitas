@@ -170,6 +170,10 @@ should have gui to set it up"; then "also it should enable user to perform cloud
 
 ## The link
 
+- **The link never holds up the window.** Every ssh round trip, forward, pull and push runs off the window's thread,
+  and the Mac sends one push at a time, what changed meanwhile going in the next (user, 2026-11-09: "rgiht now its
+  kind of laggy I dont know if its due to ssh sync. if it is, it need to be async so that it dont trigger lag").
+
 - **The Mac opens it**, as one outbound SSH connection to the login node. The server cannot open a connection to the Mac,
   and nothing new listens on either machine: the cloud service answers on a socket file under
   `~/.cache/cavitas/agent/` that only the account can open, never a TCP port, which any user of a shared login node

@@ -46,6 +46,10 @@ export function TitleField() {
   const frames = sceneFrames(runtime);
   const label = usePaneLabel(frames && frames.count > 1 ? (frames.labels[index] ?? "") : null);
   const caption = label === null ? title : [title, label].filter(Boolean).join(" · ");
+  // A pane's caption stands on the pane's foot, always, across the whole row and over the triad where they meet;
+  // what does not fit ends in "…" (user, 2026-11-09: "the title is too big and it dont convert to ... consequently
+  // being weird. pls redesign", then "the text can overlap with the 3 axis (on top of 3 axis)").
+  const pane = inPane(runtime);
 
   useEffect(() => {
     if (!editing) return;
@@ -74,8 +78,8 @@ export function TitleField() {
   return (
     <div
       className={`scene-title ${chrome ? "glass" : ""}`}
-      aria-description={inPane(runtime) ? "Double-click to fill the page" : undefined}
-      onDoubleClick={inPane(runtime) ? () => toShell({ kind: "maximize" }, runtime) : undefined}
+      aria-description={pane ? "Double-click to fill the page" : undefined}
+      onDoubleClick={pane ? () => toShell({ kind: "maximize" }, runtime) : undefined}
     >
       {editing ? (
         <input

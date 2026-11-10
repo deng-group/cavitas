@@ -110,15 +110,17 @@
   efficient so that dont make it too costly"; "Use webgpu technique ... and math for this. Also damped smart tracking
   of cavity labels")*
   - **A sphere follows its cavity's smoothed path, not each frame's search exactly.** Each name's unbroken run of
-    frames is fitted once, when the track arrives (`web/src/viewer/cavity-smooth.ts`): one-frame spikes are replaced
+    frames is fitted once, when the track or Motion damping changes (`web/src/engine/smoother.ts`): one-frame spikes are replaced
     first (below), then a Whittaker smoother fits the centres and radii (a discrete smoothing spline: least squares
     plus `lambda` times the squared second differences, solved in O(n) through its five-band matrix), with Huber
     reweighting so a frame whose widest point hops away counts for little and a lasting move becomes a glide
-    (`SPHERE_SMOOTHING`). A steady drift is kept exactly. The card's curve through four frames runs through the
+    with `lambda = (d / (2*pi))^4` for Motion damping `d` frames. A steady drift is kept exactly. The card's curve through four frames runs through the
     smoothed points.
   - **A badge is damped harder than its sphere.** It stands on the same fit with a heavier `lambda`
-    (`BADGE_SMOOTHING`), as a third texel of its lineage on the card, so the name drifts calmly over a sphere that turns
-    quickly.
+    (40 times the sphere's penalty), fitted from the same raw path, as a third texel of its lineage on the card,
+    so the name drifts calmly over a sphere that turns quickly. Changing Motion damping updates centres, radii
+    and label anchors together, including runs drawn as a separate scene per frame. Smooth motion off restores
+    raw centres, radii and anchors, bypassing spike cleaning too. Fits and timeline uploads stay outside playback.
   - **A region moves on the atoms' curve.** The inside-ness of the frame before, the step's two frames and the frame
     after are packed in one texture's four channels and weighted as the atoms are, so the surface has no kink at each
     frame; one texture read a march step replaces two. Each point is first smoothed through time (below), and a frame
@@ -360,6 +362,7 @@
   working out a badge's screen position and size on the CPU
   (`BadgeBatch.layout`), both ran on every draw; both are gone, replaced by
   the vertex shader above.
+
 
 ## Checks
 

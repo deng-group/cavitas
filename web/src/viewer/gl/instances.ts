@@ -118,7 +118,14 @@ function drawnFrom<Row>(
   };
   geometry.addEventListener("dispose", release);
   material.uniforms.instanceRows.value = texture;
+  rowSources.set(texture, rows);
   return geometry;
+}
+
+const rowSources = new WeakMap<DataTexture, Rows<unknown>>();
+/** Original prepared rows, read only when a layer owns atom style. */
+export function originalRows(texture: DataTexture): Float32Array | undefined {
+  const rows = rowSources.get(texture); return rows && preparationOf(rows).texels;
 }
 
 /** A pulled mesh: two triangles or one a row, or one point a row. */

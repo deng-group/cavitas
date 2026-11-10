@@ -6,7 +6,10 @@
   The user reads NEB, CI-NEB and VASP bands image by image. *(user, 2026-09-24)*
 - **A pane looks like a plain viewer.** Its top-right corner holds only its
   panel toggle, on the same line as the page's row. Its caption uses the normal
-  title style and sits bottom right. No grips, tabs or capsules. A lone viewer
+  title style and stands on the pane's foot, always, across the whole row (clear of the page's rail), over the triad
+  where they meet. A caption longer than that row ends in "…" (user, 2026-11-09: "the title is too big and it dont
+  convert to ... consequently being weird. pls redesign", then "the text can overlap with the 3 axis (on top of 3
+  axis)"; replaces the same day's rule that a long caption stood above the triad, whole). No grips, tabs or capsules. A lone viewer
   stays pixel-identical to how it was before splits existed. *(user, 2026-09-24)*
   Since 2026-10-02 the corner also holds the effects badge whenever
   something is imposed, periodic context (on by default) included
@@ -16,9 +19,14 @@
   are linked. No drag to rearrange. *(user, 2026-09-24)*
 - The page may choose rows × columns ("Arrangement"). Only grids with no spare
   row or column are offered. *(user, 2026-09-24)*
-- **The rail column is not usable area.** The leftmost pane is wider by the
-  rail's width, and centring and the link work within the free band. When the
-  leftmost pane is too narrow, its prev/next arrows are hidden. *(user, 2026-09-24)*
+- **The rail takes no space.** It stands over the leftmost pane, which is as
+  wide as the others and frames its structure in the middle of the whole pane,
+  so panes of an even split show their structures at one size. Only the pane's
+  corner chrome (the triad, the caption, the panel) keeps clear of it. *(user,
+  2026-11-09: "the left vertical drag should take no space (thus 3 object should
+  default share same width, same size)"; replaces the 2026-09-24 rule that the
+  leftmost pane was wider by the rail.)* When the leftmost pane is too narrow,
+  its prev/next arrows are hidden. *(user, 2026-09-24)*
 - **A narrow pane's panel.** Under 40rem of free band, the panel fills the whole
   band, right of the rail and up to the pane's top, and the page hides its row
   except for the list button. At 40rem or more it is the usual floating card.

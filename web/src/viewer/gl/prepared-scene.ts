@@ -6,7 +6,6 @@ import type { PreparedGeometry } from "./prepared-geometry";
 import type { PreparedRows } from "./prepared-rows";
 
 export interface PreparedScene {
-  fit?: { all: import("./viewer-fit").FitSummary | null; central: import("./viewer-fit").FitSummary | null };
   settings: string;
   groups: PackedGroup[];
   cells: Cell[];

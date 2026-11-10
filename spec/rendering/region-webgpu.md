@@ -183,6 +183,7 @@ remains pending until the user runs it; do not enable this path in auto by chang
 
 ## Status: implementation and acceptance gates
 
+
 The original acceptance gates are retained below. The engine, fields, march and edge consumers are implemented;
 M1 frame-time acceptance and the later full-suite/split run remain pending. Software correctness results are
 recorded after the checks, and are not M1 performance evidence.

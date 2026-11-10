@@ -16,6 +16,7 @@ import { Boundary } from "./Boundary";
 import { joinPool } from "./pool";
 import type { Handle, Options, SceneDocument, ViewState } from "./types";
 import { applyShadowStyles } from "./styles";
+import { layersFor } from "../state/layers";
 import css from "./viewer.css?inline";
 
 function freeze<T>(value: T): T {
@@ -74,6 +75,8 @@ export async function start(
     }
     signal.throwIfAborted();
     const state = useScene.of(runtime);
+    const layers = layersFor(runtime);
+    await layers.ready;
     if (options.theme) {
       if (!(options.theme in THEMES)) throw new Error(`cavitas: unknown theme ${options.theme}`);
       state.getState().patch(themed(options.theme as ThemeName));
@@ -101,12 +104,15 @@ export async function start(
     react = createRoot(surface);
     react.render(<RuntimeContext.Provider value={runtime}><Boundary onError={(error) => { emit("error", error); refuseReady(error); }}><App /></Boundary></RuntimeContext.Provider>);
     return {
+      layers,
       ready,
       snapshot: () => freeze(structuredClone({ camera: currentViewerHandle(runtime)?.camera() ?? useCamera.of(runtime).getState().frame,
-        frame: playback.getState().index, settings: state.getState().settings })),
+        frame: playback.getState().index, settings: state.getState().settings,
+        ...(layers.entries.size ? { layers: layers.snapshot() } : {}) })),
       set(patch: Partial<ViewState>) {
         if (disposed) return;
         if (patch.settings) state.getState().patch(patch.settings);
+        if (patch.layers) void layers.replace(patch.layers).catch(error => emit("error", error));
         if (patch.camera) currentViewerHandle(runtime)?.setCamera(patch.camera);
         if (patch.frame !== undefined) playheadOf(runtime).step(patch.frame);
       },

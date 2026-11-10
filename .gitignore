@@ -74,3 +74,6 @@ rust/cavitas-desktop/binaries/
 # Worktree-local Python extension builds.
 *.so
 *.dylib
+
+# Local extraction comparisons and baseline archive
+.engine-validation/

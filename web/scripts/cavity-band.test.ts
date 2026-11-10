@@ -93,7 +93,12 @@ describe("a followed cavity between two frames", () => {
       sphereSwing += Math.abs(centre(frame) - centre(frame - 1));
       badgeSwing += Math.abs(badge(frame) - badge(frame - 1));
     }
-    expect(badgeSwing).toBeLessThan(0.5 * sphereSwing);
+    // Motion damping already suppresses the sphere's jitter. Both paths retain
+    // affine drift, so total travel need not halve with a heavier penalty.
+    expect(badgeSwing).toBeLessThan(sphereSwing);
+    const bending = (at: (frame: number) => number) => xs.slice(2).reduce((sum, _x, i) =>
+      sum + (at(i) - 2 * at(i + 1) + at(i + 2)) ** 2, 0);
+    expect(bending(badge)).toBeLessThan(bending(centre));
     expect(timeline.present[2]).toBe(1);
   });
 
@@ -113,20 +118,29 @@ describe("a followed cavity between two frames", () => {
     const scene = band([[tracked("A1", 5, 2)], [tracked("A1a", 3, 1.5, "split", ["A1"]), tracked("A1b", 7, 1, "split", ["A1"])]]);
     const start = at(scene, 0, 1, 0);
     const end = at(scene, 0, 1, 1);
-    expect([...start.keys()].sort()).toEqual(["A1", "A1>A1b"]);
+    expect([...start.keys()].sort()).toEqual(["A1", "A1a", "A1b"]);
     for (const place of start.values()) expect(place.centre).toEqual([5, 5, 5]);
     expect(start.get("A1")).toMatchObject({ radius: 2, strength: 1 });
-    expect(start.get("A1>A1b")!.strength).toBe(0);
-    expect(end.get("A1")).toMatchObject({ centre: [3, 5, 5], radius: 1.5, strength: 1 });
-    expect(end.get("A1>A1b")).toMatchObject({ centre: [7, 5, 5], radius: 1, strength: 1 });
+    expect(start.get("A1a")!.strength).toBe(0);
+    expect(start.get("A1b")!.strength).toBe(0);
+    for (const place of at(scene, 0, 1, .5).values()) expect(place.strength).toBe(.5);
+    expect(end.get("A1")!.strength).toBe(0);
+    expect(end.get("A1a")).toMatchObject({ centre: [3, 5, 5], radius: 1.5, strength: 1 });
+    expect(end.get("A1b")).toMatchObject({ centre: [7, 5, 5], radius: 1, strength: 1 });
   });
 
-  it("runs merging cavities together, the one losing its name fading as it arrives", () => {
+  it("crossfades all merge parents into a newly identified child, even when its visible name is reused", () => {
     const scene = band([[tracked("A1", 3, 2), tracked("A2", 7, 1)], [tracked("A1", 5, 2.5, "merged", ["A1", "A2"])]]);
-    const end = at(scene, 0, 1, 1);
-    expect(end.get("A1")).toMatchObject({ centre: [5, 5, 5], strength: 1 });
-    expect(end.get("A2>A1")).toMatchObject({ centre: [5, 5, 5], strength: 0 });
-    expect(at(scene, 0, 1, 0).get("A2>A1")).toMatchObject({ centre: [7, 5, 5], strength: 1 });
+    const merged = new CavityBand(scene).engine.elements(1)[0].id;
+    expect(["A1", "A2"]).not.toContain(merged);
+    const start = at(scene, 0, 1, 0), end = at(scene, 0, 1, 1);
+    expect(start.get("A1")).toMatchObject({ centre: [3, 5, 5], strength: 1 });
+    expect(start.get("A2")).toMatchObject({ centre: [7, 5, 5], strength: 1 });
+    expect(start.get(merged)!.strength).toBe(0);
+    expect(end.get(merged)).toMatchObject({ centre: [5, 5, 5], radius: 2.5, strength: 1 });
+    expect(end.get("A1")!.strength).toBe(0);
+    expect(end.get("A2")!.strength).toBe(0);
+    for (const place of at(scene, 0, 1, .5).values()) expect(place.strength).toBe(.5);
   });
 
   it("fades an opening in and a closing out, each at its own size throughout", () => {

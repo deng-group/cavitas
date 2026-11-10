@@ -10,7 +10,7 @@ import type { LinkMessage } from "../link/protocol";
 import { motionWanted } from "../viewer/blend";
 import { currentPlayback, drawResting, holdResting, type Resting } from "../viewer/playback";
 import { currentViewerHandle, subscribeViewerHandle } from "../viewer/handle";
-import { narrowness, railShift } from "../viewer/frame";
+import { narrowness } from "../viewer/frame";
 import { canvasBox } from "../viewer/pivot";
 import { fromRelative, relativeTo, standing, travelling, type Band, type Framing } from "../viewer/gl/camera-math";
 import type { ViewerHandle } from "../viewer/handle";
@@ -66,7 +66,7 @@ function sameView(a: readonly number[], b: readonly number[]): boolean {
 
 /** What this pane's view is read against when it travels; see `gl/camera-math.ts`. */
 function bandOf(canvas: HTMLCanvasElement): Band {
-  return { height: canvasBox(canvas).height, narrowness: narrowness(canvas), shift: railShift(canvas) };
+  return { height: canvasBox(canvas).height, narrowness: narrowness(canvas), shift: 0 };
 }
 
 /**
@@ -82,8 +82,15 @@ function framingOf(handle: ViewerHandle, band: Band, view: readonly number[]): F
   const opening = handle.home();
   if (!opening) return null;
   const cameraZ = handle.viewer.CAMERA_Z;
-  const home = [opening.view[0], opening.view[1], opening.view[2], cameraZ - opening.depth, view[4], view[5], view[6], view[7]];
-  const placed = travelling(home, band);
+  // Read as the band it was framed on, turned as it was then: a pane that framed at another shape (a lone tab with the
+  // rail that became the third column of a split) still measures against its own structure centred and fitted, so
+  // linked panes of one structure draw it at one size and centred (user, 2026-11-09: "as u can see they are not equal
+  // size right now"). A home made with no canvas is read against this band, as before.
+  const known = opening.shift !== undefined && opening.height !== undefined && opening.narrowness !== undefined;
+  const framed: Band = known ? { shift: opening.shift!, height: opening.height!, narrowness: opening.narrowness! } : band;
+  const turned = known ? opening.view.slice(4, 8) : view.slice(4, 8);
+  const home = [opening.view[0], opening.view[1], opening.view[2], cameraZ - opening.depth, ...turned];
+  const placed = travelling(home, framed);
   return { t: [placed[0], placed[1], placed[2]], depth: Math.max(1e-9, cameraZ - placed[3]) };
 }
 
@@ -173,7 +180,7 @@ function paneSession(runtime: Runtime) {
 
   /**
    * The page's own chrome reaches `edge` pixels in, and its row `top` pixels down
-   * and `reach` pixels across; keep the scene centred in what the rail leaves,
+   * and `reach` pixels across; keep the corner chrome clear of the rail, which the scene ignores,
    * and the panel below the row only where the row reaches over it. The list is
    * an overlay like the panel: opening it moves the chrome aside, not the scene.
    */

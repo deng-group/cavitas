@@ -1,3 +1,4 @@
+import { motionDamping } from "../lib/cell-damping";
 import { cellOrigin } from "./origin";
 import type { SceneDocument } from "../types";
 import type { CavityOverride, Cell, Settings } from "../types";
@@ -72,7 +73,7 @@ export function regionVolume(document: SceneDocument, settings: Settings, drawn:
       frames: Array.from({ length: document.frames?.count ?? perFrame.length }, (_, frame) => {
         const regions = perFrame[searchedFrame(document, frame)];
         if (!regions) return null;
-        const colorOf = new Map(cavitiesOnFrame(document, frame).map((cavity) => [cavity.label, cavity.color]));
+        const colorOf = new Map(cavitiesOnFrame(document, frame, motionDamping(settings)).map((cavity) => [cavity.label, cavity.color]));
         const painted = regions.labels.map((label) => paint(label, label ? colorOf.get(label) : null));
         return { grid: regions.grid, labels: regions.labels, colors: painted.map((one) => one.tone), opacities: painted.map((one) => one.opacity) };
       }),

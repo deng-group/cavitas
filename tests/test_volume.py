@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from cavitas.volume import Density, clipped_into_cell, clipped_segments, split_triangles
+from cavitas.volume import voxel_mass, Density, clipped_into_cell, clipped_segments, split_triangles
 
 pytestmark = pytest.mark.heavy
 
@@ -89,7 +89,7 @@ def check_dots_per_voxel(field, n=12):
     dots, source = field.cloud(source="grid", density=40_000, seed=7)
     assert source == "samples from smoothed density"
     corners = np.stack([c.ravel() for c in field._corners()], 1)
-    probability = corners.mean(1) / corners.mean(1).sum()
+    probability = voxel_mass(corners) / voxel_mass(corners).sum()
     voxel = np.ravel_multi_index(tuple(np.floor(dots * n).astype(int).T % n), (n, n, n))
     counts = np.bincount(voxel, minlength=probability.size)
     assert counts[(corners == 0).all(1)].sum() == 0
@@ -97,16 +97,20 @@ def check_dots_per_voxel(field, n=12):
 
 
 def check_dots_within_voxels(field, n=8):
-    """Each voxel's eight octants against the trilinear field: a multilinear field's mean over a box is its value at
-    the box's centre, so an octant's probability is the field at the octant's centre."""
+    """Octant masses integrate the six linear pieces, rather than evaluating the box centre.
+
+    Freudenthal subdivision is conforming under this factor-two refinement.
+    """
     dots, _ = field.cloud(source="grid", density=200_000, seed=11)
     index = dots * n
     voxel = np.floor(index).astype(int) % n
     octant = (index - np.floor(index) >= 0.5).astype(int)
     cell = np.ravel_multi_index(tuple((2 * voxel + octant).T), (2 * n,) * 3)
     counts = np.bincount(cell, minlength=(2 * n) ** 3)
-    centres = np.stack(np.meshgrid(*[(np.arange(2 * n) + 0.5) / (2 * n)] * 3, indexing="ij"), -1).reshape(-1, 3)
-    expected = field.value(centres)
+    points = np.stack(np.meshgrid(*[np.arange(2 * n) / (2 * n)] * 3, indexing="ij"), -1).reshape(-1, 3)
+    refined = field.value(points).reshape((2 * n,) * 3)
+    corners = np.stack([c.ravel() for c in field._corners(refined)], -1)
+    expected = voxel_mass(corners)
     assert pooled_chi2_pass(counts, expected / expected.sum() * len(dots))
 
 
@@ -121,7 +125,7 @@ def test_log_scale_follows_the_log_weight_and_leaves_the_far_tail_empty():
     voxel = np.ravel_multi_index(tuple(np.floor(dots * 12).astype(int).T % 12), (12, 12, 12))
     counts = np.bincount(voxel, minlength=corners.shape[0])
     assert counts[(corners == 0).all(1)].sum() == 0 and (corners == 0).all(1).any()
-    assert pooled_chi2_pass(counts, corners.mean(1) / corners.mean(1).sum() * len(dots))
+    assert pooled_chi2_pass(counts, voxel_mass(corners) / voxel_mass(corners).sum() * len(dots))
     linear, _ = field.cloud(density=40_000, seed=5)
     far = lambda points: (field.value(points) < 0.05 * field.peak).mean()  # noqa: E731
     assert far(dots) > 3 * far(linear)
@@ -139,7 +143,7 @@ def test_grid_cloud_follows_each_voxel_probability_and_leaves_empty_voxels_empty
     check_dots_per_voxel(coarse_field())
 
 
-def test_grid_cloud_follows_the_trilinear_field_inside_each_voxel():
+def test_grid_cloud_follows_the_tetrahedron_field_inside_each_voxel():
     check_dots_within_voxels(Density(gaussian(shape=(8, 8, 8), sigma=1.2), cell=TRICLINIC))
 
 
@@ -163,21 +167,22 @@ def check_normals(field):
     face = np.cross(cartesian[:, 1] - cartesian[:, 0], cartesian[:, 2] - cartesian[:, 0])
     face /= np.linalg.norm(face, axis=1, keepdims=True)
     mean = normals.mean(1) / np.linalg.norm(normals.mean(1), axis=1, keepdims=True)
-    # 0.998 measured; normals left in grid-index space give 0.986 in this cell (tests/test_volume_controls.py).
-    assert np.abs((mean * face).sum(1)).mean() > 0.995
+    # Each simplex is planar: export now has exact flat gradient normals, not smoothed cube normals.
+    assert np.abs((mean * face).sum(1)) == pytest.approx(np.ones(len(face)), abs=1e-10)
 
 
 def test_normals_stay_perpendicular_to_the_sheet_in_a_sheared_cell():
     check_normals(Density(gaussian(centre=(0.5, 0.5, 0.5), sigma=0.8), cell=TRICLINIC))
 
 
-def test_enclosed_probability_matches_the_gaussian_and_finer_quadrature():
+def test_exact_enclosed_probability_matches_gaussian_and_accepts_legacy_cuts():
     from scipy.stats import chi2
 
     field = Density(gaussian(centre=(0.5, 0.5, 0.5)), cell=TRICLINIC)
     levels = [0.1 * field.peak, 0.5 * field.peak]
+    # Exact simplex integration supersedes midpoint quadrature; cuts remains a compatibility argument.
     coarse, fine = field.enclosed(levels), field.enclosed(levels, cuts=8)
-    assert coarse == pytest.approx(fine, abs=2e-3)
+    assert coarse == fine
     assert coarse == pytest.approx([chi2.cdf(-2 * np.log(f), 3) for f in (0.1, 0.5)], abs=6e-3)
 
 

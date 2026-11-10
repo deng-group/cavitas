@@ -1,3 +1,6 @@
+import { layersFor } from "../state/layers";
+import { hasAtomEffects } from "../engine/layers/atom-paint";
+import { frameIndex } from "../state/frame-list";
 import { setCameraPreset } from "./camera";
 import { useEffect } from "react";
 
@@ -169,7 +172,7 @@ export function useViewportRebuild(ctx: ViewportContext) {
     // (`viewer/points/`); a scene the path cannot draw is built as before, its reasons said by name.
     const runStream = sceneFrames(ctx.runtime)?.stream ?? null;
     const refusals = pastThreshold(ctx.document)
-      ? pointsRefusals(ctx.document, ctx.settings, { refusal: viewer.pointsRefusal, frames: Boolean(sceneFrames(ctx.runtime)), packed: Boolean(runStream?.offThread) })
+      ? pointsRefusals(ctx.document, ctx.settings, { refusal: viewer.pointsRefusal, frames: Boolean(sceneFrames(ctx.runtime)), packed: Boolean(runStream?.offThread), atomChannels: hasAtomEffects(layersFor(ctx.runtime),frameIndex(ctx.runtime)) })
       : null;
     pointsWereRefused(refusals);
     const drawsPoints = refusals !== null && refusals.length === 0;
@@ -433,7 +436,7 @@ export function useViewportRebuild(ctx: ViewportContext) {
         const held = ctx.framedRef.current ? viewer.getView() : null;
         ctx.fitScene(viewer, !held && ctx.document.camera?.fit === "central");
         const askedCamera = ctx.document.camera || openingCamera(ctx.runtime);
-        ctx.homeRef.current = homeFrom(viewer.getView(), viewer.CAMERA_Z);
+        ctx.homeRef.current = homeFrom(viewer.getView(), viewer.CAMERA_Z, viewer.getCanvas());
         if (held) {
           if (previousLatticeCentre) {
             const nextLatticeCentre = latticeBlockCentre(

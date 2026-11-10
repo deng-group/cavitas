@@ -1,3 +1,4 @@
+import { motionDamping } from "../lib/cell-damping";
 /**
  * The Workspace's engine: the split page's shell, driven by the Workspace's model (`spec/desktop/workspace.md`).
  *
@@ -49,6 +50,7 @@ import {
 } from "./model";
 import { zoneAt } from "./zones";
 import { WorkspaceChrome } from "./Chrome";
+import { layersFor } from "../state/layers";
 import type { CavitySearchRequest, ChangingRun, LinkState, Question, WorkspaceHost, WorkspaceOptions, WorkspacePane, WorkspaceState } from "./types";
 
 /** What the chrome draws a tab from. */
@@ -116,7 +118,7 @@ interface Tab extends TabView {
  * step any run, and nothing of it is drawn at a foot of its own.
  */
 function changingPane(scene: SceneDocument, run: ChangingRun,
-  dress: (frame: SceneDocument, index: number) => SceneDocument): Pick<PaneEntry, "selection" | "member"> {
+  dress: (frame: SceneDocument, index: number, damping?: number) => SceneDocument): Pick<PaneEntry, "selection" | "member"> {
   const count = Math.max(1, Math.trunc(run.count));
   return {
     selection: {
@@ -124,7 +126,7 @@ function changingPane(scene: SceneDocument, run: ChangingRun,
       items: Array.from({ length: count }, (_, index) => ({ name: "", title: `Frame ${index + 1}`, formula: "", values: {} })),
       documents: Array.from({ length: count }, (_, index) => (index === 0 ? dress(scene, 0) : null)) as SceneDocument[],
     },
-    member: (frame, options) => run.scene(frame, options).then((document) => dress(document, frame)),
+    member: (frame, options) => run.scene(frame, options).then((document) => dress(document, frame, options?.cellDamping)),
   };
 }
 
@@ -188,9 +190,10 @@ export interface WorkspaceEngine {
   set(patch: { distribution?: "leading" | "normalize"; link?: Partial<LinkState> }): void;
   state(): WorkspaceState;
   pane(pane: string): WorkspacePane;
-  command(pane: string, method: string, params: Record<string, unknown>): Record<string, unknown>;
+  command(pane: string, method: string, params: Record<string, unknown>): Record<string, unknown> | Promise<Record<string, unknown>>;
   rect(pane: string): DOMRect | null;
   inset(left: number): void;
+  insetEnd(right: number): void;
   replaceScene(pane: string, scene: SceneDocument): void;
   /** The strip and its splits as the Workspace model holds them, tabs named by pane. */
   model(): Model;
@@ -244,6 +247,7 @@ export function startWorkspace(
   frame.className = "ws";
   frame.dataset.glass = options.glass ?? "css";
   frame.style.setProperty("--ws-inset", `${Math.max(0, options.strip?.insetLeft ?? 0)}px`);
+  frame.style.setProperty("--ws-inset-end", `${Math.max(0, options.strip?.insetRight ?? 0)}px`);
   const stage = document.createElement("div");
   stage.className = "ws-stage";
   stage.dataset.cavitasRoot = "";
@@ -833,16 +837,23 @@ export function startWorkspace(
       const tab = tabNamed(pane);
       const made = () => madePaneScenes()[tab.index];
       return {
+        layers: {
+          async set(id, description) { await layersFor(wake(tab)).set(id, description); },
+          async update(id, patch) { await layersFor(wake(tab)).update(id, patch); },
+          async remove(id) { await layersFor(wake(tab)).remove(id); },
+        },
         snapshot() {
           const scene = made();
           return freeze(structuredClone({
             camera: (scene && currentViewerHandle(scene)?.camera()) ?? (scene ? useCamera.of(scene).getState().frame : { angles: [0, 0, 0], offset: [0, 0, 0], zoom: 1 }),
+            ...(scene ? { layers: layersFor(scene).snapshot() } : {}),
             frame: scene ? frameIndex(scene) : 0,
             settings: scene ? useScene.of(scene).getState().settings : SettingsSchema.parse({ ...tab.scene?.style }),
           })) as Readonly<ViewState>;
         },
         set(patch) {
           const scene = wake(tab);
+          if (patch.layers) void layersFor(scene).replace(patch.layers).catch(error => emit("error", error));
           if (patch.settings) useScene.of(scene).getState().patch(patch.settings);
           if (patch.camera || patch.frame !== undefined) {
             void paneReady(tab).then(() => {
@@ -883,6 +894,9 @@ export function startWorkspace(
     },
     inset(left) {
       frame.style.setProperty("--ws-inset", `${Math.max(0, left)}px`);
+    },
+    insetEnd(right) {
+      frame.style.setProperty("--ws-inset-end", `${Math.max(0, right)}px`);
     },
     rect(pane) {
       const tab = tabs.get(pane);
@@ -992,8 +1006,9 @@ export function startWorkspace(
   }
 
   /** Each frame of the run a tab opened, dressed with the cavities followed through it (`dressedFrame`). */
-  function dressFor(id: string): (frame: SceneDocument, index: number) => SceneDocument {
-    return (frame, index) => dressedFrame(frame, index, id, followedRuns.get(id));
+  function dressFor(id: string): (frame: SceneDocument, index: number, damping?: number) => SceneDocument {
+    return (frame, index, damping) => dressedFrame(frame, index, id, followedRuns.get(id),
+      damping === undefined ? undefined : damping <= 1 ? 0 : damping);
   }
 
   /**
@@ -1024,11 +1039,11 @@ export function startWorkspace(
     run.track = linked.cavityTrack;
     const set = selectionOf(scene);
     if (set) set.documents.forEach((held, index) => {
-      if (held) set.documents[index] = dressedFrame(held, index, tab.id, run);
+      if (held) set.documents[index] = dressedFrame(held, index, tab.id, run, motionDamping(useScene.of(scene).getState().settings));
     });
     const cursor = useSelection.of(scene).getState().cursor;
     const showing = useScene.of(scene).getState();
-    if (showing.base.selectionRun === tab.id) showing.setDocument(dressedFrame(showing.base, cursor, tab.id, run));
+    if (showing.base.selectionRun === tab.id) showing.setDocument(dressedFrame(showing.base, cursor, tab.id, run, motionDamping(showing.settings)));
     stop();
   }
   // Following those cavities through the run's frames, in the same search (`spec/rendering/cavities.md`).

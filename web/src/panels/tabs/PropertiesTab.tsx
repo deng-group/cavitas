@@ -5,6 +5,7 @@ import { SERIES, plotted, readProperties, seriesAvailable, valuesAt, type Proper
 import { useScene } from "../../state/store";
 import { Row, Section, Segmented, Toggle } from "../../ui/controls";
 import { PropertyPlot } from "../PropertyPlot";
+import { LayerCharts } from "./LayerCharts";
 
 /**
  * What each frame's calculation said: energy, forces, stress.
@@ -28,8 +29,8 @@ export function PropertiesTab() {
   const series = available.includes(settings.propertySeries) ? settings.propertySeries : available[0];
   const relative = series === "energy" && settings.propertyRelative;
   const values = useMemo(() => (properties && series ? plotted(properties, series, relative) : []), [properties, series, relative]);
-  if (!properties) return <Nothing />;
-  if (properties.count < 2 || properties.count !== frameCount(runtime)) return <Values properties={properties} />;
+  if (!properties) return <>{document.layers && Object.values(document.layers).some(l => l.charts?.length) ? null : <Nothing />}<LayerCharts /></>;
+  if (properties.count < 2 || properties.count !== frameCount(runtime)) return <><Values properties={properties} /><LayerCharts /></>;
 
   const entry = SERIES.find(({ key }) => key === series)!;
   return (
@@ -69,6 +70,7 @@ export function PropertiesTab() {
         )}
       </Section>
       <Values properties={properties} />
+      <LayerCharts />
     </>
   );
 }

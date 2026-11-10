@@ -1,41 +1,26 @@
-import type { CavityOverride, Cell, SceneDocument, Settings } from "../types";
-import { sitesOf } from "../document/sites";
-import { envelopeOf } from "../document/context";
-import { drawStyleFor } from "../lib/draw-style";
-import { atomRadius, type DrawnGroup } from "./drawn";
-import { drawnMarkers } from "./shapes";
+import type { Cell, SceneDocument, Settings } from "../types";
+import { originOffset } from "./origin";
 import { measureFit, type FitSummary } from "./gl/viewer-fit";
 
-/** Exact initial framing measured beside the opening scene, before it reaches the page. */
-export function initialFit(document: SceneDocument, settings: Settings, groups: readonly DrawnGroup[], cells: Cell[], centralOnly: boolean): FitSummary | null {
-  const sites = sitesOf(document);
-  const context = document.periodicContext && envelopeOf(document.periodicContext);
-  const markers = centralOnly ? [] : [...drawnMarkers(document, settings, {} as Record<string, CavityOverride>, cells),
-    ...(document.shapes ?? []).map(({ center, radius }) => ({ center, radius }))];
-  const framed = groups.filter((group) => !centralOnly || group.central || group.context);
-  if (!markers.length && !framed.some((group) => group.entries.length)) return null;
+/**
+ * A scene's framing: the cells it draws and nothing else.
+ *
+ * Neither the atoms, the copies drawn past a face, the markers nor the shapes move it, so two equal cells are framed
+ * at one size and in one place, whatever stands in them (user, 2026-11-10: "the display always depend on unit cell
+ * and unit cell only (size, relative position, etc)"). `centralOnly` frames the central cells alone.
+ */
+export function cellFit(document: SceneDocument, settings: Settings, cells: readonly Cell[], centralOnly: boolean): FitSummary {
+  const [a, b, c] = document.lattice.matrix;
+  const origin = originOffset(document.lattice.matrix, settings);
+  const framed = cells.filter((cell) => !centralOnly || cell.central);
+  const offsets = framed.length ? framed.map((cell) => cell.offset) : [[0, 0, 0]];
   return measureFit((take) => {
-    for (const group of framed) {
-      const { radii, scale, stick } = drawStyleFor(settings, document, group);
-      const radiusOf = new Map<string, number>();
-      for (const entry of group.entries) {
-        const { site, offset } = entry;
-        const symbol = sites.symbol(site);
-        let radius = radiusOf.get(symbol);
-        if (radius === undefined) radiusOf.set(symbol, radius = atomRadius(symbol, radii, scale, stick));
-        const low = context ? context.low(site) : sites.cartesian(site);
-        const high = context ? context.high(site) : low;
-        // Degenerate envelope axes repeat the same corner. Keep bit-distinct bounds (including signed zero)
-        // and visit each distinct corner in the original order; min/max and maximum reach are unchanged.
-        const mask = !context ? 0 : (Object.is(low[0], high[0]) ? 0 : 1) | (Object.is(low[1], high[1]) ? 0 : 2) |
-          (Object.is(low[2], high[2]) ? 0 : 4);
-        for (let corner = 0;; corner = (corner - mask) & mask) {
-          take((corner & 1 ? high : low)[0] + offset[0], (corner & 2 ? high : low)[1] + offset[1],
-            (corner & 4 ? high : low)[2] + offset[2], radius);
-          if (corner === mask) break;
-        }
+    for (const offset of offsets) {
+      for (let corner = 0; corner < 8; corner += 1) {
+        const point = [0, 1, 2].map((axis) => origin[axis] + offset[axis] +
+          (corner & 1 ? a[axis] : 0) + (corner & 2 ? b[axis] : 0) + (corner & 4 ? c[axis] : 0));
+        take(point[0], point[1], point[2], 0);
       }
     }
-    for (const marker of markers) take(marker.center[0], marker.center[1], marker.center[2], marker.radius);
   });
 }

@@ -74,20 +74,15 @@
       background, rounded at the top and flared into the page, holding every tab of the split, parted by
       hairlines. No mark. Resting (another entry showing), the sheet stands on the strip's glass as a resting lone
       tab does, a lighter pane of it under the pointer, and a short hairline parts it from a resting neighbour.
-    - **Folded** (the rest state): only its first tab has width; the edges of at most two
-      cards peek out to its right, 6px each, full height (no vertical offset). They are tabs under the front one,
-      filled a shade darker each, the further the darker, not outlines *(user, 2026-11-05: "tab overlapping effect
-      is not very good. easiest way to do it is just to add another tab under it with a slight darker color")*.
+    - **Folded** (the rest state): only its first tab has width, and after its name a small grey pill counts the tabs behind it ("+2"). Nothing peeks out beside it and nothing overlaps its neighbours *(user, 2026-11-09: "the overlapping tab looks ugly. redesign pls")*. This is how Firefox shows a collapsed tab group that holds the active tab: that tab stays in view with a "+N" count of the rest ([Mozilla bug 1971232](https://bugzilla.mozilla.org/show_bug.cgi?id=1971232), [bug 1975486](https://bugzilla.mozilla.org/show_bug.cgi?id=1975486)). It replaces the darker cards that used to peek out to its right *(user, 2026-11-05: "add another tab under it with a slight darker color")*.
     - **Spread**: the pointer resting on the group's tabs (or keyboard focus in it, or a tab being dragged
-      from it) spreads it: each tab grows to its width with the panel's ease, the edges fade, and any tab can be chosen. It
+      from it) spreads it: each tab grows to its width with the panel's ease, the count fades, and any tab can be chosen. It
       folds again when the pointer leaves.
     - Folded, the split's close is its front tab's own close, so the front tab keeps one width folded and spread
       *(user, 2026-11-04: "mouse hovering onto the tab, the covering tab has a reduction in width, if this is by
       design it needs animation")*. It asks, in the host's own alert (the system alert in the app, `confirm()` in
       a browser), "Close all N tabs in this split?" with Close All, Close This Tab (the front one) and Cancel. The
       pointer on that close does not spread the split.
-    - Folded, the sheet's right foot does not flare: the cards behind stand there, and meet the page cleanly
-      *(user, 2026-11-04: "be mindful of tab group border")*.
     - Spread, a tab under the pointer is a pill set inside the sheet, clear of its top, foot and hairlines, so no
       tint runs into the page or past the flared feet *(user, 2026-11-04: "also the shadow, as u can see when
       hovered, hasa defect")*.
@@ -110,8 +105,8 @@
       leftward, pushing the top tab right, top tab stays where it is, other tab push to the right"; "inside a
       tab group, it always has the first tab (I think thats the default state) on top, despite which focus the
       mouse is on in the merged tab group. otherwise the top tab thing would flip and its bad design")*: the row
-      keeps the groups' own order, and folded it shows its first tab whichever tab has the focus. The edges peek
-      out to its right; spread, the others open out to its right. The group's close asks about the whole split,
+      keeps the groups' own order, and folded it shows its first tab whichever tab has the focus, with its count;
+      spread, the others open out to its right. The group's close asks about the whole split,
       or that first tab alone.
     - An unseen margin, 6px out on three sides, belongs to the group, so the pointer can stray a little without
       folding it; it draws nothing and moves nothing *(user, 2026-11-04: "add a bit extra background as touch
@@ -178,8 +173,7 @@
   tab just after it. Both share the parsed file and its streamed pieces; neither reads the file again.
 - **The tabs move, never jump** *(user, 2026-11-04: "the tab merging needs better smoother animation")*: a tab
   joining or leaving a split, a split folding, a tab reordered or closed beside another, each slides from where it
-  stood to where it stands (280 ms, the panel's ease); a new tab fades in; the edges of a new split slide out from
-  under its front tab. Reduced motion turns these off.
+  stood to where it stands (280 ms, the panel's ease); a new tab fades in. Choosing another tab moves nothing and never fades an end of the row: only a change in which tabs stand where slides, and each slide starts from where the tabs stood once any fold or spread had finished *(user, 2026-11-09: "the tab I see werid flashing when I enter different tabs")*. Reduced motion turns these off.
 - **A dragged tab follows the pointer** *(user, 2026-11-04: "when drag the tab, I want to see the tab actually
   move following cursor (so dynamic animation")*: along the strip the tab itself (or the split held whole) moves
   with the pointer, lifted over the strip, and the tabs it passes slide aside to show where it lands; no ghost
@@ -195,7 +189,15 @@
   reorders, a split's tab leaves the split. Dropping outside the window opens a new window. Finder files dropped
   on a group's edge split the same way; dropped on its middle, they open as lone tabs after it, in the order
   dropped.
-- **Closing a tab of a split** gives its share to its neighbours, and the split keeps showing; a split left with
+- **Many tabs narrow together, then the row scrolls.** Tabs give up width together down to 96 px, which still names
+  them; past that the row scrolls sideways (the wheel scrolls it too), keeps the showing tab in view, and fades at an end
+  with tabs past it. The new-tab button stays in view after the row, and stops short of the agent's mark once the mark
+  shows (user, 2026-11-09: "when they are too much tab, the + should not overlap with the agent icon, and tab should
+  reduce in width and with horizontal scroll if needed"). A window under 480 × 360 keeps the browser's narrowest tab.
+- **The groups of a split share it equally** whenever one joins or leaves it, so three columns are three equal
+  columns (user, 2026-11-09: "it should auto equal width in split"); a divider dragged afterwards holds until the
+  split's groups change again.
+- **Closing a tab of a split** leaves the split showing, its groups sharing it equally; a split left with
   one tab is a lone tab. Closing a lone tab shows the entry to its right, or else to its left. The last tab of the
   window closing leaves the empty window (`app.md`).
 - **Dividers** are the split page's own (`../split/panes-and-layout.md`): the canvas gutter, a wider handle,

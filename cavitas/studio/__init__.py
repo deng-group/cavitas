@@ -72,10 +72,11 @@ def _supply_the_agent() -> None:
     from .session import link_hub, session_token
     from .still_page import mark_fields
     from .web import settings_schema
+    from .layer_binding import structural
 
     target.supply(View=View, settings_schema=settings_schema, mark_fields=mark_fields, stills=stills,
                   link_hub=link_hub, session_token=session_token, read_body=read_body, send_json=send_json,
-                  send_empty=send_empty)
+                  send_empty=send_empty, layer_structure=structural)
 
 
 _supply_the_agent()

@@ -54,8 +54,8 @@
   across each triangle and drawn in place of `color`. A count that is not the number of vertices, a fourth (alpha)
   column, values outside 0–1 or another string is refused by name. A coloured mesh that carries `label` must give
   `color` too: that is its legend swatch, a disc as for a solid. `shading` and `vertex_colors` on a solid or a line are
-  refused by name. The opening framing (`Fit All`) and the
-  depth cue's range include each shape as a sphere of its circumradius.
+  refused by name. The depth cue's range includes each shape as a sphere of its circumradius; the opening framing
+  (`Fit All`) does not, since it frames the drawn cells alone (`spec/figure/picture.md`).
 - **Text**: `text`, `text_size` (12), `text_color` (the picture's ink), `text_halo` (the border's colour: the
   picture's ground, white on the default ground; `None` for none), `text_halo_width` (its reach in CSS px; 0.16 em,
   twice a `text=` label's, so it reads over a dashed line and the atoms), `leader` (True), on every shape. In a

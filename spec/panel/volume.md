@@ -18,3 +18,11 @@
 
 `tests/test_viewer_settings_sync.py` (each setting has its control); `web/scripts/volume.test.ts` (the fold's modes
 against the record).
+
+## Status
+
+Controls retain their existing meanings. Enclosed probability now integrates the drawn six-tetrahedron field.
+
+## Where it lives
+
+`web/src/panels/tabs/VolumeSettings.tsx`, `cavitas/studio/volume_layer.py`, `cavitas/volume_tetra.py`.

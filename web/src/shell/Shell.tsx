@@ -108,8 +108,8 @@ export function Shell() {
 
   const lead = useLeadingChrome();
   const { panes: rects, dividers } = useMemo(
-    () => layoutRects(layout, { x: 0, y: 0, width: size.width, height: size.height }, GUTTER, lead.rail),
-    [layout, size, lead.rail],
+    () => layoutRects(layout, { x: 0, y: 0, width: size.width, height: size.height }, GUTTER),
+    [layout, size],
   );
   const whole = { x: 0, y: 0, width: size.width, height: size.height };
   const placed = (index: number) => (maximized === index ? whole : shown[index] ? rects.get(index) : undefined);
@@ -148,7 +148,7 @@ const PIECES: Record<(typeof FOLDS)[number], string> = {
 };
 
 interface LeadingChrome {
-  /** The rail's strip down the left, with its gap: what the layout gives the leftmost panes on top. */
+  /** The rail's strip down the left, with its gap: what the leftmost panes keep their corner chrome clear of. */
   rail: number;
   /** Where the list, or the rail when the list is shut, ends. */
   edge: number;

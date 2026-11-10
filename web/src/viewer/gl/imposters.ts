@@ -527,9 +527,10 @@ export function sphereMaterial(
         float onePixel = max(pixel.x / projectionMatrix[0][0], pixel.y / projectionMatrix[1][1])
           * (projectionMatrix[3][3] > 0.5 ? 1.0 : max(-view.z, 0.0));
         bool tooSmall = radius < hideAtomBelow * onePixel;
-        // An atom the frame does not hold collapses to nothing, so the quad
-        // covers no fragments at all rather than being discarded one by one.
-        float drawn = present > 0.0 && !tooSmall ? radius + grow : 0.0;
+        // An atom the frame does not hold, or one with no opacity (a layer's
+        // visibility channel), collapses to nothing, so the quad covers no
+        // fragments at all and leaves no depth to hide what stands inside it.
+        float drawn = present > 0.0 && alpha > 0.0 && !tooSmall ? radius + grow : 0.0;
         vRadius = drawn;
         vColor = atomColor;
         vAlpha = alpha * present;
@@ -731,7 +732,7 @@ export function cylinderMaterial(
             guided = true;
           }
         }
-        float drawn = present > 0.0 ? radius + grow : 0.0;
+        float drawn = present > 0.0 && alpha > 0.0 ? radius + grow : 0.0;
         vec2 shown = shownOf(vec2(startFraction, endFraction), covers.xy, whole, wholeEnd, abs(lateralOffset), drawn);
         vec4 viewFirst = modelViewMatrix * vec4(mix(whole, wholeEnd, startFraction), 1.0);
         vec4 viewSecond = modelViewMatrix * vec4(mix(whole, wholeEnd, endFraction), 1.0);

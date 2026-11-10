@@ -139,3 +139,29 @@ export function outlineArrays(record: VolumeDocument, inverse: readonly number[]
   }));
   return { ends, others, sides, normalsA, normalsB, levels };
 }
+
+const densityFields = new WeakMap<VolumeDocument, Float32Array<ArrayBuffer>>();
+/** Decode the scalar grid once; camera and playback never allocate or decode grid bytes. */
+export function densityValues(record: VolumeDocument): Float32Array<ArrayBuffer> {
+  let values = densityFields.get(record);
+  if (!values) { values = Float32Array.from(blockFloats(record.field!)); densityFields.set(record, values); }
+  return values;
+}
+
+const densitySpans = new WeakMap<VolumeDocument, [number[], number[]][]>();
+/** Conservative surface spans, prepared once from the export reference, never from a camera. */
+export function densityBounds(record: VolumeDocument, inverse: readonly number[][]): [number[], number[]][] {
+  let spans = densitySpans.get(record);
+  if (!spans) {
+    spans = record.surfaces!.map(surface => {
+      const positions = blockFloats(surface.positions), low = [1, 1, 1], high = [0, 0, 0];
+      for (let i = 0; i < positions.length; i += 3) for (let a = 0; a < 3; a++) {
+        const f = positions[i] * inverse[0][a] + positions[i + 1] * inverse[1][a] + positions[i + 2] * inverse[2][a];
+        low[a] = Math.min(low[a], f - 2e-5); high[a] = Math.max(high[a], f + 2e-5);
+      }
+      return positions.length ? [low, high] : [[0, 0, 0], [1, 1, 1]];
+    });
+    densitySpans.set(record, spans);
+  }
+  return spans;
+}

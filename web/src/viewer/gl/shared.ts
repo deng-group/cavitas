@@ -8,6 +8,9 @@ import { refinerFor, type Refinable } from "./refine";
 import { holdWhileSeen, keepRestorable } from "./visibility";
 import type { Band, Shape } from "./camera-math";
 
+/** The split page's gutter in CSS px (`shell/conversation.ts`), which the band above the panes runs on across. */
+const BAND_GUTTER = 1;
+
 /**
  * One WebGL context for every pane of a split page.
  *
@@ -320,6 +323,13 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
           renderer.setViewport(rect.x, y, rect.width, tall);
           renderer.setScissor(rect.x, y, rect.width, tall);
           renderer.setClearColor(ground.color, ground.alpha);
+          if (above > 0) {
+            // Under the tab strip the panes' grounds meet across the gutter, so no divider shows through the glass
+            // (user, 2026-11-09: "I can see the split line goes to the top row, which is not good").
+            renderer.setScissor(rect.x - BAND_GUTTER, y + rect.height, rect.width + 2 * BAND_GUTTER, above);
+            renderer.clear(true, false, false);
+            renderer.setScissor(rect.x, y, rect.width, tall);
+          }
           renderer.clear(true, true, true);
           renderer.render(scene, camera);
           if (above > 0) (glass ??= bandGlassFor(renderer)).draw(above);

@@ -221,13 +221,13 @@ async function answer(workspace: WorkspaceHandle, runs: Map<string, { run: strin
       delete params.frame;
     }
     if (method === "selection.get") {
-      const state = workspace.command(pane, "view.state", {});
+      const state = await workspace.command(pane, "view.state", {});
       if ("error" in state) return { ok: false, ...state };
       const shown = state.result as { frame: number; picked: { site: number; image: number[] }[] };
       const run = runs.get(workspace.state().tabs.find((tab) => tab.pane === pane)!.id)?.run ?? "";
       return { ok: true, view: pane, result: { selections: shown.picked.map((atom) => ({ run, frame: shown.frame, ...atom })) } };
     }
-    const done = workspace.command(pane, method, params);
+    const done = await workspace.command(pane, method, params);
     if ("error" in done) return { ok: false, ...done };
     if (method !== "view.state" && method !== "view.keywords") acted(`${method.replace("view.", "")} on ${pane}`);
     return { ok: true, view: pane, result: done.result };
@@ -415,7 +415,7 @@ async function measure(workspace: WorkspaceHandle, pane: string | null, frames: 
   const viewer = automation?.renderer() as { draw(exact?: boolean): void } | null | undefined;
   const gl = sharedCanvas()?.getContext("webgl2");
   if (!viewer || !gl) return refused(`pane ${pane} has no scene drawn yet`, "cavitas viewing");
-  const before = workspace.command(pane, "view.state", {});
+  const before = await workspace.command(pane, "view.state", {});
   if ("error" in before) return before;
   const camera = (before.result as { camera: { angles: number[] } }).camera;
   const own = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");

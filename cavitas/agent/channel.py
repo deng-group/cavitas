@@ -71,7 +71,24 @@ class ViewAgent:
         self.picked = self._selections(shown.get("picked", []), self.frame)
         return {**self.describe(), "frame": self.frame, "camera": shown.get("camera"),
                 "settings": shown.get("settings", {}), "selection": [atom.to_json() for atom in self.picked],
-                "card": shown.get("card", "")}
+                "card": shown.get("card", ""), "layers": shown.get("layers", {})}
+
+    def layers(self, operation: str, id: str, description=None, patch=None) -> dict[str, Any]:
+        """Set, atomically update or remove a public engine layer in this view."""
+        params = {"operation": operation, "id": id}
+        if description is not None:
+            params["description"] = description
+        if patch is not None:
+            params["patch"] = patch
+        need("layer_structure")(params, "layers-operation.schema.json")
+        layers = self.view.layers
+        if operation == "set":
+            layers.set(id, description)
+        elif operation == "update":
+            layers.update(id, patch)
+        else:
+            layers.remove(id)
+        return {"layers": dict(layers)}
 
     def set(self, frame: int | None = None, camera: dict[str, Any] | None = None,
             settings: dict[str, Any] | None = None, options: dict[str, Any] | None = None,

@@ -170,6 +170,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
         if (ctx.targets.parts) add("parts", pixels * 4);
       }
       for (const [name, size] of Object.entries(ctx.regions.held())) add(name, size);
+      for (const [name, size] of Object.entries(ctx.density?.held() ?? {})) add(name, size);
       if (ctx.splatter) add("splat", ctx.splatter.held());
       for (const [name, size] of Object.entries(ctx.pointer?.held() ?? {})) add(name, size);
       return bytes;
@@ -181,6 +182,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       ctx.splatter?.dispose();
       ctx.pointer?.dispose();
       ctx.regions.dispose();
+      ctx.density?.dispose();
       for (const buffer of [ctx.frameBuffer, ctx.groupBuffer, ctx.noList, ctx.noPositions, ctx.stampsResolved]) buffer?.destroy();
       for (const held of ctx.atlases.values()) held.texture.destroy();
       for (const held of ctx.packed.values()) held.buffer.destroy();

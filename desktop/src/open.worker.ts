@@ -9,7 +9,6 @@ import { positionsFor } from "../../web/src/viewer/gl/positions";
 import { buildScene, prepareScene } from "../../web/src/viewer/gl/scene";
 import { openingTimes, timeOpening } from "../../web/src/lib/open-timing";
 import type { SceneDocument } from "../../web/src/types";
-import { initialFit } from "../../web/src/viewer/fit-scene";
 import { drawnGroups } from "../../web/src/viewer/drawn";
 
 /** Collect each backing store once; positions and the context can name the same column. */
@@ -51,9 +50,6 @@ self.onmessage = async ({ data }: MessageEvent<{ base: string; title: string }>)
     const packing = performance.now();
     const prepared = prepareScene(drawn);
     ms.pack = performance.now() - packing;
-    const central = scene.camera?.fit === "central";
-    const fit = timeOpening(scene, "initial_fit", () => initialFit(scene, settings, drawn.groups, drawn.cells, central));
-    prepared.fit = { all: central ? null : fit, central: central ? fit : null };
     ms.prepare = performance.now() - preparing;
     const result = { scene, prepared, ms, build: openingTimes(scene) };
     Object.assign(ms, Object.fromEntries(Object.entries(result.build).map(([key, value]) => [`worker_${key}`, value])));

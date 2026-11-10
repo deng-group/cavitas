@@ -121,6 +121,7 @@
 - A cropped picture is cut to the drawn structure plus the axis display, which
   stands beside the structure at the corner asked for (outside it), not in a
   corner of the canvas the crop throws away.
+- **The opening framing (`Fit All`) is the drawn cells alone**: centred on them, the sphere through their farthest corner filling the canvas, with `Central` framing the central cell. Atoms, the copies drawn past a face, cavity markers and shapes never move it, so equal cells open at one size and in one place in every pane and every picture *(user, 2026-11-10: "the display always depend on unit cell and unit cell only (size, relative position, etc)")*. `cellFit` in `web/src/viewer/fit-scene.ts`; `home_view` in `cavitas/studio/covers.py` is the same rule.
 - A still keeps the camera it was given: after the chrome is taken off, the
   scene is framed again for the bare canvas and the angles, offset and zoom are
   put back on that framing (`handle.fit(false, true)`), two animation frames

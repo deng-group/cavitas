@@ -7,7 +7,7 @@
   /* The strip is as low as the window's buttons allow: its tabs, the new-tab button and the traffic lights stand on one
      line (user, 2026-11-04: "make the button inline with the mac button, and consider reduce height of top tab section"). */
   --ws-strip: 34px;
-  /* One corner for every tab, split sheet and the cards behind a folded split. */
+  /* One corner for every tab and split sheet. */
   --ws-radius: 8px;
   position: absolute;
   inset: 0;
@@ -78,7 +78,8 @@
   /* Tabs stand on the strip's foot, so the one showing meets the page under it, as a browser's does. */
   align-items: flex-end;
   gap: 2px;
-  padding: 0 8px 0 calc(var(--ws-inset, 0px) + 12px);
+  padding: 0 calc(var(--ws-inset-end, 0px) + 8px) 0 calc(var(--ws-inset, 0px) + 12px);
+  transition: padding-right var(--dur) var(--ease);
   pointer-events: auto;
   /* The strip's foot is a hairline the tab showing covers: inset, so it is painted under the tabs. */
   box-shadow: inset 0 -1px 0 var(--color-line-soft);
@@ -89,6 +90,52 @@
   user-select: none;
   -webkit-user-select: none;
   overflow: hidden;
+}
+
+/* The tabs: they narrow together as more open, down to a width that still names them, and past that the row scrolls
+   sideways under the new-tab button, which stays in view (user, 2026-11-09: "when they are too much tab, the + should
+   not overlap with the agent icon, and tab should reduce in width and with horizontal scroll if needed"). The row
+   reaches 8px past each end so a showing tab's flared feet are not cut off. */
+.ws-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  margin: 0 -8px;
+  padding: 0 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.ws-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tabs scrolled past an end: that end fades, so the row reads as going on. */
+.ws-tabs[data-before] {
+  mask-image: linear-gradient(to right, transparent 8px, #000 40px);
+}
+
+.ws-tabs[data-after] {
+  mask-image: linear-gradient(to left, transparent 8px, #000 40px);
+}
+
+.ws-tabs[data-before][data-after] {
+  mask-image: linear-gradient(to right, transparent 8px, #000 40px, #000 calc(100% - 40px), transparent calc(100% - 8px));
+}
+
+.ws-tabs > .ws-tab,
+.ws-tabs > .ws-stack {
+  min-width: 96px;
+}
+
+.ws-tabs .ws-group,
+.ws-tabs > .ws-stack {
+  flex-shrink: 1;
 }
 
 .ws[data-glass="native"] .ws-strip {
@@ -116,8 +163,7 @@
 /* ---- a split ------------------------------------------------------------------------------------------------
    A split's tabs are one tab of the strip: a single sheet, its tabs parted by hairlines and closed by one button.
    Showing, the sheet is the scene's background, joined to the page with the browser's flared feet; resting, it
-   stands on the strip's glass as a lone tab does. Folded, only its first tab shows, with the edges of at most two
-   cards peeking out to its right; under the pointer it spreads, each tab growing to its width. */
+   stands on the strip's glass as a lone tab does. Folded, only its first tab shows, with a count of the tabs behind it; under the pointer it spreads, each tab growing to its width. */
 
 .ws-stack-tabs {
   display: flex;
@@ -156,17 +202,6 @@
 /* A split resting under the pointer: a pane of the matte glass, as a lone tab is. */
 .ws-stack[data-split]:not([data-showing]):hover {
   background: color-mix(in srgb, var(--glass-fill) 55%, transparent);
-}
-
-/* Folded, the cards behind stand where the sheet's right foot would flare: the foot goes, so the edges meet the
-   page cleanly. */
-.ws-stack[data-split][data-showing]:not([data-open])::after {
-  content: none;
-}
-
-/* Folded, the edges peeking out beside the front tab take their own width, so nothing after them is covered. */
-.ws-stack[data-split]:not([data-open]) {
-  margin-right: calc(var(--ws-behind, 0) * 6px);
 }
 
 .ws-stack[data-split] .ws-stack-tabs {
@@ -220,63 +255,6 @@
 
 .ws-stack[data-split]:not([data-showing], :hover) + .ws-tab:not(:hover, [aria-selected="true"]) {
   background: linear-gradient(var(--color-line), var(--color-line)) left 50% / 1px 16px no-repeat;
-}
-
-/* The cards behind a folded split are tabs of the same corner under the front one, each a step further right and a
-   shade darker (user, 2026-11-05: "add another tab under it with a slight darker color"), the nearer over the
-   further. Each is drawn from the corner of the tab in front of it: past that tab's edge it is whole, and beside the
-   corner only where the front's rounding leaves room, so it reads as one tab tucked under another. */
-.ws-stack-edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(100% + (var(--ws-layer) - 1) * 6px - var(--ws-radius));
-  right: calc(var(--ws-layer) * -6px);
-  border-radius: 0 var(--ws-radius) 0 0;
-  /* A shade under the front tab and still well clear of the strip's own grey, or it reads as the strip. */
-  background: color-mix(in srgb, var(--color-ink) 3%, var(--color-canvas));
-  -webkit-mask:
-    linear-gradient(#000, #000) right / calc(100% - var(--ws-radius)) 100% no-repeat,
-    radial-gradient(circle at 0 100%, transparent calc(var(--ws-radius) - 0.5px), #000 var(--ws-radius)) left top / var(--ws-radius) var(--ws-radius) no-repeat;
-  mask:
-    linear-gradient(#000, #000) right / calc(100% - var(--ws-radius)) 100% no-repeat,
-    radial-gradient(circle at 0 100%, transparent calc(var(--ws-radius) - 0.5px), #000 var(--ws-radius)) left top / var(--ws-radius) var(--ws-radius) no-repeat;
-  pointer-events: none;
-  transition: opacity var(--dur-fast) var(--ease);
-}
-
-.ws-stack-edge[data-layer="2"] {
-  background: color-mix(in srgb, var(--color-ink) 6%, var(--color-canvas));
-}
-
-/* Resting on the strip, the front tab is the strip's glass, so the cards behind are the glass a shade darker. */
-.ws-stack[data-split]:not([data-showing]) .ws-stack-edge {
-  background: color-mix(in srgb, var(--color-ink) 4%, transparent);
-}
-
-.ws-stack[data-split]:not([data-showing]) .ws-stack-edge[data-layer="2"] {
-  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
-}
-
-/* No sheet in front to tuck under: the nearest card starts at the front tab's edge. */
-.ws-stack[data-split]:not([data-showing]) .ws-stack-edge[data-layer="1"] {
-  -webkit-mask: linear-gradient(#000, #000) right / calc(100% - var(--ws-radius)) 100% no-repeat;
-  mask: linear-gradient(#000, #000) right / calc(100% - var(--ws-radius)) 100% no-repeat;
-}
-
-.ws-stack[data-split][data-open] .ws-stack-edge {
-  opacity: 0;
-}
-
-/* A split just made: the cards behind slide out from under the front one. */
-@keyframes ws-edge-out {
-  from {
-    right: 0;
-  }
-}
-
-.ws-stack-edge {
-  animation: ws-edge-out var(--dur) var(--ease);
 }
 
 /* The tabs of the group are parts of one sheet: no fill or corner of their own. */
@@ -460,7 +438,7 @@
 
 /* A drag along the strip: the tab (or the split held whole) follows the pointer, drawn over the strip and lifted
    off it, while the tabs it passes slide aside, smoothly, to show where it will land. */
-.ws-layer[data-dragging] .ws-strip > [data-entry] {
+.ws-layer[data-dragging] .ws-tabs > [data-entry] {
   transition:
     transform var(--dur) var(--ease),
     background-color var(--dur-fast) var(--ease),
@@ -468,7 +446,7 @@
 }
 
 .ws-layer[data-dragging] .ws-strip .ws-tab[data-following][data-following],
-.ws-layer[data-dragging] .ws-strip > [data-entry][data-following] {
+.ws-layer[data-dragging] .ws-tabs > [data-entry][data-following] {
   z-index: 3;
   transition: none;
   background: var(--color-canvas);
@@ -491,6 +469,26 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Folded, a split's front tab counts the tabs behind it, beside its close (user, 2026-11-09: "the number should be to the left of x instead (align right"), as a collapsed tab group in Firefox keeps its active tab in view with a count of the rest (user, 2026-11-09: "the overlapping tab looks ugly. redesign pls"). Spread, the count fades: the tabs themselves are there. */
+.ws-tab-behind {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+  color: var(--color-ink-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  align-self: center;
+  margin-left: auto;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.ws-stack[data-split][data-open] .ws-tab-behind {
+  opacity: 0;
 }
 
 .ws-tab-close {
@@ -611,15 +609,6 @@
   content: none;
 }
 
-/* The cards tucked under a showing split are the same glass, a shade darker each. */
-.ws:not([data-empty], [data-fresh]) .ws-stack[data-split][data-showing] .ws-stack-edge {
-  background: color-mix(in srgb, color-mix(in srgb, var(--color-ink) 3%, var(--color-canvas)) 80%, transparent);
-}
-
-.ws:not([data-empty], [data-fresh]) .ws-stack[data-split][data-showing] .ws-stack-edge[data-layer="2"] {
-  background: color-mix(in srgb, color-mix(in srgb, var(--color-ink) 6%, var(--color-canvas)) 80%, transparent);
-}
-
 /* ---- dragging a tab --------------------------------------------------------------------------------------- */
 
 /* The drop overlay: the part of a group the drop takes, washed and edged in ink, with its target named. */
@@ -660,12 +649,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ws-stack-edge {
-    animation: none;
-  }
-
   .ws-drop,
-  .ws-stack-edge,
   .ws-stack[data-split] .ws-tab,
   .ws-tab,
   .ws-tab-close {
@@ -917,6 +901,12 @@
   .ws .panel-toggle,
   .ws .corner-extras-float {
     display: none;
+  }
+
+  /* Too small to name them, the tabs narrow on to a browser's narrowest, as before the row could scroll. */
+  .ws .ws-tabs > .ws-tab,
+  .ws .ws-tabs > .ws-stack {
+    min-width: 40px;
   }
 }
 

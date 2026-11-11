@@ -103,7 +103,7 @@ include = ["cavitas*"]
 # second copy of the settings list on this side of the language boundary.
 [tool.setuptools.package-data]
 "cavitas" = ["data/*.json", "*.pyi", "*/*.pyi"]
-"cavitas.studio" = ["assets/*.html", "assets/*.json", "assets/THIRD-PARTY.md"]
+"cavitas.studio" = ["assets/*.html", "assets/*.json", "assets/THIRD-PARTY.md", "assets/embed/*.js", "assets/embed/*.json"]
 "cavitas.agent" = ["assets/SKILL.md"]
 
 [tool.pytest.ini_options]

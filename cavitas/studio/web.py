@@ -25,6 +25,7 @@ from typing import Any, Unpack
 from .bundle import BUNDLE_PATH, _SCENE_MARKER, _new_instance_id, bundle_html, scene_page  # noqa: F401 - re-exported for the split module's API
 from .document_codec import packed, packed_selection, unpacked, unpacked_selection
 from .page import Page
+from .embed import EMBED_LIMIT, embed_parts, write_embed
 from .preview import PreviewKeeper, publish_between_cells
 from .scene_search import SEARCHES_KEPT, forget_searches, search_cavities  # noqa: F401 - re-exported for the split module's API
 from .style_arguments import (
@@ -249,6 +250,25 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
     def cavities(self) -> list[dict[str, Any]]:
         """The cavities as they were serialized, in the order they were given."""
         return self.document["cavities"]
+
+    def embed(
+        self,
+        path: str | Path | None = None,
+        *,
+        features: str | Iterable[str] = "auto",
+        exclude: Iterable[str] = (),
+        limit: int | None = EMBED_LIMIT,
+    ) -> str:
+        """This scene as one HTML fragment of at most ``limit`` characters, with no library and no network, to rotate, zoom and play inside a host's sealed embed such as a claude.ai Whiteboard; written to ``path`` when given.
+
+        ``features`` is ``"auto"`` (what the scene uses) or a list of names; ``exclude`` leaves names out. ``cavitas.embed_features()`` lists them with their characters (`spec/library/embed.md`)."""
+        return write_embed(self.document, path, features=features, exclude=exclude, limit=limit)
+
+    def embed_parts(
+        self, *, features: str | Iterable[str] = "auto", exclude: Iterable[str] = (), limit: int | None = EMBED_LIMIT
+    ) -> tuple[str, str]:
+        """This scene's embed as a page and its data apart, each of at most ``limit`` characters: a host that keeps an embed's own state (a claude.ai Whiteboard's ``html`` element takes the page as ``html`` and the data as ``state``) carries twice what one fragment can. ``features`` and ``exclude`` as for :meth:`embed`."""
+        return embed_parts(self.document, features=features, exclude=exclude, limit=limit)
 
     def page_html(self, *, return_url: str | None = None) -> str:
         """Return the whole application with this scene inside it."""

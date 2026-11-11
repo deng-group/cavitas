@@ -1,4 +1,5 @@
 import { portalHost, useRuntime } from "../state/runtime";
+import { RATE_PRESETS } from "../settings/constants";
 import { useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Play, Square } from "lucide-react";
@@ -8,15 +9,7 @@ import { IconButton } from "../ui/controls";
 import { NumberField } from "../ui/NumberField";
 import { usePopover } from "../ui/usePopover";
 
-/**
- * The rates worth a press.
- *
- * A reaction path is read at about one frame a second and a trajectory at
- * three; between them is where every rate anybody actually chooses lies. They
- * are offered as four presses rather than as a groove to hunt along, and the
- * field beside them takes anything else.
- */
-const RATE_PRESETS = [0.5, 1, 1.5, 3];
+
 
 /**
  * The transport, in the list's own control row.

@@ -1,0 +1,99 @@
+{
+ "format": "cavitas-embed/1",
+ "core": 6960,
+ "order": [
+  "fog",
+  "completion",
+  "borders",
+  "pill",
+  "playback",
+  "rates",
+  "pan",
+  "wheel",
+  "zoom-buttons",
+  "touch",
+  "keys",
+  "axes"
+ ],
+ "features": {
+  "fog": {
+   "needs": [],
+   "auto": "always",
+   "what": "depth fog at level 1",
+   "characters": 28
+  },
+  "completion": {
+   "needs": [],
+   "auto": "completion",
+   "what": "the far atom of every bond the box cuts",
+   "characters": 251
+  },
+  "borders": {
+   "needs": [],
+   "auto": "parts",
+   "what": "parts' rings",
+   "characters": 85
+  },
+  "pill": {
+   "needs": [],
+   "auto": "needed",
+   "what": "the controls' surface and buttons",
+   "characters": 634
+  },
+  "playback": {
+   "needs": [
+    "pill"
+   ],
+   "auto": "frames",
+   "what": "frames on the Catmull-Rom curve, the bar: Play, previous and next, playhead, label",
+   "characters": 3063
+  },
+  "rates": {
+   "needs": [
+    "playback",
+    "pill"
+   ],
+   "auto": "playback",
+   "what": "the rate caret and card",
+   "characters": 1164
+  },
+  "pan": {
+   "needs": [],
+   "auto": "always",
+   "what": "right drag, control drag on a Mac",
+   "characters": 451
+  },
+  "wheel": {
+   "needs": [],
+   "auto": "always",
+   "what": "plain scroll pan once focused, Alt or Option scroll fog, Ctrl or Command zoom on a page of its own",
+   "characters": 1575
+  },
+  "zoom-buttons": {
+   "needs": [
+    "pill"
+   ],
+   "auto": "always",
+   "what": "the minus and plus capsule",
+   "characters": 634
+  },
+  "touch": {
+   "needs": [],
+   "auto": "asked",
+   "what": "two fingers pan, pinch, twist",
+   "characters": 1262
+  },
+  "keys": {
+   "needs": [],
+   "auto": "always",
+   "what": "Space, left and right, F, C, X, Y, Z, I",
+   "characters": 428
+  },
+  "axes": {
+   "needs": [],
+   "auto": "asked",
+   "what": "the a, b, c display, bottom left",
+   "characters": 1129
+  }
+ }
+}

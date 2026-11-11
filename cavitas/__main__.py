@@ -80,7 +80,7 @@ def _side_by_side_parser() -> argparse.ArgumentParser:
 
 
 #: The first word that makes a command line one of these rather than a list of files.
-COMMANDS = ("show", "batch", "export", "describe", "tolerance", "trace", "static", "device", *AGENT_VERBS,
+COMMANDS = ("show", "batch", "export", "describe", "tolerance", "trace", "static", "embed", "device", *AGENT_VERBS,
             "state", *APP_VERBS, *RESERVED)
 
 
@@ -92,6 +92,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.command == "static":
         try:
             print(View(options.scene).export(options.destination))
+        except (ValueError, OSError) as refused:
+            raise SystemExit(str(refused)) from refused
+        return 0
+    if options.command == "embed":
+        features = "auto" if options.features in ("auto", ["auto"]) else options.features
+        try:
+            view = View(options.structure, cavities=())
+            if options.parts:
+                page, state = view.embed_parts(features=features, exclude=options.exclude)
+                options.out.write_text(page, encoding="utf-8")
+                beside = options.out.with_suffix(".state.json")
+                beside.write_text(state, encoding="utf-8")
+                print(f"{options.out}\n{beside}")
+            else:
+                view.embed(options.out, features=features, exclude=options.exclude)
+                print(options.out)
         except (ValueError, OSError) as refused:
             raise SystemExit(str(refused)) from refused
         return 0

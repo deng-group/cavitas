@@ -137,6 +137,8 @@ To freeze those resources and a ready-to-open library player from Python, use
 `view.export("player-folder")` or `view.export("small-scene.html")`.
 [Static export](static-export.md) covers splits, MD runs and opening local files.
 
+For a host that runs a small sealed embed with no network, such as a claude.ai Whiteboard, `view.embed("scene.html")` writes one HTML fragment under 16,000 characters, and `view.embed_parts()` gives the page and its data apart for a host that keeps an embed's state, twice the room. The page carries the features the scene uses (`features="auto"`), or the ones named in `features=[...]`, less `exclude=[...]`; `cavitas.embed_features()` lists them with their sizes. It draws the first frame, or plays a run, as the viewer draws by default; cavities, polyhedra, bond orders, labels and the panel are left out. From a shell: `cavitas embed STRUCTURE OUT [--features ...] [--exclude ...] [--parts]`.
+
 The magnifier beside the panel's close button opens **Search all settings**: the
 field grows over the header and searches labels, help, app names and keywords
 across every app. Escape or its × clears and shuts it; clicking away with

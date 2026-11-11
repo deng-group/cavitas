@@ -40,17 +40,9 @@ import { sitesAt, sitesOf } from "../document/sites";
  * here rebuilds geometry to draw a frame, so there is one kind of request.
  */
 
-/**
- * How much one notch of alt+scroll adds to the fog density.
- *
- * A tenth, against a working range of roughly 0.5 to 3, puts the useful part of
- * the setting inside about thirty notches — the same handful of turns of the
- * wheel the control has always taken. The slider reaches 10, and dragging it is
- * the way to get there; nobody scrolls a hundred notches.
- */
-export const FOG_STEP = 0.1;
-/** The most haze the wheel or the slider will ask for. See `viewer/fog.ts`. */
-export const FOG_MAX = 10;
+import { FOG_MAX, FOG_STEP } from "../settings/constants";
+
+export { FOG_MAX, FOG_STEP };
 /** Alt and the wheel: a signed number of steps towards or away from a foggier scene. */
 export function stepFog(steps: number, runtime: Runtime = onlyRuntime()): void {
   const level = clamp(useScene.of(runtime).getState().settings.fog + steps * FOG_STEP, 0, FOG_MAX);

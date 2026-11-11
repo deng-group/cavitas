@@ -58,6 +58,7 @@ from .volume import Density
 from .studio import (
     Properties,
     box_cuts,
+    embed_features,
     covering,
     quiet_box,
     Split,

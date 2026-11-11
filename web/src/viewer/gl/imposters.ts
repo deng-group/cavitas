@@ -54,16 +54,7 @@ import { SPHERE_QUAD } from "./sphere-quad";
  * and not a second shader.
  */
 
-/** The band names the panel offers, and the floor each one lifts shading to. */
-export const LIGHTING_FLOOR: Record<string, number> = {
-  shaded: 0,
-  // The terminator is the tiring part of a wall of spheres: it is a dark band
-  // on every one of hundreds of identical shapes, and it says nothing the
-  // silhouette has not already said. `soft` is the default, so it carries the
-  // least shade that still rounds a sphere.
-  soft: 0.685,
-  matte: 0.85,
-};
+export { LIGHTING_FLOOR } from "../../settings/constants";
 
 /** The floor at which the light stops falling at all. See `flattenShading`'s note. */
 export const UNLIT = 1;

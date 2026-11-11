@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_LIGHT } from "./constants";
 
 import { AxesSchema } from "./schema-layout";
 import { figure, opening, live } from "./scope";
@@ -15,7 +16,7 @@ export const sceneFields = {
    * degrees up. The default is the headlight the scene always had, upper right
    * and in front. Python's `light=(24, 30)`.
    */
-  light: live.scene(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]).default([24, 30])),
+  light: live.scene(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]).default([...DEFAULT_LIGHT])),
 /**
    * How much of the element colour is kept, from 1 for the Jmol palette as
    * published down to 0 for grey.

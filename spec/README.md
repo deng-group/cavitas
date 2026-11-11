@@ -102,6 +102,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | `library/` | `mount.md`, `source.md`, `element.md`, `react.md` | Embeddable viewer, sources, shadow element and React wrapper |
 | | `packages.md` | Three packed ESM packages, examples, errors and disposal |
 | | `static-export.md` | Frozen offline folder and inline players, resource manifest and inline byte bound |
+| | `embed.md` | One HTML fragment under 16,000 characters for a sealed host embed: a Canvas 2D painter, quantised positions, bonds perceived in the page |
 | `panel/` | `volume.md` | The Density fold: on and off, mode, opacity, colour; source and enclosed-probability readouts |
 | `panel/` | `settings-rows.md` | Registry, uniform editable rows and search across apps |
 | `panel/` | `python-parameters.md` | Every panel control reached by a typed `cavitas.View` keyword; the page's automation handle, exported pages included |

@@ -14,6 +14,7 @@ collision margin it shows while an angle is being typed.
 """
 
 from .box import box_cuts, quiet_box
+from .embed import embed_features
 from .covers import covering
 from .contacts import PanelContact, panel_margin
 from .correspondence import SequenceCutWarning
@@ -36,6 +37,7 @@ from .web import (
 
 __all__ = [
     "box_cuts",
+    "embed_features",
     "covering",
     "quiet_box",
     "PanelContact",

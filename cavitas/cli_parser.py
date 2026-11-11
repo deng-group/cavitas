@@ -290,6 +290,12 @@ def _parser() -> argparse.ArgumentParser:
     static = subparsers.add_parser("static", help="freeze a saved scene for offline viewing")
     static.add_argument("scene", type=Path, help="saved .cavitas.json scene")
     static.add_argument("destination", type=Path, help="new folder, or .html for a small inline scene")
+    embed = subparsers.add_parser("embed", help="write a structure as a small sealed HTML embed, with the features chosen")
+    embed.add_argument("structure", type=Path, help="any structure file cavitas reads, or a saved .cavitas.json scene")
+    embed.add_argument("out", type=Path, help="the .html page to write")
+    embed.add_argument("--features", nargs="+", default="auto", help='features to take, or "auto" (the default: what the scene uses)')
+    embed.add_argument("--exclude", nargs="+", default=(), help="features to leave out")
+    embed.add_argument("--parts", action="store_true", help="write the data apart, beside the page as OUT.state.json, for a host that keeps an embed's state")
     return parser
 
 

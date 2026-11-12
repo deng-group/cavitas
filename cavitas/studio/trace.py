@@ -136,7 +136,7 @@ def trace_document(
         )
     if options.get("cavity_text"):
         raise ValueError("a trace draws no cavity markers to print on; print on a frame with save_frames(..., frames=[k], cavity_text=...)")
-    frames = target if isinstance(target, FrameSet) else build_trajectory(target, bonding=bonding, bonds=bonds)
+    frames = (target if isinstance(target, FrameSet) else build_trajectory(target, bonding=bonding, bonds=bonds, indexed=True)).walked()
     if len(frames) < 2:
         raise ValueError("a trace draws a sequence; one structure has nothing to trace")
 

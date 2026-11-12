@@ -10,7 +10,7 @@ import numpy as np
 from ..cavity.detection import Cavity
 from .correspondence import RigidMove
 from .properties import Properties
-from .frame_motion import _rigid_moves
+from .frame_motion import _rigid_moves, _unwrapped
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,4 +146,26 @@ class FrameSet:
             self,
             positions=self.positions + shift,
             rigid_moves=_rigid_moves(self.positions + shift, self.present, self.steps, self.rigid_units),
+        )
+
+    def walked(self) -> "FrameSet":
+        """This sequence made continuous across every step, the ones that cut included.
+
+        Playback restarts from the stored coordinates after a cut, because it
+        does not claim that a site is the same atom on both sides of one. A
+        picture that reads a site's positions in every frame as one atom's path
+        -- a trace, a band's poses -- claims exactly that already, and on
+        coordinates wrapped into the cell the restart moves an atom by a whole
+        lattice vector between two frames. A band whose framework hydrogens
+        swing further than the matching distance cuts at nearly every step, so
+        this is the common case rather than the odd one. Each step is taken as
+        the shortest image, a molecule's as one body, exactly as between frames
+        that matched.
+        """
+        lattice = np.asarray(self.reference.lattice.matrix, dtype=float)
+        positions = _unwrapped(lattice, self.positions, self.present, (), self.rigid_units)
+        return replace(
+            self,
+            positions=positions,
+            rigid_moves=_rigid_moves(positions, self.present, self.steps, self.rigid_units),
         )

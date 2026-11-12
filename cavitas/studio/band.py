@@ -54,10 +54,21 @@ class Traced(NamedTuple):
     poses: tuple[int, ...]
 
 
-def read_band(source: Any, pattern: str = IMAGE_PATTERN) -> FrameSet:
-    """A band's images as one sequence: a directory of ``NN.cif``, or any list of paths or structures."""
+def read_band(source: Any, pattern: str = IMAGE_PATTERN, guests: Sequence[int] = ()) -> FrameSet:
+    """A band's images as one sequence: a directory of ``NN.cif``, or any list of paths or structures.
+
+    Read as one run in one atom order (``indexed``), so a framework that moves
+    further between images than the matching distance -- a hot MD run sampled
+    sparsely -- is not taken for unrelated structures; and walked across every
+    step (:meth:`FrameSet.walked`), because a band's poses and its travel read
+    each site as one atom from image to image. ``guests`` names the guest's
+    sites, which :func:`band_body` then takes as the body; a named guest's close
+    pairs with the framework are contacts, not bonds.
+    """
     if isinstance(source, FrameSet):
-        return source
+        if guests:
+            raise ValueError("guests= names the guest while the frames are read; these were read already, so name it there")
+        return source.walked()
     if isinstance(source, (str, Path)) and Path(source).is_dir():
         images = sorted(Path(source).glob(pattern))
         if not images:
@@ -68,7 +79,7 @@ def read_band(source: Any, pattern: str = IMAGE_PATTERN) -> FrameSet:
     items = [Structure.from_file(item) if isinstance(item, (str, Path)) else item for item in source]
     if len(items) < 2:
         raise ValueError(f"a band needs two images or more; {len(items)} given")
-    return build_trajectory(items)
+    return build_trajectory(items, indexed=True, guest_indices=tuple(guests) or None).walked()
 
 
 def band_body(frames: FrameSet, share: float = 0.5) -> tuple[int, ...]:

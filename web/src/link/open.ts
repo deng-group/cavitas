@@ -2,7 +2,7 @@ import { onlyRuntime, type Runtime } from "../state/runtime";
 import { selectionOf } from "../state/selection";
 import { useScene } from "../state/store";
 import { notify, notifyFailure } from "../ui/Notice";
-import { requestHostedLink } from "./host";
+import { hasHost, requestHostedLink } from "./host";
 import { hostChannel } from "./host-channel";
 import { windowChannel } from "./window-channel";
 import { attachChannel, currentChannel, publishAll, receiveLinkMessage, viewerState } from "./sync";
@@ -182,7 +182,7 @@ function writeInto(opened: Window, opener: Opener, session: string): void {
         // this sandbox is allowed to close.
       }
       windowsRefused = true;
-      void openHostedPeer(opener);
+      openElsewhere(opener);
       return;
     }
   }
@@ -233,6 +233,28 @@ async function openHostedPeer(opener: Opener): Promise<void> {
         : "Opened in a browser window", undefined, opener.runtime);
 }
 
+/** The route left once the browser refuses a window: the kernel's served page, or with no kernel this page's own address. */
+function openElsewhere(opener: Opener): void {
+  if (hasHost()) {
+    void openHostedPeer(opener);
+    return;
+  }
+  // An export has no kernel to serve a linked copy, but it has an address of its own, and a tab opened there is the
+  // same scene. It is not kept in step with this one, and the notice says so.
+  const own = location.href;
+  const opened = window.open(own, "_blank");
+  if (!opened) {
+    notifyFailure(`The browser refused a new tab — open ${own}`.slice(0, 160), opener.runtime);
+    return;
+  }
+  try {
+    opened.opener = null;
+  } catch {
+    // The new tab is out of reach already, which is what this asked for.
+  }
+  notify("Opened in a new tab, not synchronized", undefined, opener.runtime);
+}
+
 /** Open what `opener` describes beside the notebook, or raise the window already open. */
 export function openWith(opener: Opener): void {
   const existing = opener.current();
@@ -242,7 +264,7 @@ export function openWith(opener: Opener): void {
     return;
   }
   if (!windowsRefused && openWindowPeer(opener)) return;
-  void openHostedPeer(opener);
+  openElsewhere(opener);
 }
 
 function viewerOpener(runtime: Runtime): Opener {

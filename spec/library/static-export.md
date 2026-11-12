@@ -9,6 +9,12 @@ kernel's resource bytes, with no second rendering implementation. *(user,
 
 ## Behaviour
 
+- An export has no kernel, so its pop-out never asks one. Framed in another
+  page, the button opens the synchronized window as a notebook's does; where
+  the browser refuses that window, it opens the export's own address in a new
+  tab, not synchronized, and says so. Before, the refusal fell through to the
+  notebook route and failed with "No linked window — restart the kernel".
+  *(user, 2026-11-12: the pop-out of an export framed in another page failed)*
 - `View.export(path)` and `Split.export(path)` write a new export and return its
   path. A path ending in `.html` selects one self-contained file; every other
   path selects a folder. `cavitas static SCENE.cavitas.json DESTINATION` does

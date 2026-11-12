@@ -3,6 +3,7 @@ import { mountWithBoot } from "../library/mount";
 import { mount, type Handle, type SceneDocument } from "../index";
 import type { PanesPage } from "../shell/protocol";
 import { httpStore, inlineStore, type ExportStore } from "./store";
+import { markKernelless } from "../link/host";
 import { pickFolder } from "./picker";
 import "../library/viewer.css";
 import "./player.css";
@@ -12,6 +13,7 @@ interface ExportDocument {
   selection?: unknown;
   split?: PanesPage;
 }
+markKernelless();
 const host = document.querySelector<HTMLElement>("#player")! as HTMLElement & { handle?: Handle };
 const abort = new AbortController();
 const json = async (store: ExportStore, path: string) => JSON.parse(new TextDecoder().decode(await store.read(path, abort.signal)));

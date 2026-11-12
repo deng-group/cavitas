@@ -89,9 +89,20 @@ interface HostReply {
   request?: number;
 }
 
+/**
+ * Set by a page that no kernel stands behind: an export opened from disk or a
+ * server, which a frame around it cannot make into a notebook.
+ */
+let kernelless = false;
+
+/** Say that no notebook kernel serves this page, so nothing asks one for a window. */
+export function markKernelless(): void {
+  kernelless = true;
+}
+
 /** Whether there is any page above this one that could answer at all. */
 export function hasHost(): boolean {
-  return Boolean(window.parent && window.parent !== window);
+  return !kernelless && Boolean(window.parent && window.parent !== window);
 }
 
 /**

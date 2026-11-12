@@ -70,6 +70,7 @@ def build_trajectory(
     labels: Iterable[str] | None = None,
     bonding: Bonding | str | None = None,
     bonds: Iterable[Bond] | None = None,
+    indexed: bool = False,
 ) -> FrameSet:
     """Read an ordered sequence of structures into one playable frame set.
 
@@ -82,6 +83,9 @@ def build_trajectory(
     Input indices are persistent atom identities. Each adjacent pair is put
     through :func:`~cavitas.studio.correspondence.correspond`, and the result is
     kept per gap: a sequence may morph across some steps and cut across others.
+    ``indexed=True`` says the frames are one run in one atom order, so a step
+    matches whenever its species agree site for site, however far its atoms
+    moved.
     A symmetric molecule keeps the same atoms at its ends rather than swapping
     them to show a smaller symmetry-equivalent angle.
 
@@ -104,7 +108,7 @@ def build_trajectory(
                 'cavitas.show(frames, query="...")'
             )
 
-    symbols, positions, present, steps = _union(structures, bonding, None if bonds is None else tuple(bonds))
+    symbols, positions, present, steps = _union(structures, bonding, None if bonds is None else tuple(bonds), indexed)
     if steps and all(step.cut for step in steps):
         # One gap that cuts is a sequence with a jump in it. Every gap cutting
         # is not a sequence at all: nothing in it is the same structure as
@@ -283,6 +287,7 @@ def _union(
     structures: Sequence[Any],
     bonding: Bonding | str | None = None,
     bonds: tuple[Bond, ...] | None = None,
+    indexed: bool = False,
 ) -> tuple[tuple[str, ...], np.ndarray, np.ndarray, tuple[Step, ...]]:
     """Every frame's atoms laid into one slot list, and how each step matched.
 
@@ -335,7 +340,7 @@ def _union(
             continue
 
         if held is None:
-            found = correspond(structures[index - 1], structure, topologies=(topology(index - 1), topology(index)))
+            found = correspond(structures[index - 1], structure, topologies=(topology(index - 1), topology(index)), indexed=indexed)
         before = claimed[index - 1]
         slots: list[int | None] = [None] * len(structure)
         taken: set[int] = set()

@@ -271,3 +271,71 @@ def test_the_image_a_body_occupies_is_the_one_it_spends_most_frames_in():
     walk = np.array([[[0.0, 0.0, z]] for z in (2.0, 8.0, 14.0, 21.0, 27.0)])
     assert occupied_image(walk, LATTICE.matrix) == (0, 0, 0)
     assert occupied_image(walk[2:], LATTICE.matrix) == (0, 0, 1)
+
+
+def swinging_hydrogen(frames: int = 9) -> list[Structure]:
+    """A hydrogen on a carbon chain that runs through the cell, turning a quarter circle every other step, stored wrapped.
+
+    The chain makes it framework, which answers to the matching distance; a
+    quarter turn moves the hydrogen past it, so every other step cuts. The
+    hydrogen ends outside the x face while its carbon stays inside, so the file
+    stores the two a cell apart.
+    """
+    lattice = Lattice.cubic(9.0)
+    built = []
+    for step in range(frames):
+        carbon = [8.6 + 0.05 * step, 4.5, 0.0]
+        turn = np.radians(90 * ((step + 1) // 2) + 10 * (step // 2))
+        hydrogen = [carbon[0] + 1.1 * np.cos(turn), 4.5 + 1.1 * np.sin(turn), 0.0]
+        chain = [[8.8, 4.5, 1.5 * link] for link in range(1, 6)]
+        built.append(Structure(lattice, ["C", "H"] + ["C"] * 5, [carbon, hydrogen, *chain], coords_are_cartesian=True, to_unit_cell=True))
+    return built
+
+
+def test_a_step_that_cuts_still_walks_the_shortest_way():
+    frames = build_trajectory(swinging_hydrogen())
+    assert [step.cut for step in frames.steps] == [True, False] * 4
+    walked = frames.walked()
+    steps = np.linalg.norm(np.diff(walked.positions, axis=0), axis=2)
+    assert steps.max() < 2.0
+    assert np.allclose(walked.positions[0], frames.positions[0])
+
+
+def test_no_layer_draws_a_stick_across_the_cell_where_its_atoms_cross_a_face():
+    document = trace.trace_document(build_trajectory(swinging_hydrogen()), movers=(0, 1), layers=4)
+    lengths = [bond["length"] for bond in document["bonds"]]
+    assert max(lengths) < 2.0
+    positions = np.asarray([site["cartesian"] for site in document["sites"]])
+    for first in range(7, len(positions), 2):
+        assert np.linalg.norm(positions[first + 1] - positions[first]) == pytest.approx(1.1, abs=1e-6)
+
+
+def test_a_band_whose_framework_outruns_the_matching_distance_every_step_is_still_one_run():
+    from cavitas.studio.band import read_band
+
+    sparse = swinging_hydrogen()[::2]
+    with pytest.raises(ValueError, match="no two adjacent frames"):
+        build_trajectory(sparse)
+    frames = read_band(sparse)
+    assert not any(step.cut for step in frames.steps)
+    assert np.linalg.norm(np.diff(frames.positions, axis=0), axis=2).max() < 2.0
+
+
+def test_a_named_guest_touching_the_framework_is_traced_with_a_contact_not_a_stick():
+    from cavitas.studio.band import band_body, read_band
+
+    lattice = Lattice.cubic(9.0)
+    built = []
+    for step in range(6):
+        carbon = [4.5 + 0.6 * step, 4.5, 1.5]
+        guest = [carbon, [carbon[0] - 1.16, 4.5, 1.5], [carbon[0] + 1.16, 4.5, 1.5]]
+        chain = [[2.0, 4.5, 1.5 * link] for link in range(6)]
+        built.append(Structure(lattice, ["C", "O", "O"] + ["C"] * 6, [*guest, *chain], coords_are_cartesian=True))
+    frames = read_band(built, guests=(0, 1, 2))
+    assert band_body(frames) == (0, 1, 2)
+    document = trace.trace_document(frames, movers=(0, 1, 2), layers=3)
+    guest = {0, 1, 2}
+    copies = set(range(9, len(document["sites"])))
+    for bond in document["bonds"]:
+        ends = {bond["start"], bond["end"]}
+        assert not (ends & guest and ends - guest - copies)

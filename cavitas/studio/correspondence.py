@@ -111,8 +111,16 @@ def correspond(
     *,
     tolerance: float = MATCH_TOLERANCE,
     topologies: tuple[Any, Any] | None = None,
+    indexed: bool = False,
 ) -> Match:
-    """Decide whether the indexed sites remain the same atoms in both frames."""
+    """Decide whether the indexed sites remain the same atoms in both frames.
+
+    ``indexed`` is the caller saying so outright: the frames are one run's, in
+    one atom order, as a band's images and an MD run's frames are. Then the
+    species agreeing site for site is the whole test, and no distance ceiling
+    applies -- a framework at 1000 K moves further between two frames taken
+    picoseconds apart than the ceiling allows, and is still the same atoms.
+    """
 
     lattice = np.asarray(first.lattice.matrix, dtype=float)
     if not np.allclose(lattice, np.asarray(second.lattice.matrix, dtype=float), atol=LATTICE_TOLERANCE):
@@ -120,6 +128,11 @@ def correspond(
 
     first_symbols = _symbols(first)
     second_symbols = _symbols(second)
+    if indexed and first_symbols == second_symbols:
+        step = second.frac_coords - first.frac_coords
+        step -= np.round(step)
+        held = np.linalg.norm(step @ lattice, axis=1)
+        return Match("identical", tuple(range(len(second_symbols))), _rms(held), _worst(held), "")
     from .molecular_match import molecular_correspond
 
     molecular = molecular_correspond(first, second, tolerance, topologies=topologies)

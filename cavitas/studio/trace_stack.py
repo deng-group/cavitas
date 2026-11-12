@@ -194,8 +194,9 @@ def _flattened(
     # lattice vector, so a bond that crossed a face in the file does not cross
     # one here, and its recorded image would send the stick to the wrong cell.
     assembled = Structure(frames.reference.lattice, list(frames.symbols), reference, coords_are_cartesian=True)
+    # A named guest's close pairs with the framework are contacts, as everywhere else, not sticks.
     perceived = periodic_topology(
-        assembled, bonding=bonding, bonds=None if bonds is None else tuple(bonds)
+        assembled, bonding=bonding, bonds=None if bonds is None else tuple(bonds), separate_indices=frames.guest_indices
     ).bonds
     # One cell is drawn, so a body that spends the sequence in the next one is
     # carried into this one first -- before anything is copied, so that every
@@ -204,11 +205,6 @@ def _flattened(
     carried = _homing(frames, moving, shown, perceived, home)
     reference[list(moving)] += carried
     coordinates = [reference]
-
-    within = {int(index): place for place, index in enumerate(moving)}
-    # A ghost layer is drawn where the sequence unwrapped it, so a molecule in it
-    # is whole in plain cartesian space and none of its own bonds crosses a face.
-    internal = [(within[a], within[b], (0, 0, 0)) for a, b, _image in perceived if a in within and b in within]
 
     # The reference frame's own movers are the first layer, drawn from the sites
     # already in the structure rather than from copies of them.
@@ -240,7 +236,8 @@ def _flattened(
         guests.update(held)
     for layer, (index, style) in enumerate(zip(shown, styles[1:], strict=True), start=1):
         first = len(symbols)
-        coordinates.append(frames.positions[index][list(moving)] + carried)
+        placed, joined = _layer(frames, index, moving, carried, bonding, bonds)
+        coordinates.append(placed)
         symbols.extend(frames.symbols[site] for site in moving)
         # Every copied layer counts as a guest, which is what the word means
         # here: not part of the framework. It is also what keeps the bond check
@@ -248,7 +245,7 @@ def _flattened(
         # draw, and a framework atom with no bond is a finding while an overlay
         # atom with none is the design.
         guests.update(range(first, first + len(moving)))
-        layer_bonds.extend((first + a, first + b, image) for a, b, image in internal)
+        layer_bonds.extend((first + a, first + b, (0, 0, 0)) for a, b in joined)
         parts[f"frame {index}"] = {
             "sites": list(range(first, first + len(moving))),
             **_layer_style(style, outline, layer),
@@ -256,6 +253,73 @@ def _flattened(
     lattice = frames.reference.lattice
     structure = Structure(lattice, symbols, np.concatenate(coordinates), coords_are_cartesian=True)
     return structure, parts, layer_bonds, tuple(sorted(guests))
+
+
+def _layer(
+    frames: FrameSet,
+    index: int,
+    moving: Sequence[int],
+    carried: np.ndarray,
+    bonding: Any,
+    bonds: Iterable[Bond] | None,
+) -> tuple[np.ndarray, list[tuple[int, int]]]:
+    """One layer's movers with every body whole, and the bonds its own frame has between them.
+
+    A layer is drawn with no periodic copies, so a bond in it is a stick in
+    plain cartesian space and only joins its atoms if they stand at the shortest
+    image of each other. The walk keeps them there between frames that differ
+    by a small step, but nothing promises a step is small, so each body is
+    joined again here along its bonds and then put back, by a whole lattice
+    vector, where the walk had it. The bonds are this frame's, not the
+    reference's: a hydrogen the band pulls off its carbon is drawn off it.
+    A bond that still cannot close at the shortest image, round a chain that
+    runs through the whole cell, is left out rather than drawn across it.
+
+    Indices are positions in ``moving``, which is how the layers are numbered.
+    """
+    from ase.geometry import find_mic
+    from pymatgen.core import Structure
+
+    lattice = np.asarray(frames.reference.lattice.matrix, dtype=float)
+    walked = frames.positions[index][list(moving)] + carried
+    frame = Structure(frames.reference.lattice, list(frames.symbols), frames.positions[index], coords_are_cartesian=True)
+    perceived = periodic_topology(
+        frame, bonding=bonding, bonds=None if bonds is None else tuple(bonds), separate_indices=frames.guest_indices
+    ).bonds
+    within = {int(site): place for place, site in enumerate(moving)}
+    shown = frames.present[index]
+    pairs = []
+    neighbours: dict[int, list[int]] = {place: [] for place in range(len(moving))}
+    for first, second, _image in perceived:
+        if first in within and second in within and shown[first] and shown[second]:
+            pairs.append((within[first], within[second]))
+            neighbours[within[first]].append(within[second])
+            neighbours[within[second]].append(within[first])
+
+    placed = walked.copy()
+    reached: set[int] = set()
+    for root in range(len(moving)):
+        if root in reached:
+            continue
+        reached.add(root)
+        body = [root]
+        for here in body:
+            for there in neighbours[here]:
+                if there not in reached:
+                    reached.add(there)
+                    step, _ = find_mic(walked[there] - walked[here], lattice)
+                    placed[there] = placed[here] + step
+                    body.append(there)
+        offset = walked[body].mean(axis=0) - placed[body].mean(axis=0)
+        nearest, _ = find_mic(offset, lattice)
+        placed[body] += offset - nearest
+
+    joined = []
+    for first, second in pairs:
+        _shortest, length = find_mic(placed[second] - placed[first], lattice)
+        if np.linalg.norm(placed[second] - placed[first]) <= float(length) + 1e-6:
+            joined.append((first, second))
+    return placed, joined
 
 
 def _layer_style(style: Mapping[str, float], outline: str, stack: int) -> dict[str, Any]:

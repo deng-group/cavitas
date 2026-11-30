@@ -77,11 +77,11 @@ class Page:
     def page_html(self, *, return_url: str | None = None) -> str:
         raise NotImplementedError
 
-    def export(self, path: str | Path) -> Path:
-        """Freeze this scene or split for offline viewing; a `.html` path selects one small inline file."""
+    def export(self, path: str | Path, player: str | Path | None = None) -> Path:
+        """Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them."""
         from .static_export import export_page
 
-        return export_page(self, path)
+        return export_page(self, path, player)
 
     def _fetching_page(self, *, return_url: str | None = None, urls: list[str], live: bool = False) -> str:
         """The page for a delivery that can fetch from this kernel at ``urls``; whole unless a subclass leaves its

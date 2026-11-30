@@ -69,6 +69,8 @@ async function pictures(browser, document, backend) {
   await page.waitForFunction(() => window.cavitas?.renderer?.());
   await page.evaluate(() => window.cavitas.setChrome(false));
   await page.waitForTimeout(2500);
+  // A device whose pipelines compile slowly may still be starting: draw until WebGPU draws (or WebGL, on its page).
+  if (backend === "webgpu") await page.waitForFunction(() => { window.cavitas.renderer().draw(true); return window.cavitas.renderedBy().backend === "webgpu"; }, null, { timeout: 60000, polling: 250 }).catch(() => {});
   const shots = await page.evaluate(async (backend) => {
     const viewer = window.cavitas.renderer();
     const fitted = viewer.getView();

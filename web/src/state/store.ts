@@ -42,7 +42,7 @@ export function sceneKeyOf(runtime: Runtime = onlyRuntime()): string {
 }
 
 const PLACES: readonly string[] = ["home", "cavities", "structure", "selection", "summary", "properties", "scene", "interaction", "export", "cache", "cloud",
-  "settings", "preferences"];
+  "settings", "preferences", "widgets"];
 
 /** The name a scene with no caption is saved under. */
 const FALLBACK_NAME = "cavitas-structure";
@@ -188,6 +188,7 @@ function restored(scene: SceneDocument, remembered: Remembered, runtime: Runtime
     contextOffForBox: false,
     cutPage: false,
     cutDraft: null,
+    widgetEdit: null,
     rebuildMs: 0,
     // Which sections are unfolded and which tab is open are how the panel is
     // set up, not facts about this structure, so they come from the shared
@@ -260,7 +261,7 @@ export function openingCamera(runtime: Runtime = onlyRuntime()): Partial<CameraF
 
 export const useScene = paneStore((runtime) => {
   const { document, remembered, linked } = openingOf(runtime);
-  return createStore<SceneState>((set) => ({
+  return createStore<SceneState>((set, get) => ({
   // The page opens on its own search's grouping, which is a grouping like any
   // other: a family is one colour there too, so what the list says and what the
   // scene is painted in agree before anything has been touched.
@@ -395,6 +396,15 @@ export const useScene = paneStore((runtime) => {
   openCavity: (label) => set((state) => ({ ...leftBox(state), focus: label, cutPage: false })),
   openBox: () => set({ boxPage: true, cutPage: false, focus: null, tab: "structure" }),
   leaveBox: () => set(leftBox),
+  editWidgets: (strip) => set((state) => state.widgetEdit ? {} : {
+    widgetEdit: { panel: state.settings.panelOpen, strip, widgets: state.settings.widgets },
+    settings: { ...state.settings, panelOpen: false },
+  }),
+  doneWidgets: (keep) => {
+    const was = get().widgetEdit;
+    if (was) set((state) => ({ widgetEdit: null, settings: { ...state.settings, panelOpen: was.panel, ...(keep ? {} : { widgets: was.widgets }) } }));
+    return { strip: was?.strip ?? false };
+  },
   openCut: () => set((state) => {
     const left = leftBox(state);
     const settings = left.settings ?? state.settings;

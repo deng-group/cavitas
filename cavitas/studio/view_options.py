@@ -44,10 +44,10 @@ class PanelOptions(TypedDict, total=False):
     """How much of the element colour is kept; the rest comes off as grey. Panel: Scene › Colour. Default 1."""
 
     periodic_opacity: float
-    """How solid the framework is drawn in the repeated cells. Panel: Structure › Framework. Default 0.5."""
+    """How solid the framework is drawn in the repeated cells. Panel: Structure › Framework. Default 1."""
 
     periodic_guest_opacity: float
-    """How far a repeated guest fades from whatever the guests are set to. Panel: Structure › Guest. Default 0.2."""
+    """How far a repeated guest fades from whatever the guests are set to. Panel: Structure › Guest. Default 1."""
 
     show_periodic_context: bool
     """Add atoms beyond the box faces so the framework reads as continuous. Panel: Structure › Show periodic context. Default True."""
@@ -211,6 +211,9 @@ class PanelOptions(TypedDict, total=False):
     region_outline_opacity: float
     """Opacity of the outline, independent of the fill. Panel: Cavities › Outline opacity. Default 1."""
 
+    region_crease: bool
+    """Also line a wall where it turns sharply, as at the rim of an opening. Panel: Cavities › Crease lines. Default True."""
+
     cavity_blend: bool
     """Let markers show through one another instead of hiding what is behind. Panel: Cavities › Blend overlaps. Default False."""
 
@@ -298,14 +301,20 @@ class PanelOptions(TypedDict, total=False):
     rotate_about: Literal["center", "pointer"]
     """What a drag turns the scene around. Panel: Settings › Interaction › Rotate about. Default "center"."""
 
+    drag_cell_edges: bool
+    """Pull an outer edge of the cell box out to repeat the cell that way; push it in to take one back. Panel: Settings › Interaction › Drag cell edges. Default True."""
+
     twist: bool
     """Turning two fingers spins the scene in the plane of the screen. Panel: Settings › Interaction › Twist to roll. Default True."""
 
     axes: bool | str | Mapping[str, Any]
-    """Choose the directions, position and size of the axis display. Panel: Scene › Axes. Default {"show": True, "labels": "abc", "anchor": "picture", "corner": "bottom-left", "point": (0, 0, 0), "size": 112, "unit": "px", "margin": 12, "ink": "none"}."""
+    """Choose the directions, position and size of the axis display. Panel: Scene › Axes. Default {"show": True, "labels": "abc", "anchor": "picture", "corner": "bottom-left", "point": (0, 0, 0), "size": 0.12, "unit": "view", "margin": 12, "ink": "none"}."""
 
     show_outline: bool
     """Draw a contour around each atom, so overlapping spheres stay apart. Panel: Scene › Outline. Default False."""
+
+    ambient_occlusion: bool
+    """Darken the creases and contacts where surfaces hide light from one another. Panel: Scene › Ambient occlusion. Default False."""
 
     fog: float
     """How much of itself the back of the structure keeps; the haze thickens with depth rather than cutting off. Panel: Scene › Depth fog. Default 1."""
@@ -334,6 +343,9 @@ class PanelOptions(TypedDict, total=False):
     center_box: bool
     """Widen a cropped picture so the lattice box stands in its middle. Panel: Export › Center box. Default False."""
 
+    widgets: Mapping[str, Any]
+    """The settings that stand on the scene as controls of their own, in order. Panel: Settings › Widgets › Widgets. Default {"active": "widgets", "sets": ({"id": "widgets", "name": "Widgets", "widgets": ()})}."""
+
     panel_open: bool
     """Open or close the settings panel. Panel: Scene › Panel open. Default True."""
 
@@ -348,6 +360,9 @@ class PanelOptions(TypedDict, total=False):
 
     show_chrome: bool
     """Show the viewer controls over the picture. Panel: Scene › Show chrome. Default True."""
+
+    chrome_on_hover: bool
+    """Fade the viewer's buttons out until the pointer is over the picture. Panel: Scene › Controls on hover. Default True."""
 
     theme: Literal["light", "dark", "print"]
     """Sets the background, cell edges and guest edges at once. Panel: Scene › Theme."""

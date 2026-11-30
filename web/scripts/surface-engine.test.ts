@@ -36,19 +36,23 @@ describe("surface engine residency and output contract", () => {
     expect(limitReads()).toBe(2);
     engine.dispose();
   });
-  it("reserves and ledgers every pyramid level once, retaining it across camera changes", () => {
+  it("reserves a pyramid level only once selected, then ledgers and retains it with every level before it across camera changes", () => {
     const { engine, count, textures } = device(), source = volume(), keys = new Set<object>();
-    const levels = residentPyramid(engine, source, "region", keys), before = count();
+    const finest = residentPyramid(engine, source, "region", keys, 0);
+    expect(finest.size).toEqual([8, 8, 8]);
+    expect(Object.keys(engine.held()).filter(name => name.startsWith("test field"))).toEqual(["test field level 0"]);
+    const levels = [0, 1, 2, 3].map(level => residentPyramid(engine, source, "region", keys, level)), before = count();
     expect(levels.map(l => l.size)).toEqual([[8, 8, 8], [4, 4, 4], [2, 2, 2], [1, 1, 1]]);
     expect(levels.map(l => engine.held()[`test field level ${l.level}`])).toEqual([2048, 256, 32, 4]);
+    expect(residentPyramid(engine, source, "region", keys, 9).size).toEqual([1, 1, 1]);
     for (let i = 0; i < 25; i++) {
-      residentPyramid(engine, source, "region", keys);
+      residentPyramid(engine, source, "region", keys, i % 4);
       engine.retain(keys, new Set());
     }
     expect(count()).toEqual(before);
     const firstView = levels[0].view;
     engine.retain(new Set(), new Set());
-    expect(residentPyramid(engine, source, "region", keys)[0].view).not.toBe(firstView);
+    expect(residentPyramid(engine, source, "region", keys, 0).view).not.toBe(firstView);
     engine.dispose();
     expect(textures.every(t => t.destroyCount === 1)).toBe(true);
   });

@@ -186,3 +186,34 @@ def test_documented_calls_with_the_sample_structure(tmp_path):
     saved = view.write(tmp_path / "formate")
     assert cli.main(["static", str(saved), str(tmp_path / "cli-player")]) == 0
     assert cli.main(["static", str(saved), str(tmp_path / "cli.html")]) == 0
+
+
+def test_shared_player_is_written_once_and_loaded_by_every_export(view, tmp_path):
+    shared = tmp_path / "player"
+    shared.mkdir()
+    (tmp_path / "cards").mkdir()
+    first = view.export(tmp_path / "cards" / "one", player=shared)
+    second = view.export(tmp_path / "two", player=shared)
+    written = sorted(path.name for path in shared.iterdir())
+    digest = hashlib.sha256(static_export.PLAYER.read_bytes()).hexdigest()[:16]
+    assert written == [f"cavitas-player-{digest}.css", f"cavitas-player-{digest}.js"]
+    player = static_export.PLAYER.read_text()
+    script = (shared / f"cavitas-player-{digest}.js").read_text()
+    style = (shared / f"cavitas-player-{digest}.css").read_text()
+    for folder, prefix in ((first, "../../player/"), (second, "../player/")):
+        page = (folder / "index.html").read_text()
+        assert f'src="{prefix}cavitas-player-{digest}.js"' in page
+        assert f'href="{prefix}cavitas-player-{digest}.css"' in page
+        assert len(page) < 10_000
+        rebuilt = page.replace(f'<script type="module" crossorigin src="{prefix}cavitas-player-{digest}.js"></script>', f'<script type="module" crossorigin>{script}</script>')
+        rebuilt = rebuilt.replace(f'<link rel="stylesheet" crossorigin href="{prefix}cavitas-player-{digest}.css">', f'<style rel="stylesheet" crossorigin>{style}</style>')
+        assert rebuilt == player
+        assert json.loads((folder / "manifest.json").read_text())["playerSha256"] == hashlib.sha256(player.encode()).hexdigest()
+
+
+def test_shared_player_refuses_an_inline_path_and_a_missing_folder(view, tmp_path):
+    with pytest.raises(ValueError, match="folder export"):
+        view.export(tmp_path / "scene.html", player=tmp_path)
+    with pytest.raises(FileNotFoundError, match="Create it first"):
+        view.export(tmp_path / "scene", player=tmp_path / "absent")
+    assert list(tmp_path.iterdir()) == []

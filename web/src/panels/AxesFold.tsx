@@ -85,19 +85,22 @@ export function AxesFold() {
           />
         </Row>
       )}
-      <Row settingKey="axes" label="Size in" hint="Pixels, or a share of the lattice box as it stands on screen">
+      <Row settingKey="axes" label="Size in" hint="A share of the picture's shorter side, pixels, or a share of the lattice box as it stands on screen">
         <Segmented<Axes["unit"]>
           value={axes.unit}
           options={[
+            { value: "view", label: "% of view" },
             { value: "px", label: "px" },
             { value: "box", label: "% of box" },
           ]}
-          onChange={(unit) => set({ unit, size: unit === "px" ? 112 : 0.25 })}
+          onChange={(unit) => set({ unit, size: unit === "px" ? 112 : unit === "box" ? 0.25 : 0.12 })}
           ariaLabel="What the axis display's size is measured in"
         />
       </Row>
       {axes.unit === "px" ? (
         <SliderRow settingKey="axes" label="Size · px" hint="How large the axes are drawn" value={axes.size} onChange={(size) => set({ size: Math.round(size) })} min={40} max={320} step={1} decimals={0} />
+      ) : axes.unit === "view" ? (
+        <SliderRow settingKey="axes" label="Size · %" hint="A share of the scene's shorter side, held between 72 and 96 px; a scene under 320 px draws none" value={axes.size * 100} onChange={(size) => set({ size: size / 100 })} min={5} max={40} step={1} decimals={0} />
       ) : (
         <SliderRow settingKey="axes" label="Size · %" hint="How large the axes are drawn, as a share of the lattice box" value={axes.size * 100} onChange={(size) => set({ size: size / 100 })} min={5} max={100} step={1} decimals={0} />
       )}

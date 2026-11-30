@@ -70,6 +70,7 @@ export function detailHandle(ctx: DetailContext) {
     plan: ctx.plan,
     prepare: ctx.prepare,
     depthRange: ctx.depthRange,
+    boxRange: ctx.boxRange,
     get atoms() {
       return ctx.sets.reduce((sum, set) => sum + (set.site ? set.count : 0), 0);
     },

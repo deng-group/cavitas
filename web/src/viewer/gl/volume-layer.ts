@@ -1,4 +1,6 @@
 import {
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -92,13 +94,13 @@ const ACCUMULATE = /* glsl */ `
 /** The window and the cut, on the card: `clipped(world)` is true for a fragment the picture leaves out. */
 const CLIP = /* glsl */ `
   uniform mat3 inverse;
-  uniform vec3 cellOffset;
+  flat in vec3 vCell;
   uniform vec3 origin;
   uniform float cut;
   uniform vec3 planePoint;
   uniform vec3 planeNormal;
   bool clipped(vec3 world) {
-    vec3 f = inverse * (world - cellOffset) - origin;
+    vec3 f = inverse * (world - vCell) - origin;
     if (any(lessThan(f, vec3(-1e-6))) || any(greaterThanEqual(f, vec3(1.0 - 1e-6)))) return true;
     return cut > 0.5 && dot(world - planePoint, planeNormal) > 1e-9;
   }
@@ -109,7 +111,6 @@ const columns = (m: number[][]): Matrix3 => new Matrix3().set(m[0][0], m[1][0], 
 function placeUniforms(place: VolumePlace): Record<string, { value: unknown }> {
   return {
     inverse: { value: columns(place.lattice.inverse) },
-    cellOffset: { value: new Vector3() },
     origin: { value: new Vector3(...place.origin) },
     shift: { value: new Vector3() },
     strength: { value: 1 },
@@ -131,17 +132,34 @@ function accumulating(material: ShaderMaterial): ShaderMaterial {
   return material;
 }
 
-/** `geometry` drawn once a drawn cell and window shift, each a clone of `base` placed there. */
-function copies(place: VolumePlace, geometry: BufferGeometry, base: ShaderMaterial, make: (geometry: BufferGeometry, material: ShaderMaterial) => Mesh): Mesh[] {
+/**
+ * The drawn cells by the opacity they are drawn at, each group drawn as one instanced copy of `geometry`: its cells'
+ * offsets an attribute of the instance (`instanceCell`), its opacity the material's `strength`. A large repeat is a few
+ * meshes rather than one a cell, for the page to walk and for the card to be asked to draw.
+ */
+function cellGroups(place: VolumePlace, geometry: BufferGeometry, key: string): [number, BufferGeometry][] {
+  const groups = new Map<number, Cell[]>();
+  for (const cell of place.cells) if (cell.opacity > 0) groups.set(cell.opacity, [...(groups.get(cell.opacity) ?? []), cell]);
+  return [...groups].map(([strength, cells]) => [strength, geometryOf(place.record, `${key} ${cells.map((cell) => cell.offset.join()).join(";")}`, () => {
+    const made = new InstancedBufferGeometry();
+    for (const [name, attribute] of Object.entries(geometry.attributes)) made.setAttribute(name, attribute);
+    made.setIndex(geometry.index);
+    made.setAttribute("instanceCell", new InstancedBufferAttribute(new Float32Array(cells.flatMap((cell) => cell.offset)), 3));
+    made.instanceCount = cells.length;
+    return made;
+  })]);
+}
+
+/** `geometry` drawn in every drawn cell at every window shift: one instanced mesh an opacity and a shift. */
+function copies(place: VolumePlace, geometry: BufferGeometry, key: string, base: ShaderMaterial, make: (geometry: BufferGeometry, material: ShaderMaterial) => Mesh): Mesh[] {
   const m = place.lattice.matrix;
   const cartesian = (f: number[]) => [0, 1, 2].map((axis) => f[0] * m[0][axis] + f[1] * m[1][axis] + f[2] * m[2][axis]);
   const shifts = windowShifts(place.origin).map(cartesian);
-  return place.cells.filter((cell) => cell.opacity > 0).flatMap((cell) => shifts.map((shift) => {
+  return cellGroups(place, geometry, key).flatMap(([strength, cells]) => shifts.map((shift) => {
     const material = base.clone();
-    material.uniforms.cellOffset.value = new Vector3(...cell.offset);
-    material.uniforms.shift.value = new Vector3(...shift).add(new Vector3(...cell.offset));
-    material.uniforms.strength.value = cell.opacity;
-    const mesh = make(geometry, material);
+    material.uniforms.shift.value = new Vector3(...shift);
+    material.uniforms.strength.value = strength;
+    const mesh = make(cells, material);
     mesh.frustumCulled = false;
     return mesh;
   }));
@@ -171,12 +189,14 @@ function cloudPoints(place: VolumePlace, color: Color, opacity: number, dotPixel
     vertexShader: /* glsl */ `
       uniform mat3 lattice;
       uniform vec3 origin;
-      uniform vec3 cellOffset;
       uniform float pointSize;
+      in vec3 instanceCell;
+      flat out vec3 vCell;
       out vec3 world;
       out float vDepth;
       void main() {
-        world = lattice * (fract(position - origin) + origin) + cellOffset;
+        vCell = instanceCell;
+        world = lattice * (fract(position - origin) + origin) + instanceCell;
         vec4 view = modelViewMatrix * vec4(world, 1.0);
         vDepth = -view.z;
         gl_PointSize = pointSize;
@@ -199,11 +219,10 @@ function cloudPoints(place: VolumePlace, color: Color, opacity: number, dotPixel
       }
     `,
   }));
-  return place.cells.filter((cell) => cell.opacity > 0).map((cell) => {
+  return cellGroups(place, geometry, "cloud").map(([strength, cells]) => {
     const material = base.clone();
-    material.uniforms.cellOffset.value = new Vector3(...cell.offset);
-    material.uniforms.strength.value = cell.opacity;
-    const points = new Points(geometry, material) as unknown as Mesh;
+    material.uniforms.strength.value = strength;
+    const points = new Points(cells, material) as unknown as Mesh;
     points.frustumCulled = false;
     points.onBeforeRender = (renderer) => {
       material.uniforms.pointSize.value = dotPixels * renderer.getPixelRatio();
@@ -214,6 +233,8 @@ function cloudPoints(place: VolumePlace, color: Color, opacity: number, dotPixel
 
 const SHIFTED_VERTEX = /* glsl */ `
   uniform vec3 shift;
+  in vec3 instanceCell;
+  flat out vec3 vCell;
   out vec3 world;
   out float vDepth;
 `;
@@ -238,7 +259,8 @@ function surfaceMeshes(place: VolumePlace, color: Color, opacity: number): Mesh[
       out vec3 vNormal;
       out float vLevel;
       void main() {
-        world = position + shift;
+        vCell = instanceCell;
+        world = position + shift + instanceCell;
         vec4 view = modelViewMatrix * vec4(world, 1.0);
         vNormal = normalize(normalMatrix * normal);
         vLevel = level;
@@ -271,7 +293,7 @@ function surfaceMeshes(place: VolumePlace, color: Color, opacity: number): Mesh[
       }
     `,
   }));
-  return copies(place, geometry, base, (shared, material) => new Mesh(shared, material));
+  return copies(place, geometry, "surface", base, (shared, material) => new Mesh(shared, material));
 }
 
 /**
@@ -305,14 +327,15 @@ function contourMeshes(place: VolumePlace, color: Color): Mesh[] {
       ${SHIFTED_VERTEX}
       out float vLevel;
       void main() {
-        world = position + shift;
+        vCell = instanceCell;
+        world = position + shift + instanceCell;
         vLevel = level;
         vec4 view = modelViewMatrix * vec4(world, 1.0);
         vec3 toCamera = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(-view.xyz);
         float facingA = dot(normalMatrix * normalA, toCamera);
         float facingB = dot(normalMatrix * normalB, toCamera);
         if (facingA * facingB > 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-        vec3 along = (modelViewMatrix * vec4(other + shift, 1.0)).xyz - view.xyz;
+        vec3 along = (modelViewMatrix * vec4(other + shift + instanceCell, 1.0)).xyz - view.xyz;
         vec3 across = normalize(cross(along, toCamera));
         view.xyz += across * side * ${(CONTOUR_WIDTH / 2).toFixed(3)};
         vDepth = -view.z;
@@ -334,7 +357,7 @@ function contourMeshes(place: VolumePlace, color: Color): Mesh[] {
       }
     `,
   });
-  return copies(place, geometry, base, (shared, material) => {
+  return copies(place, geometry, "contours", base, (shared, material) => {
     material.transparent = material.uniforms.strength.value < 1;
     material.depthWrite = !material.transparent;
     return new Mesh(shared, material);

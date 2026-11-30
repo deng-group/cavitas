@@ -39,6 +39,9 @@ const check = (name, passed, detail = "") =>
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+await context.addInitScript(() => {
+  window.__CAVITAS_RENDERER__ = "webgl";
+});
 const page = await context.newPage();
 await page.goto(url, { waitUntil: "networkidle" });
 await page.waitForSelector("canvas", { timeout: 20_000 });

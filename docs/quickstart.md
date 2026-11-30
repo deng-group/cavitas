@@ -72,6 +72,27 @@ spread = cavitas.Split(empty, shaken, distribute="normalize")
 print(spread)                                   # Split(2 panes: as read, MD, link=rotation+pan+zoom, distribute=normalize)
 ```
 
+## Cards that move together
+
+Each structure can be its own page, as cards on a board, and still turn and play together. Name a link group:
+
+```python
+from pathlib import Path
+
+Path("cards/player").mkdir(parents=True, exist_ok=True)
+for name, path in (("empty", "sample_data/Al_0co2-1.cif"), ("md", "run.extxyz")):
+    target = cavitas.Trajectory.read(path) if path.endswith(".extxyz") else path
+    cavitas.View(target, cavities=(), link_group="formate").export(f"cards/{name}", player="cards/player")
+cavitas.Controls("formate").export("cards/controls", player="cards/player")
+```
+
+Serve `cards` over HTTP and open the pages in iframes of one page, or in tabs: a turn, pan or zoom in one moves the
+others, and play in any of them, or on the control page, plays all. The control page also moves the frame and the
+rate, turns every card home or down a, b or c, and bonds or frees each of rotation, pan, zoom and the playhead.
+`link=("rotation", "playhead")` shares only those. A shorter run holds its last frame. Two boards on one server keep
+apart with `link_scope="board-7"`, or with `?link_scope=board-7` added to each card's address. A view's
+buttons stay out of sight until the pointer is over it, fading in and out; `chrome_on_hover=False` keeps them shown.
+
 ## A million-atom run
 
 The sample cell tiled $22 \times 22 \times 22$ is 1,107,392 sites. The coordinates go in as an array on disk, read in place, and

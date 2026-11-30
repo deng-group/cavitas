@@ -196,7 +196,7 @@ export function pythonAxes(axes: Settings["axes"], defaults: Settings["axes"]): 
   const given: Record<string, unknown> = {};
   if (axes.anchor !== defaults.anchor || axes.corner !== defaults.corner || axes.anchor === "point") given.at = at;
   if (axes.size !== defaults.size || axes.unit !== defaults.unit) {
-    given.size = axes.unit === "box" ? `${round(axes.size * 100, 2)}%` : axes.size;
+    given.size = axes.unit === "box" ? `${round(axes.size * 100, 2)}%` : axes.unit === "view" ? `${round(axes.size * 100, 2)}vmin` : axes.size;
   }
   if (axes.margin !== defaults.margin) given.margin = axes.margin;
   if (JSON.stringify(axes.labels) !== JSON.stringify(defaults.labels)) {

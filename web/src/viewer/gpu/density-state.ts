@@ -5,7 +5,7 @@ import { drawnSize, type DrawerContext, type FrameView, type Item } from "./draw
 /** Exact dependencies of a retained density overlay. Unknown/moving GPU-only inputs disable reuse. */
 export function densityState(ctx: DrawerContext, items: readonly Item[], view: FrameView): unknown[] | null {
   if (items.some(item => item.points)) return null;
-  const state: unknown[] = [view.finestFields, ...drawnSize(view), view.width, view.height, view.tile?.left, view.tile?.top, ...view.projection.elements];
+  const state: unknown[] = [view.finestFields, ...drawnSize(view), view.width, view.height, view.tile?.left, view.tile?.top, nearOnly(view), ...view.projection.elements];
   const value = (v: unknown): boolean => {
     if (v === null || v === undefined || typeof v !== "object") { state.push(v); return true; }
     if ((v as Texture).isTexture) {
@@ -53,4 +53,9 @@ export function densityState(ctx: DrawerContext, items: readonly Item[], view: F
 
 export function sameDensityState(before: readonly unknown[] | null, after: readonly unknown[] | null): boolean {
   return Boolean(before && after && before.length === after.length && before.every((value, i) => Object.is(value, after[i])));
+}
+
+/** Whether a frame marches the density of the cell under study and its neighbours only: a moving frame drawn smaller (`gl/governor.ts`). */
+export function nearOnly(view: FrameView): boolean {
+  return (view.share ?? 1) < 1;
 }

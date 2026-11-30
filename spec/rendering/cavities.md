@@ -99,6 +99,104 @@
     since v4, in `postprocessing.ts` before), <https://github.com/molstar/molstar/tree/master/src/mol-canvas3d/passes>. B. Golus, "The Quest for
     Very Wide Outlines" (2020), <https://bgolus.medium.com/the-quest-for-very-wide-outlines-ba82ed442cd9>, on brute-force
     tap cost against width and the jump-flood algorithm beyond about ten pixels, which is why the width stops at 8.
+- **Regions and channels drawn as clean, smooth bodies whose shape reads.** *(user, 2026-11-17: "the 3D shader is not
+  good looking either, ie, channel is not clear"; on the channels of the aluminium formate cell: "this looks shit. I
+  want clean looking ones. make it looks premium")*
+  - **A smooth surface.** A large region's surface is the smoothed labels alone. The floor that held every labelled
+    point at least 0.6 inside stood each labelled point at a convex step of an oblique wall out of the smoothed surface,
+    as a stair one grid cell high; it is kept only for a small region (under 27 cells), which it keeps visible
+    (`web/src/viewer/gl/region-fields.ts`, the page's build and the compute passes alike).
+  - **Smooth light.** Shading reads the field through a cubic B-spline (`cubicRead`, `web/src/viewer/surface-shading.ts`),
+    whose slope and curvature are continuous, where the march's interpolant is flat pieces with a kink at every grid
+    cell; eight filtered reads a sample, made at the hit only. The march and the surface it finds are unchanged. The
+    normal is the spline's own slope (`cubicSlope`), not differences of the smooth read.
+  - **A wall is darker where it is enclosed, and denser where it turns from the eye.** Five points along the wall's
+    outward normal, out to 4 Å, are asked how solid they are (`surfaceOcclusion`); a point outside the displayed block
+    or past the cut plane counts as open. An entirely enclosed wall loses 55 % of its light and gains 45 % of the way
+    to opaque. A wall seen edge-on gains 60 % of the way to opaque, by the square of how far it turns away, so the body
+    is clear where it faces the eye and what stands inside it still shows.
+  - **Channels.** The solid cut open by the block shows its own colour, lightened by 12 % (it was lightened by 55 %,
+    which on a white ground left it nearly white). Where a ray leaves the solid it meets a tunnel's wall from behind:
+    that wall is shaded as a wall, with its enclosure and its rim, not as a lighter far side.
+  - **References.** C. Sigg and M. Hadwiger, "Fast third-order texture filtering", *GPU Gems 2* (2005), chapter 20,
+    <https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-20-fast-third-order-texture-filtering>.
+    F. Hernell, P. Ljung and A. Ynnerman, "Local ambient occlusion in direct volume rendering", *IEEE TVCG* 16(4),
+    2010, doi:10.1109/TVCG.2009.45 (occlusion read from the volume around a point). Mol*'s `xrayShaded` opacity by
+    viewing angle,
+    <https://github.com/molstar/molstar/blob/308603c3/src/mol-gl/shader/chunks/common-frag-params.glsl.ts>.
+- **A wall is lined where it turns sharply, and the line can be switched off.** *(user, 2026-11-17: "I wish that the
+  edge of the openings, like any spot with a larger curvature, can have the dark line as well, and there is an option
+  to turn the line on or off")* `regionCrease` (default on; `region_crease=` in Python; Crease lines on the Cavities
+  tab, shown while there is an outline) lines the nearest wall along the crest of any rim tighter than a radius of
+  about 0.7 Å, in the outline's width, colour and opacity.
+  - **Mechanism** *(from design, 2026-11-17)*: the field's second difference along a direction in the wall's tangent
+    plane is that direction's curvature times the field's slope. Four directions give the tangent plane's curvature
+    tensor, whose larger principal curvature and its direction follow in closed form; two more second differences
+    either side along that direction place the crest by a parabola, and the line is drawn within half its width of the
+    crest, with a soft last pixel (`surfaceCrease`). Thirteen smooth reads at a hit, in the fill itself: no buffer, and
+    none along the march.
+  - **Reference.** G. Kindlmann, R. Whitaker, T. Tasdizen and T. Möller, "Curvature-based transfer functions for
+    direct volume rendering: methods and applications", *IEEE Visualization 2003*, doi:10.1109/VISUAL.2003.1250414
+    (curvature of a level surface from the field's derivatives; ridge and valley lines of controlled thickness).
+- **A played step costs the march what a still frame does.** *(user, 2026-11-17: "focus on optimzie the cavity movement
+  animation")* Each frame's smoothed inside-ness is made once, one byte a point, zero wherever that frame and its
+  neighbours in time draw no region (`smoothed`, `web/src/viewer/gl/region-curves.ts`), and kept for the frames around
+  the playhead, so a step forward smooths one new frame and copies three. The march then reads the packed step filtered,
+  two reads a sample; before, every sample looked up the step's two frames' region numbers at four grid points and
+  tested each against what is drawn, twelve reads. The test belongs to the frame, not to the step, so a frame at rest
+  and the steps either side of it hold the same bytes for it.
+- **Shading belongs to the surface engine, not to the cavities.** *(user, 2026-11-17: "consider if this can be applied
+  to other shape as well so that the optimization is really on the rendering engine part. which, engine should be a
+  primary core of the project")* The smooth read, the enclosure and the crease line are `surface-shading.ts`, in GLSL
+  and WGSL from one description; a field surface supplies `surfaceField`, `surfaceSolid` and `surfaceOpen` and takes
+  them. Regions and channels use them on WebGL and WebGPU. Density surfaces do not yet.
+  - **Field reads sit in loops.** A shader compiler that expands every function where it is called keeps one copy of
+    the field read for each call; twenty-six more calls made the WebGL program too large for a software renderer to
+    build. The slope makes its twenty-four reads in one loop and the crease its thirteen in two.
+  - **Status.** Open: a silhouette seen edge-on is toothed at the march step's spacing, in the outline's line; it
+    predates this work, and searching a grazing ray's steps at their quarters did not remove it.
+- **The same picture for less work a pixel.** *(user, 2026-11-17: "Now focus on performance boost. Use aggresive
+  method. Focus on math and gpu optimization")* The surface, its colours and its lines stay what they were (`spec/README.md`:
+  nothing drawn is traded for speed); what changes is the arithmetic that finds and lights them, the same on WebGL and
+  WebGPU. *(mechanisms from design, 2026-11-17)*
+  - **The six-tetrahedron field in two reads, with no sorting** (`tetraRead`, `web/src/viewer/gl/region-sampling.ts`,
+    `web/src/viewer/gpu/shader-region-field.ts`). With a point's three offsets in its grid cube ordered largest, middle,
+    smallest, its tetrahedron's vertices weigh 1 - largest, largest - middle, middle - smallest and smallest. The first
+    two lie along the largest offset's axis from the cube's base corner, the last two along the smallest's into its far
+    corner; each pair is one filtered read on that edge, weighing 1 - middle and middle. Largest and smallest are a
+    maximum and a minimum, so no sample sorts the offsets or builds the four vertices. The interpolant is the one the
+    march had.
+  - **The crossing by chords, not halvings** (`gl/region-material.ts`, `traceSurface` in
+    `web/src/viewer/gpu/shader-surface.ts`). The march keeps how far past the level each sample is, not only which side.
+    The field is a straight line along the ray inside a tetrahedron, so the chord through the last sample outside and
+    the first inside lands on the crossing where the two share one; two reads, each replacing the end on its own side,
+    close on it where they do not (false position;
+    [Press et al., Numerical Recipes, section 9.2](https://numerical.recipes/book.html)). Six halvings read six times to
+    come within a sixty-fourth of a step.
+  - **The normal from the spline's own slope** (`cubicSlope`, `surface-shading.ts`). The cubic B-spline's derivative
+    weighs the four samples along an axis by two negative weights and two positive of equal sums, so the pairing that
+    reads the value in two filtered reads an axis reads the derivative in two as well: eight reads an axis, twenty-four
+    a normal ([Sigg and Hadwiger, GPU Gems 2, chapter 20](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-20-fast-third-order-texture-filtering),
+    on derivative filters). Central differences of the smooth read took forty-eight and were the slope of a field
+    blurred a second time.
+  - **How enclosed a wall is, in one read a point.** The five points along the normal ask a smoothed threshold of the
+    field some way off; each is one filtered read, not the tetrahedron's two.
+  - **A frame with a hidden region is its own field, made on the page** (`drawnField`,
+    `web/src/viewer/gl/region-drawn-field.ts`). Inside-ness is smoothed again from the drawn regions' points alone and
+    a hidden region's points hold nothing. So no sample tests what is drawn (each used to look four grid points up and
+    test each against a bitset), the two-read interpolant and the smooth shading serve every frame, and the wall a
+    hidden neighbour leaves is as smooth as any other, where emptying its points one by one left a stair at every grid
+    step. One more field's bytes for each of the two held frames, only while a region is hidden.
+  - **A ray that meets nothing returns.** After `discard` each program returns at once; whether the rest of a
+    discarded fragment's program still runs is otherwise the compiler's choice.
+  - **Tried and not kept** *(measured on a GPU; the numbers are kept outside the repository)*: a WebGL program of its
+    own for the played step, compiled without the two-frame reads, drew slower than the one program choosing at each
+    read; so did nothing else that only rearranged the same reads (vector sums in place of matrix columns, the slope's
+    reads in nested loops or one, the march loop left by `break`).
+  - **Status.** Open: on WebGL the hit's shading reads cost more than the same arithmetic costs on WebGPU, for a
+    reason not found. WebGL has no empty-space skipping of its own (WebGPU's bricks), so a ray through a large empty
+    block reads every half step. A wall left by a hidden neighbour is smooth but terraced where the two regions met
+    along grid planes, and the crease line follows the terraces.
 - **The Cavities tab shows each mode's own settings.** *(user, 2026-11-07: "these only works for spherical cavities.
   hide them when we are using the fill method")* Style, the outline's width and opacity, hiding the marker behind,
   blending and copies across a face are about spheres and show with Spheres only. The fold's header carries two check
@@ -157,8 +255,9 @@
   - *Coarser drawing for large structures*: a frame's region grid over 1,000,000 points is drawn coarsened by a whole
     factor along every axis, each coarse cell taking the label most of its fine cells carry (`FIELD_POINTS`,
     `drawnLabels`); the reported volumes stay the search's.
-  - *A memory budget*: fields kept are bounded to 512 MiB, least recently used first (`FIELD_BYTES`); packed curves to
-    the last three steps.
+  - *A memory budget*: fields kept are bounded to 96 MiB and the drawn labels they are made from to 48 MiB, least
+    recently used first (`FIELD_BYTES`): the frames around the playhead, 24 frames of the largest field, and a frame
+    left behind is made again if it is played again; packed curves to the last three steps.
   - *Off the page's frame*: coarsening, the needle cut and the field are made in slices of 6 ms on the page, or on the
     GPU, never in one long task.
 - **A progress bar while the frames are searched.** *(user: "a loading bar showing how much frames are searched and
@@ -312,7 +411,7 @@
   the search's probe radius (at least 0.3 Å; in an MD run a CO2 centre reached 0.55–1.2 Å against its 1.65 Å kinetic
   radius), each given to the cavity it reaches by periodic steepest ascent to a continuous peak. The page turns
   each grid once into a field (`web/src/viewer/gl/region-layer.ts`,
-  `fieldOf`: inside-ness smoothed over neighbours, at least 0.6 on a labelled point, beside the region number) and
+  `fieldOf`: inside-ness smoothed over neighbours, at least 0.6 on a labelled point of a small region, beside the region number) and
   marches it along each pixel's ray inside the cell box: the first crossing of the cut level is the surface, coloured
   as its region, lit by the field's gradient, written at its own depth, drawn after every translucent layer, in the
   lead's colour at the cavity opacity. In region mode the spheres draw no fill or rim and keep only their badge in
@@ -387,6 +486,16 @@
   and a badge's path swings less than its sphere's.
 - `web/scripts/region-curve.test.ts`: four frames' inside-ness packed in order, made once, read backwards as their own
   curve, and given up for a frame without regions or grids of another shape.
+- `web/scripts/region-curve.test.ts`: a packed frame is zero where it and its neighbours in time draw no region, a
+  hidden region is left out, and a frame at rest holds the bytes the steps either side hold for it.
+- `web/scripts/check-region-wgsl.mjs`: the region programs validate under naga.
+- `web/scripts/surface-reads.test.ts`: the two-read interpolant equals the four weighed vertices all over the cell, on
+  its faces and where offsets tie; the slope's two reads an axis are the spline's derivative and stay inside their
+  pairs of samples; a field with a region hidden holds nothing at its points, and is the field itself when none is.
+- `web/scripts/surface-engine.check.mjs`: the shared march's crossing against an analytic sphere's.
+- `web/scripts/region-play.bench.mjs <moving.json>`: a still frame, a frame mid-step and the page's time crossing
+  into a step, on WebGL and WebGPU, this build beside a baseline bundle (`BASELINE=`), with a picture of each;
+  `REPEAT=` draws each timed frame several times for a GPU that draws one inside the wait for its completion.
 - `web/scripts/region-curve.test.ts`: the median guard drops a one-frame blip and fills a one-frame hole; a grid over
   the budget is coarsened by majority; needles and fins are cut and a small region kept.
 - `web/scripts/picture-diff.mjs` against a labelled still scene with a

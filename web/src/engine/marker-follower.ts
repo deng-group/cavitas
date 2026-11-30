@@ -120,7 +120,7 @@ export class MarkerFollower<T, D extends MarkerDrawing> {
         label: shape.id, shift: [0, 0, 0], copies: copiesOf(shape.images, [0, 0, 0]),
         fits: shape, anchored: false, onStep: false };
       for (const tag of drawn.labels.tags) {
-        tag.arrival = () => (companion ? 1 : built.strength) * markerArrival(built.drawn.bornAt, performance.now(), this.arrivals);
+        tag.arrival = (now) => (companion ? 1 : built.strength) * markerArrival(built.drawn.bornAt, now, this.arrivals);
       }
       this.standing.set(key, built);
       changed = true;

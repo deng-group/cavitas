@@ -1,5 +1,6 @@
 import { bootValue, onlyRuntime, viewWidth, type Runtime } from "./runtime";
 import type { SceneDocument, Settings } from "../types";
+import { mergedWidgets } from "../settings/widget-sets";
 import { SettingsSchema } from "../settings/schema";
 import type { Remembered } from "./memory";
 import { inPane, livePanes, paneFrames, panesPage, type PanesPage } from "../shell/protocol";
@@ -255,9 +256,20 @@ export function resolveSettings(document: SceneDocument, remembered: Remembered,
     // Python names only the parts of the axis display it changes
     // (`axes="top-right"`), and the rest are the defaults, not whatever this
     // device last had: the call is what reproduces the figure.
-    axes: (explicit.axes ? { ...DEFAULT_SETTINGS.axes, ...explicit.axes } : (canRemember ? shared.axes : undefined) ?? DEFAULT_SETTINGS.axes),
+    // The widget sets are a library this device keeps: the sets a call names join it, and the one it names is in use.
+    widgets: mergedWidgets(canRemember ? shared.widgets : undefined, explicit.widgets) ?? DEFAULT_SETTINGS.widgets,
+    axes: (explicit.axes ? { ...DEFAULT_SETTINGS.axes, ...explicit.axes } : (canRemember ? withShareOfView(shared.axes) : undefined) ?? DEFAULT_SETTINGS.axes),
     // The opt-out is policy rather than a display preference. A document that
     // disables persistence or a user who disabled the saved profile always wins.
     rememberSettings: canRemember && remembered.enabled,
   };
+}
+
+/**
+ * A remembered axis display that holds the old default size, 112 px, was never chosen: it is what every device
+ * saved before the size became a share of the view, so it is read as today's default size.
+ */
+function withShareOfView(axes: Settings["axes"] | undefined): Settings["axes"] | undefined {
+  if (!axes || axes.unit !== "px" || axes.size !== 112) return axes;
+  return { ...axes, unit: DEFAULT_SETTINGS.axes.unit, size: DEFAULT_SETTINGS.axes.size };
 }

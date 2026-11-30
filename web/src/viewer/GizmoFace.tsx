@@ -1,5 +1,6 @@
 import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
-import { arc, AXES, BOX, CENTRE, HEAD_ON, HEAD_SHARE, REACH, ROLL_RING, type Arm, type Handle, type Ring } from "./gizmo";
+import { arc, AXES, BOX, CENTRE, HEAD_ON, ROLL_RING, type Arm, type Handle, type Ring } from "./gizmo";
+import { armFigure, END_ON_RING } from "./gizmo-figure";
 
 /**
  * How an orientation gizmo is drawn: the triad, its rings and its far ends.
@@ -171,81 +172,62 @@ export function GizmoFace({
           ) : null,
         )}
       {order.map(({ axis, arm, index }) => {
-        const head = arm.planar > HEAD_ON;
-        // Seen end on, an axis is the crystallographer's symbol -- a dot in a
-        // ring coming out of the page, a cross in one going into it -- and its
-        // letter moves to the side the other two arms leave free.
-        const away = headOnLabel(arms, index);
-        // Beside an end-on symbol an arm meets its ring: the colour starts on the ring itself, so the two join, and
-        // the pale halo under it stops short of the ring, so it never paints a break across it (user, 2026-11-05:
-        // "make the axis connect proprly despite having the dot").
-        const endOn = arms.some((each) => each.planar <= HEAD_ON);
-        const start = endOn ? END_ON_RING : 0;
         const near = lit({ kind: "ball", axis: index, sign: 1 });
         const bold = guided && near;
-        const halo = bold ? 6.5 : 4.25;
-        const haloStart = endOn ? END_ON_RING + 1 + halo / 2 : 0;
         const other = guided && !near && AXES.some((_, each) => lit({ kind: "ball", axis: each, sign: 1 }));
-        const fullLength = bold ? 9 : 7;
-        const length = Math.min(fullLength, HEAD_SHARE * REACH * arm.planar);
-        const width = ((bold ? 5 : 3.5) * length) / fullLength;
-        const tipX = arm.x - length * arm.unitX;
-        const tipY = arm.y - length * arm.unitY;
-        const sideX = width * -arm.unitY;
-        const sideY = width * arm.unitX;
-        const depthOpacity = 0.62 + (0.38 * (arm.depth + 1)) / 2;
+        // Every number below comes from `armFigure`, which `paintTriad` also writes onto these elements at rest.
+        const figure = armFigure(arms, index, { near, bold, other });
         return (
-          <g key={axis.name} opacity={bold ? 1 : other ? 0.3 : head ? depthOpacity : 1}>
-            {head && (
+          <g key={axis.name} data-arm={index} opacity={figure.opacity}>
+            {figure.head && (
               <>
                 <line
-                  x1={CENTRE + haloStart * arm.unitX}
-                  y1={CENTRE + haloStart * arm.unitY}
-                  x2={tipX}
-                  y2={tipY}
+                  data-part="halo"
+                  x1={figure.halo.x1}
+                  y1={figure.halo.y1}
+                  x2={figure.halo.x2}
+                  y2={figure.halo.y2}
                   stroke={axis.edge}
                   strokeOpacity={0.72}
-                  strokeWidth={halo}
+                  strokeWidth={figure.halo.width}
                   strokeLinecap="round"
                 />
                 <line
-                  x1={CENTRE + start * arm.unitX}
-                  y1={CENTRE + start * arm.unitY}
-                  x2={tipX}
-                  y2={tipY}
+                  data-part="shaft"
+                  x1={figure.shaft.x1}
+                  y1={figure.shaft.y1}
+                  x2={figure.shaft.x2}
+                  y2={figure.shaft.y2}
                   stroke={axis.color}
-                  strokeWidth={bold ? 4 : 2.5}
+                  strokeWidth={figure.shaft.width}
                   strokeLinecap="round"
                 />
               </>
             )}
-            {head ? (
+            {figure.head ? (
               <polygon
                 data-handle={`ball-${index}`}
-                points={`${arm.x},${arm.y} ${tipX + sideX},${tipY + sideY} ${tipX - sideX},${tipY - sideY}`}
+                data-part="head"
+                points={figure.points}
                 fill="none"
                 stroke={axis.color}
                 strokeWidth={near ? 2 : 1.5}
                 strokeLinejoin="round"
               />
             ) : (
-              <g data-handle={`ball-${index}`} data-facing={arm.depth >= 0 ? "out" : "in"}>
-                <circle cx={arm.x} cy={arm.y} r={END_ON_RING} fill="none" stroke={axis.color} strokeWidth={near ? 2 : 1.5} />
-                {arm.depth >= 0 ? (
-                  <circle cx={arm.x} cy={arm.y} r={1.6} fill={axis.color} />
+              <g data-handle={`ball-${index}`} data-facing={figure.facing}>
+                <circle data-part="end" cx={arm.x} cy={arm.y} r={END_ON_RING} fill="none" stroke={axis.color} strokeWidth={near ? 2 : 1.5} />
+                {figure.facing === "out" ? (
+                  <circle data-part="dot" cx={arm.x} cy={arm.y} r={1.6} fill={axis.color} />
                 ) : (
-                  <path
-                    d={`M${arm.x - 2.8} ${arm.y - 2.8}L${arm.x + 2.8} ${arm.y + 2.8}M${arm.x - 2.8} ${arm.y + 2.8}L${arm.x + 2.8} ${arm.y - 2.8}`}
-                    stroke={axis.color}
-                    strokeWidth={1.5}
-                    strokeLinecap="round"
-                  />
+                  <path data-part="cross" d={figure.cross} stroke={axis.color} strokeWidth={1.5} strokeLinecap="round" />
                 )}
               </g>
             )}
             <text
-              x={head ? arm.x + 9 * arm.unitX : arm.x + 13 * away.x}
-              y={(head ? arm.y + 9 * arm.unitY : arm.y + 13 * away.y) + 4}
+              data-part="label"
+              x={figure.label.x}
+              y={figure.label.y}
               fill={axis.color}
               fontFamily="ui-sans-serif, system-ui, sans-serif"
               fontSize={labelSize}
@@ -298,21 +280,3 @@ export function GizmoFace({
   );
 }
 
-/** The radius of the ring an axis seen end on is drawn as, in `BOX` units. */
-const END_ON_RING = 5.5;
-
-/**
- * Which way an end-on axis's letter stands from its symbol: away from where
- * the other two arms point, so it never sits on one of them.
- */
-function headOnLabel(arms: readonly Arm[], index: number): { x: number; y: number } {
-  let x = 0;
-  let y = 0;
-  arms.forEach((arm, other) => {
-    if (other === index) return;
-    x += arm.unitX;
-    y += arm.unitY;
-  });
-  const length = Math.hypot(x, y);
-  return length > 1e-6 ? { x: -x / length, y: -y / length } : { x: 0.7071, y: 0.7071 };
-}

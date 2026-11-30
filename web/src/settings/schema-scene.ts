@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DEFAULT_LIGHT } from "./constants";
 
 import { AxesSchema } from "./schema-layout";
+import { WidgetsSchema } from "./widget-sets";
 import { figure, opening, live } from "./scope";
 export const sceneFields = {
 /** How hard the light falls across the structure. See `RenderStyle`. */
@@ -125,6 +126,8 @@ scroll: live.machine(z.enum(["auto", "zoom", "pan"]).default("auto")),
   rotateAbout: live.machine(z.enum(["center", "pointer"]).default("center")),
 /** Whether turning two fingers on a touch screen rolls the scene. */
   twist: live.machine(z.boolean().default(true)),
+  /** Pulling an outer edge of the cell box out repeats the cell that way, and pushing it in takes a cell back (user, 2026-11-24: "make this option closable in setting, default on"). */
+  dragCellEdges: live.machine(z.boolean().default(true)),
 axes: live.scene(AxesSchema),
 /**
    * Whether each atom is drawn with a contour around its own silhouette.
@@ -139,6 +142,11 @@ axes: live.scene(AxesSchema),
   // one setting here that adds edges to the picture rather than taking them
   // away, which is the opposite of what everything else in this file is for.
   showOutline: live.scene(z.boolean().default(false)),
+/**
+   * Whether the opaque picture is darkened where its surfaces hide the sky from one another: ambient occlusion,
+   * drawn by WebGPU's shared effects stage (`gpu/screen-effects.ts`). Off until asked for (user, 2026-11-29).
+   */
+  ambientOcclusion: live.scene(z.boolean().default(false)),
 /**
    * How dense the depth haze is, as a density rather than a distance.
    *
@@ -197,6 +205,13 @@ spin: figure.scene(z.boolean().default(false)),
   imageMargin: live.scene(z.number().min(0).max(200).default(8)),
 /** Widen a cropped picture so the lattice box stands in its middle, left to right. */
   centerBox: live.scene(z.boolean().default(false)),
+/**
+   * The settings that stand on the scene as controls of their own: named sets of them, one in use, each widget a
+   * setting's key and its cell on the scene's grid (`settings/widget-sets.ts`). The user's or an agent's choice of what
+   * stays one press away (`widgets=["cavity_mode", "fog"]` from Python). It is this window's, like the panel, so it
+   * never reaches another viewer. A key this build does not know is kept and not drawn.
+   */
+  widgets: live.machine(WidgetsSchema),
 panelOpen: opening.machine(z.boolean().default(true)),
 panelWidth: opening.machine(z.number().default(400)),
 showPanelToggle: opening.machine(z.boolean().default(true)),
@@ -222,4 +237,13 @@ showPanelToggle: opening.machine(z.boolean().default(true)),
    * `setChrome` writes it too. Nothing about the scene changes.
    */
   showChrome: figure.machine(z.boolean().default(true)),
+/**
+   * Whether the controls stand out of the way until the pointer is over the scene.
+   *
+   * On, the buttons, the frame rail, the widgets and an open list or panel fade out when the pointer leaves the
+   * picture and fade back in when it returns (or a control takes the keyboard's focus), as the full-screen mode's do;
+   * the caption and the axis key stay. A board of many small cards shows its structures and not a row of buttons on
+   * each. On by default (user, 2026-11-23); `chrome_on_hover=False` keeps the controls shown.
+   */
+  chromeOnHover: figure.machine(z.boolean().default(true)),
 };

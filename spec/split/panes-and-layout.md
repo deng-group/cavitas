@@ -27,10 +27,10 @@
   default share same width, same size)"; replaces the 2026-09-24 rule that the
   leftmost pane was wider by the rail.)* When the leftmost pane is too narrow,
   its prev/next arrows are hidden. *(user, 2026-09-24)*
-- **A narrow pane's panel.** Under 40rem of free band, the panel fills the whole
-  band, right of the rail and up to the pane's top, and the page hides its row
-  except for the list button. At 40rem or more it is the usual floating card.
-  *(user, 2026-09-24)*
+- **A narrow pane's panel.** Where a floating card would not fit the free band (`covers`, `spec/panel/card-or-cover.md`),
+  the panel fills the whole band, right of the rail and up to the pane's top, and the page hides its row
+  except for the list button. Otherwise it is the usual floating card.
+  *(user, 2026-09-24; the rule since 2026-11-26)*
 - **No button moves when a panel opens or closes.** The sheet's close button
   stands exactly where the toggle stood. *(user, 2026-09-24)*
 - **What appears goes to the end of the corner's row.** The interpolated

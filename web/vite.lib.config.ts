@@ -6,7 +6,8 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss()],
-  resolve: { alias: [{ find: /^\.\/composer-worker-factory$/, replacement: resolve(import.meta.dirname, "src/state/composer-worker-factory.lib.ts") }] },
+  resolve: { alias: [{ find: /^\.\/composer-worker-factory$/, replacement: resolve(import.meta.dirname, "src/state/composer-worker-factory.lib.ts") },
+    { find: /^\.\/piece-fetch-worker-factory$/, replacement: resolve(import.meta.dirname, "src/state/piece-fetch-worker-factory.lib.ts") }] },
   build: {
     outDir: "dist-lib",
     lib: { entry: { index: "src/index.ts", react: "src/react/index.ts" }, formats: ["es"], fileName: (_format, name) => `${name}.js` },

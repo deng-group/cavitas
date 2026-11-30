@@ -15,6 +15,7 @@ from pymatgen.core import Structure
 from .correspondence import SequenceCutWarning, correspond, fit_rigid
 from .frame_motion import unit_travel
 from ..site_arrays import held_coordinates
+from .records import RECORDS_FROM_SITES
 from ..topology import periodic_topology
 
 
@@ -110,11 +111,25 @@ def _rows_sharing(low, high):
 
     A site that never moves -- every site of a run streamed from its first
     frame -- has one bound, and holding it twice is a list and three floats a
-    site for nothing.
+    site for nothing. A large scene keeps them as arrays (:func:`_arrays_sharing`).
     """
+    if len(low) >= RECORDS_FROM_SITES:
+        return _arrays_sharing(low, high)
     lows, highs = low.tolist(), high.tolist()
     alike = (low.view(np.uint64) == high.view(np.uint64)).all(axis=1).tolist()
     return lows, [first if same else second for first, second, same in zip(lows, highs, alike)]
+
+
+def _arrays_sharing(low, high):
+    """A large scene's bounds as the arrays they are, one array where every row of both holds the same bits.
+
+    As lists they were five Python objects a site: 340 MB at a million sites for the two pairs, held by the document
+    for as long as it is served. The codec packs an array as it packs the list (`document_codec.pack_context`), and a
+    large document is never written as JSON unpacked.
+    """
+    same = low.shape == high.shape and np.array_equal(
+        np.ascontiguousarray(low).view(np.uint8), np.ascontiguousarray(high).view(np.uint8))
+    return low, (low if same else high)
 
 
 def occupied_image(positions, lattice):
@@ -262,8 +277,9 @@ def _prepare_run(documents, structures, topologies, matches, start):
 
 def prepare_trajectory(document, frames):
     context = envelope(frames.positions, np.asarray(frames.reference.lattice.matrix), frames.rigid_units)
-    context.update(id=hashlib.sha256(frames.positions.tobytes()).hexdigest()[:20], index=0,
-                   tracks=list(range(frames.site_count)), required=[])
+    # A large scene's tracks are an array, as its bounds are (`_arrays_sharing`): a list was 42 MB at a million sites.
+    tracks = np.arange(frames.site_count) if frames.site_count >= RECORDS_FROM_SITES else list(range(frames.site_count))
+    context.update(id=hashlib.sha256(frames.positions.tobytes()).hexdigest()[:20], index=0, tracks=tracks, required=[])
     for bond in document["crossBonds"]:
         context["required"].extend([
             {"site": bond["end"], "image": bond["image"]},

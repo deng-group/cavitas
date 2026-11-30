@@ -1,18 +1,21 @@
 /** Build and read the geometry shared by drawing and culling. */
-import { ATOM_TEXELS, BOND_TEXELS } from "../gl/instances";
-import { BASE, BLOCK, positionsAt } from "./shader-common";
-const SITES = BASE + positionsAt(3) + /* wgsl */ `
+import { BASE, BLOCK, positionsAt, positionsOne } from "./shader-common";
+/**
+ * A row's shape from its row and its sites' positions, in the mesh's own space: what the shape pass stores, and what a
+ * draw computes itself for a group whose shapes are not stored (`Group.flags` bit 2). Reads `rows`, `group` and the
+ * positions.
+ */
+export const SITE_SHAPES = /* wgsl */ `
 fn viewOf(p: vec3f) -> vec4f { return group.modelView * vec4f(p, 1.0); }
 
 // The size rule and grow are the reader's, as the size rule depends on the zoom.
 fn atomShapeOf(row: u32) -> vec4f {
-  let slot = row * ${ATOM_TEXELS}u;
-  let placed = rows[slot];
-  var radius = rows[slot + 1u].x;
+  let placed = atomTexel(row, 0u);
+  var radius = atomTexel(row, 1u).x;
   let site = siteAt(placed.x);
   if (group.siteRadius > 0.5) { radius = max(0.0, radius + siteSample(placed.x + 1.0).x); }
   // An atom with no opacity (a layer's visibility channel) is absent, as in gl/imposters.ts: it hides nothing behind it.
-  return vec4f(site.xyz + placed.yzw, select(ABSENT, radius, shownPresenceOf(site) > 0.0 && rows[slot + 2u].x > 0.0));
+  return vec4f(site.xyz + placed.yzw, select(ABSENT, radius, shownPresenceOf(site) > 0.0 && atomTexel(row, 2u).x > 0.0));
 }
 
 fn buriedIn(atom: f32, aside: f32, r: f32) -> f32 { return sqrt(max(atom * atom - (aside + r) * (aside + r), 0.0)); }
@@ -23,9 +26,8 @@ fn shownOf(fractions: vec2f, covers: vec2f, whole: vec3f, wholeEnd: vec3f, aside
   return vec2f(max(fractions.x, buried.x / span), min(fractions.y, 1.0 - buried.y / span));
 }
 fn stickShapeOf(row: u32) -> array<vec4f, 4> {
-  let slot = row * ${BOND_TEXELS}u;
-  let joins = rows[slot]; let near = rows[slot + 1u]; let far = rows[slot + 2u];
-  let nearLook = rows[slot + 3u]; let farLook = rows[slot + 4u]; let guide = rows[slot + 5u]; let covers = rows[slot + 6u];
+  let joins = bondTexel(row, 0u); let near = bondTexel(row, 1u); let far = bondTexel(row, 2u);
+  let nearLook = bondTexel(row, 3u); let farLook = bondTexel(row, 4u); let guide = bondTexel(row, 5u); let covers = bondTexel(row, 6u);
   let lateral = near.w;
   let first = siteAt(joins.x); let second = siteAt(joins.y);
   let whole = first.xyz + near.xyz;
@@ -47,6 +49,8 @@ fn stickShapeOf(row: u32) -> array<vec4f, 4> {
     vec4f(shift, select(0.0, lateral, lanes)));
 }
 `;
+
+const SITES = BASE + positionsAt(3) + SITE_SHAPES;
 
 /** Each row's shape, once a frame, for the draws and the culling test to read (`ATOM_SHAPE`, `STICK_SHAPE`). */
 export const SHAPE = SITES + /* wgsl */ `
@@ -168,13 +172,27 @@ struct SurfaceOut {
   @location(0) normal: vec3f,
   @location(1) viewZ: f32,
   @location(2) color: vec3f,
+  // Its point in the mesh's own space, for a far copy's part left out while a moving frame is drawn smaller.
+  @location(3) place: vec3f,
 };
 fn triple(at: u32) -> vec3f { return vec3f(vertices[at], vertices[at + 1u], vertices[at + 2u]); }
+// A compact followed hull's corner (gpu/hull-corners.ts, packing 4), drawn indexed: its site moved by its offset, read
+// from the offset table. Its face's normal is taken in the fragment (surfaceColour).
+fn compactCorner(corner: u32) -> vec3f {
+  let at = 4u + 4u * u32(vertices[1]) + 2u * corner;
+  return siteAt(vertices[at]).xyz + triple(4u + 4u * u32(vertices[at + 1u]));
+}
 @vertex fn surfaceVertex(@builtin(vertex_index) index: u32) -> SurfaceOut {
   let stride = select(select(select(3u, 6u, group.packing == 1u), 19u, group.packing == 2u), 9u, group.packing == 3u);
   let base = index * stride;
-  var position = triple(base);
-  var normal = select(vec3f(0.0, 0.0, 1.0), triple(base + 3u), group.packing >= 1u);
+  var position = vec3f(0.0);
+  var normal = vec3f(0.0, 0.0, 1.0);
+  if (group.packing == 4u) {
+    position = compactCorner(index);
+  } else {
+    position = triple(base);
+    normal = select(vec3f(0.0, 0.0, 1.0), triple(base + 3u), group.packing >= 1u);
+  }
   if (group.packing == 2u && group.useSites > 0.5) {
     let sites = triple(base + 6u);
     let a = siteAt(sites.x).xyz + triple(base + 9u);
@@ -189,9 +207,14 @@ fn triple(at: u32) -> vec3f { return vec3f(vertices[at], vertices[at + 1u], vert
   let clip = frame.projection * view;
   var out: SurfaceOut;
   out.clip = onTile(vec4f(clip.xy, (clip.z + clip.w) * 0.5, clip.w));
+  // A far copy's triangle or line, judged by its first corner's place in a static mesh, is left before it reaches a pixel.
+  let corners = select(3u, 2u, group.packing == 0u);
+  if (group.packing != 2u && group.packing != 4u && farCopy(triple((index / corners) * corners * stride))) { out.clip = vec4f(2.0, 2.0, 2.0, 1.0); }
   out.normal = normalize((group.modelView * vec4f(normal, 0.0)).xyz);
   out.viewZ = view.z;
-  out.color = select(group.tint, triple(base + 6u), group.packing == 3u);
+  out.place = position;
+  out.color = group.tint;
+  if (group.packing == 3u) { out.color = triple(base + 6u); }
   return out;
 }
 struct Painted { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
@@ -201,33 +224,63 @@ fn hazed(color: vec3f, viewDepth: f32) -> vec3f {
   let t = clamp((viewDepth - group.fogNear) / span, 0.0, 1.0) * group.fogLevel;
   return mix(color, group.fogColor, 1.0 - exp(-t * t));
 }
-@fragment fn surfaceFragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Painted {
-  let raw = max(dot(select(-1.0, 1.0, front) * normalize(in.normal), group.lightDirection), 0.0);
+// A plane's normal in view space from the screen-space derivatives of its points in the mesh's own space, turned to
+// face the eye: the normal by the triangle's corners turned by the side it shows, within rounding, as a triangle shows
+// its front exactly where that normal faces the eye.
+fn facingNormal(place: vec3f) -> vec3f {
+  let normal = (group.modelView * vec4f(cross(dpdx(place), dpdy(place)), 0.0)).xyz;
+  let toEye = select(vec3f(0.0, 0.0, 1.0), -(group.modelView * vec4f(place, 1.0)).xyz, isPerspective());
+  return select(-normal, normal, dot(normal, toEye) >= 0.0);
+}
+// A surface's lit, hazed colour, or nothing for a far copy's part left out.
+fn surfaceColour(in: SurfaceOut, front: bool) -> vec4f {
+  // Derivatives are taken before any fragment may be discarded.
+  let derived = facingNormal(in.place);
+  if (farCopy(in.place)) { discard; }
+  var facing = select(-1.0, 1.0, front) * normalize(in.normal);
+  if (group.packing == 4u && dot(derived, derived) > 0.0) { facing = normalize(derived); }
+  let raw = max(dot(facing, group.lightDirection), 0.0);
   let lit = mix(in.color, group.tint, group.tinted) * (group.lightFloor + raw * (1.0 - group.lightFloor));
-  return Painted(vec4f(hazed(lit, -in.viewZ), group.opacity), depthOf(vec3f(0.0, 0.0, in.viewZ)));
+  return vec4f(hazed(lit, -in.viewZ), group.opacity);
+}
+fn lineColour(in: SurfaceOut) -> vec4f {
+  if (farCopy(in.place)) { discard; }
+  return vec4f(hazed(group.tint, -in.viewZ), group.opacity);
+}
+@fragment fn surfaceFragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Painted {
+  return Painted(surfaceColour(in, front), depthOf(vec3f(0.0, 0.0, in.viewZ)));
 }
 @fragment fn lineFragment(in: SurfaceOut) -> Painted {
-  return Painted(vec4f(hazed(group.tint, -in.viewZ), group.opacity), depthOf(vec3f(0.0, 0.0, in.viewZ)));
+  return Painted(lineColour(in), depthOf(vec3f(0.0, 0.0, in.viewZ)));
 }
+// The same under an orthographic camera, the depth left to the rasteriser: there depthOf is the affine map of view depth
+// the rasteriser interpolates, so the two differ by rounding alone, and hidden fragments are rejected before shading.
+@fragment fn surfaceFragmentPlanar(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  return surfaceColour(in, front);
+}
+@fragment fn lineFragmentPlanar(in: SurfaceOut) -> @location(0) vec4f { return lineColour(in); }
 `;
 
-/** The shapes, read back as the draws and the culling test want them. */
-export const STORED = BASE + /* wgsl */ `
-@group(0) @binding(3) var<storage, read> shapes: array<vec4f>;
+/**
+ * A row's shape in view space as the draws and the culling test want it, from its shape in the mesh's own space (stored
+ * or just computed): what every reader of shapes shares.
+ */
+export const SHAPES_VIEWED = /* wgsl */ `
 fn viewed(p: vec3f) -> vec3f { return (group.modelView * vec4f(p, 1.0)).xyz; }
 // An atom under the size rule at this zoom is drawn with radius 0, which is not drawn.
-fn atomWhole(row: u32) -> AtomShape {
-  let stored = shapes[row * ATOM_SHAPE];
+fn atomWholeFrom(stored: vec4f) -> AtomShape {
   let centre = viewed(stored.xyz);
-  let small = stored.w < group.hideBelow * pixelAt(centre.z);
+  var small = stored.w < group.hideBelow * pixelAt(centre.z);
+  // A far copy's marker or contour is left out, its atom kept from 1.5 drawn pixels of radius.
+  if (farCopy(stored.xyz)) { small = small || (group.flags & 4u) != 0u || group.backFace > 0.5 || stored.w < 1.5 * pixelAt(centre.z); }
   return AtomShape(centre, select(0.0, drawnRadius(stored.w), !small));
 }
 // An atom the splat pass draws (gpu/splat.ts) has no quad.
 fn splats(shape: AtomShape) -> bool {
   return group.splatBelow > 0.0 && shape.radius > 0.0 && shape.radius <= group.splatBelow * pixelAt(shape.centre.z);
 }
-fn atomShape(row: u32) -> AtomShape {
-  let whole = atomWhole(row);
+fn atomShapeFrom(stored: vec4f) -> AtomShape {
+  let whole = atomWholeFrom(stored);
   return AtomShape(whole.centre, select(whole.radius, 0.0, splats(whole)));
 }
 // The view-space point at the centre of a fragment's pixel, whatever point in the pixel the rasterizer reports: every
@@ -246,14 +299,17 @@ fn centreOf(position: vec4f) -> vec2f {
   return vec2f((ndc.x - P[3][0]) / P[0][0], (ndc.y - P[3][1]) / P[1][1]);
 }
 // A lane no third atom fixes is turned by the camera: spread across the screen, so a double bond reads as two.
-fn stickShape(row: u32) -> StickShape {
-  let a = shapes[row * STICK_SHAPE]; let b = shapes[row * STICK_SHAPE + 1u];
-  let at = shapes[row * STICK_SHAPE + 2u]; let lane = shapes[row * STICK_SHAPE + 3u];
+fn stickShapeFrom(row: u32, a: vec4f, b: vec4f, at: vec4f, lane: vec4f) -> StickShape {
+  var covers = vec2f(0.0);
+  if (isPerspective()) { covers = bondTexel(row, 6u).xy; }
+  return stickShapeWith(covers, a, b, at, lane);
+}
+// The same from the radii its ends' atoms cover (its texel 6), read only under perspective: a listed row's record names them.
+fn stickShapeWith(covers: vec2f, a: vec4f, b: vec4f, at: vec4f, lane: vec4f) -> StickShape {
   var start = viewed(a.xyz); var end = viewed(b.xyz);
   var shown = at.zw;
   // Under perspective an atom reaching the camera's plane has no quad that bounds it, so nothing is trimmed into it.
   if (isPerspective()) {
-    let covers = rows[row * ${BOND_TEXELS}u + 6u];
     if (-start.z <= BOUNDED * covers.x) { shown.x = at.x; }
     if (-end.z <= BOUNDED * covers.y) { shown.y = at.y; }
   }
@@ -282,8 +338,30 @@ fn stickShape(row: u32) -> StickShape {
   out.radius = a.w;
   out.present = b.w;
   // Judged at its nearer end, as cylinderMaterial does.
-  out.drawn = !(group.stickRadius < group.hideBelow * pixelAt(max(out.start.z, out.end.z))) && shown.x < shown.y;
+  out.drawn = !(group.stickRadius < group.hideBelow * pixelAt(max(out.start.z, out.end.z))) && shown.x < shown.y && !farCopy((a.xyz + b.xyz) * 0.5);
   return out;
 }
 `;
 
+/** The shapes, read back from the shape pass's store as the draws and the culling test want them. */
+export const STORED = BASE + /* wgsl */ `
+@group(0) @binding(3) var<storage, read> shapes: array<vec4f>;
+` + SHAPES_VIEWED + /* wgsl */ `
+fn atomWhole(row: u32) -> AtomShape { return atomWholeFrom(shapes[row * ATOM_SHAPE]); }
+fn atomShape(row: u32) -> AtomShape { return atomShapeFrom(shapes[row * ATOM_SHAPE]); }
+fn stickShape(row: u32) -> StickShape {
+  return stickShapeFrom(row, shapes[row * STICK_SHAPE], shapes[row * STICK_SHAPE + 1u], shapes[row * STICK_SHAPE + 2u], shapes[row * STICK_SHAPE + 3u]);
+}
+`;
+
+/**
+ * The shapes computed where they are read, from the rows and the one position buffer at binding `binding` (the shared
+ * positions stage's blend, or a still frame): what the engine's culling test reads, no shape stored.
+ */
+export const computedShapes = (binding: number): string => BASE + positionsOne(binding) + SITE_SHAPES + SHAPES_VIEWED + /* wgsl */ `
+fn atomShape(row: u32) -> AtomShape { return atomShapeFrom(atomShapeOf(row)); }
+fn stickShape(row: u32) -> StickShape {
+  let shape = stickShapeOf(row);
+  return stickShapeFrom(row, shape[0], shape[1], shape[2], shape[3]);
+}
+`;

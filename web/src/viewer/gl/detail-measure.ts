@@ -2,6 +2,7 @@
 
 import { recordWork } from "../../lib/probe";
 import { DetailContext } from "./detail-context";
+import { boxRangeFor } from "./detail-box-range";
 export function detailMeasure(ctx: DetailContext) {
   let spans = new Float64Array(0);
   const place = new Float64Array(3);
@@ -29,6 +30,7 @@ export function detailMeasure(ctx: DetailContext) {
       bounds[brick * 6 + 3] = bounds[brick * 6 + 4] = bounds[brick * 6 + 5] = -Infinity;
     }
     const data = ctx.positions.data[slot];
+    recordWork("measureWalks", 1);
     for (let site = 0; site < ctx.sites; site += 1) {
       const at = ctx.siteBrickOf[site] * 6;
       const x = data[site * 4];
@@ -60,22 +62,23 @@ export function detailMeasure(ctx: DetailContext) {
     const key = `${weights.join(",")}|${ctx.measured.join(",")}`;
     if (key === ctx.combined) return false;
     ctx.combined = key;
-    for (let brick = 0; brick < ctx.siteBricks; brick += 1) {
-      const at = brick * 6;
-      for (let axis = 0; axis < 3; axis += 1) {
-        let low = 0;
-        let high = 0;
-        for (let slot = 0; slot < 4; slot += 1) {
-          const weight = weights[slot];
-          if (weight === 0) continue;
-          const bounds = ctx.slotBounds[slot];
-          const a = weight * bounds[at + axis];
-          const b = weight * bounds[at + 3 + axis];
-          low += Math.min(a, b);
-          high += Math.max(a, b);
+    recordWork("measureCombined", ctx.siteBricks);
+    // Slot by slot over every brick, each axis's interval scaled by the weight and flipped below zero: the same sums,
+    // in the same order, as brick by brick, in a loop the engine keeps tight.
+    const combined = ctx.siteBounds;
+    const end = ctx.siteBricks * 6;
+    const slotBounds = ctx.slotBounds;
+    combined.fill(0, 0, end);
+    for (let slot = 0; slot < 4; slot += 1) {
+      const weight = weights[slot];
+      if (weight === 0) continue;
+      const bounds = slotBounds[slot];
+      for (let at = 0; at < end; at += 6) {
+        for (let axis = at; axis < at + 3; axis += 1) {
+          const a = weight * bounds[axis];
+          const b = weight * bounds[axis + 3];
+          if (a < b) { combined[axis] += a; combined[axis + 3] += b; } else { combined[axis] += b; combined[axis + 3] += a; }
         }
-        ctx.siteBounds[at + axis] = low;
-        ctx.siteBounds[at + 3 + axis] = high;
       }
     }
     return true;
@@ -152,6 +155,15 @@ export function detailMeasure(ctx: DetailContext) {
     return value;
   }
 
+  /**
+   * How far the drawn atoms can reach along one direction, read from the brick boxes alone (the stream's tile boxes,
+   * `measureSlot`): the largest far wall and the smallest near wall over every brick that holds atoms. It contains the
+   * exact range of `depthRange` and differs from it by at most one brick box's extent along the direction, and it reads
+   * no position. Searched by brick groups (`gl/detail-box-range.ts`), so a played frame combines a few hundred group
+   * boxes and a few groups' bricks, not every brick (`spec/rendering/md60.md`).
+   */
+  const boxRange = boxRangeFor(ctx);
+
   function brickAtomCount(brick: number): number {
     return ctx.brickAtoms[brick];
   }
@@ -159,6 +171,7 @@ return {
     measureSlot: { enumerable: true, get: () => measureSlot },
     measure: { enumerable: true, get: () => measure },
     depthRange: { enumerable: true, get: () => depthRange },
+    boxRange: { enumerable: true, get: () => boxRange },
     brickAtomCount: { enumerable: true, get: () => brickAtomCount }
 };
 }

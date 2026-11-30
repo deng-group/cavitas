@@ -6,6 +6,12 @@ import { drawerSetup } from "./drawer-setup";
 import { drawerResources } from "./drawer-resources";
 import { drawerEncode } from "./drawer-encode";
 import { drawerHandle } from "./drawer-handle";
+import { drawerTargets } from "./drawer-targets";
+import { drawerPresent } from "./drawer-present";
+import { drawerEngine } from "./drawer-engine";
+import { drawerUniforms } from "./drawer-uniforms";
+import { screenEffectsFor } from "./screen-effects";
+import { hullDrawsFor } from "./hull-cull";
 export type { Item, FrameView, Timing, Drawer } from "./drawer-context";
 
 export async function drawerFor(canvas: HTMLCanvasElement, redraw: () => void = () => undefined): Promise<Drawer | null> {
@@ -14,8 +20,15 @@ export async function drawerFor(canvas: HTMLCanvasElement, redraw: () => void = 
   if (!setup) return null;
   Object.defineProperties(ctx, setup);
   Object.defineProperties(ctx, drawerResources(ctx));
+  Object.defineProperties(ctx, drawerUniforms(ctx));
+  Object.defineProperties(ctx, await drawerEngine(ctx));
+  Object.defineProperties(ctx, drawerTargets(ctx));
+  Object.defineProperties(ctx, drawerPresent(ctx));
   Object.defineProperties(ctx, drawerEncode(ctx));
   ctx.regions = new Regions(ctx);
+  ctx.effects = screenEffectsFor(ctx);
+  ctx.hulls = hullDrawsFor(ctx);
   ctx.density = null;
+  ctx.farVolume = null;
   return drawerHandle(ctx);
 }

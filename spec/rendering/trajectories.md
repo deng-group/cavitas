@@ -163,10 +163,11 @@
   been moving (at least the two frames the next gap's curve reads, sixteen chunks at most: at one frame a chunk,
   past 5.6 M sites, one chunk left M4 waiting on frame 2 for good, 2026-10-23), for the groups drawn in
   detail, plus one pyramid block a level and the composed frames: never under
-  256 MiB, never over 1 GiB. **A looping run whose every chunk fits under
-  1 GiB is held whole** (`holdsWholeRun`), so every pass after the first
-  plays from what is held: M2 holds 601 MB against a 729 MB bound and asks
-  for nothing more. Until 2026-10-21 the bound at rest was 357 MB, five of
+  256 MiB, never over the device's ceiling (a sixteenth of `navigator.deviceMemory`, between 256 MiB and 1 GiB,
+  `state/stream-limits.ts`; 1 GiB on every device before 2026-11-29). **A looping run whose every chunk fits under
+  that ceiling is held whole** (`holdsWholeRun`), so every pass after the first
+  plays from what is held: M2 holds about 530 MB against a 729 MB bound on a 16 GB machine and asks
+  for nothing more; under 16 GB it replays from the frame store. Until 2026-10-21 the bound at rest was 357 MB, five of
   its eight chunks, so each pass fetched again what the last had dropped. A loop the browser's store keeps whole is
   asked for as the page opens; a window read back from the store was measured and could not be fed (`frame-cache.md`). Composed frames are six, fewer for a large run
   (64 MiB of them), never under four, since a curve reads four.

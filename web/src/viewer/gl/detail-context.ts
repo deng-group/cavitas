@@ -101,6 +101,8 @@ export interface Detail {
   full(): void;
   /** The largest and smallest `direction · centre` over every drawn atom. */
   depthRange(dx: number, dy: number, dz: number): { front: number; back: number } | null;
+  /** The same from the brick boxes alone: contains `depthRange`, wider by at most a brick, reading no position. */
+  boxRange(dx: number, dy: number, dz: number): { front: number; back: number } | null;
   /** How many atom rows the scene draws, which decides who measures the fog. */
   readonly atoms: number;
   /**
@@ -174,6 +176,7 @@ export interface DetailContext {
   measureSlot: (slot: number) => void;
   measure: () => boolean;
   depthRange: (dx: number, dy: number, dz: number) => { front: number; back: number; } | null;
+  boxRange: (dx: number, dy: number, dz: number) => { front: number; back: number; } | null;
   brickAtomCount: (brick: number) => number;
   listedLevels: Uint8Array<ArrayBufferLike> | null;
   full: () => void;

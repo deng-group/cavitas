@@ -181,26 +181,44 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
 }
 
 /**
- * Drawn atoms found by site and image: `add` numbers each from 0, `imageOf`
- * says where each stands, and `find` walks a site's own atoms, the latest
- * first. A million sites stand in a handful of images, so a walk is short, and
- * nothing is made per atom: a map keyed by site and image cost its growth and
- * a boxed number a key.
+ * Drawn atoms found by site and image: `add` numbers each from 0, `imageOf` says where each stands, and `find` gives the latest number added for a site at an image. An open-addressed table in typed arrays keyed by the site and the image's three indices: one probe whatever the scene's shape, a million sites in a few images or a small cell repeated thousands of times (a walk along a site's own atoms cost the square of its images there), and nothing is made per atom.
  */
-function placements(sites: number, imageOf: (place: number) => readonly number[]) {
-  const latest = new Int32Array(sites).fill(-1);
-  const before: number[] = [];
+function placements(_sites: number, imageOf: (place: number) => readonly number[]) {
+  let size = 1 << 12;
+  let keys = new Int32Array(4 * size);
+  let values = new Int32Array(size).fill(-1);
+  let count = 0;
+  const slot = (site: number, x: number, y: number, z: number) => {
+    let h = Math.imul(site, 0x9e3779b1) ^ Math.imul(x, 0x85ebca77) ^ Math.imul(y, 0xc2b2ae3d) ^ Math.imul(z, 0x27d4eb2f);
+    h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
+    return h & (size - 1);
+  };
+  const put = (site: number, x: number, y: number, z: number, place: number) => {
+    for (let s = slot(site, x, y, z); ; s = (s + 1) & (size - 1)) {
+      if (values[s] < 0 || (keys[4 * s] === site && keys[4 * s + 1] === x && keys[4 * s + 2] === y && keys[4 * s + 3] === z)) {
+        keys[4 * s] = site; keys[4 * s + 1] = x; keys[4 * s + 2] = y; keys[4 * s + 3] = z; values[s] = place;
+        return;
+      }
+    }
+  };
   return {
     add(site: number): void {
-      latest[site] = before.push(latest[site]) - 1;
+      const place = count++;
+      if (2 * count > size) {
+        const oldKeys = keys, oldValues = values;
+        size *= 2; keys = new Int32Array(4 * size); values = new Int32Array(size).fill(-1);
+        for (let s = 0; s < oldValues.length; s++) if (oldValues[s] >= 0) put(oldKeys[4 * s], oldKeys[4 * s + 1], oldKeys[4 * s + 2], oldKeys[4 * s + 3], oldValues[s]);
+      }
+      const at = imageOf(place);
+      put(site, at[0], at[1], at[2], place);
     },
     /** The number `add` gave this site at this image, or -1. */
     find(site: number, at: readonly number[]): number {
-      for (let place = latest[site]; place >= 0; place = before[place]) {
-        const there = imageOf(place);
-        if (there[0] === at[0] && there[1] === at[1] && there[2] === at[2]) return place;
+      const x = at[0], y = at[1], z = at[2];
+      for (let s = slot(site, x, y, z); ; s = (s + 1) & (size - 1)) {
+        if (values[s] < 0) return -1;
+        if (keys[4 * s] === site && keys[4 * s + 1] === x && keys[4 * s + 2] === y && keys[4 * s + 3] === z) return values[s];
       }
-      return -1;
     },
   };
 }
@@ -422,8 +440,8 @@ export function soleCopies(document: SceneDocument, entries: readonly Entry[]): 
   const placed = placements(sitesOf(document).length, (place) => entries[parted[place]].image!);
   entries.forEach((entry, index) => {
     if (!partOf.has(entry.site)) return;
-    placed.add(entry.site);
     parted.push(index);
+    placed.add(entry.site);
   });
   const copy = new Map<number, number>(parted.map((index) => [index, index]));
   const copyOf = (index: number): number => {

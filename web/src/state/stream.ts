@@ -1,4 +1,3 @@
-import { htmlBoot } from "./html-boot";
 import { onlyRuntime, type Runtime } from "./runtime";
 /**
  * A sequence too long to ride in the page, fetched as it plays.
@@ -48,26 +47,7 @@ import { pieceHold, type HoldShape } from "./stream-hold";
 import { noteOf, type HeldNote } from "./stream-pieces";
 import { cpuFrames, texelWindow } from "./stream-texels";
 import { shapeOf } from "../viewer/gl/positions";
-/** What frames may cost the tab whatever the playhead needs: pieces, previews and composed frames together. */
-const HOLD_FLOOR = 256 * 1024 * 1024;
-/** What they may cost however large the run and however fast it plays. */
-const HOLD_CEILING = 1024 * 1024 * 1024;
-/** Seconds of playback asked for ahead of the playhead, at the rate it moves. */
-const AHEAD_SECONDS = 1;
-/**
- * Requests asked of the browser at once. It sends six to one host at a time and queues the rest, so the link
- * stays busy while the page's thread is drawing rather than waiting for it to ask for the next piece: at a
- * million sites a frame is 270 requests.
- */
-const IN_FLIGHT = 64;
-/** Frames composed ahead of the last one a picture reads, in the direction of play. */
-const COMPOSED_AHEAD = 3;
-/** A move of more frames than this between two bound frames is a seek, not a pace. */
-const PACED_STEP = 8;
-/** What a test may set the bound to (`window.__CAVITAS_STREAM_BUDGET__`, bytes), to fill it at a size SwiftShader draws fast. */
-const BUDGET_SET = htmlBoot<number>("__CAVITAS_STREAM_BUDGET__");
-/** Where a test may say where frames are composed (`window.__CAVITAS_COMPOSER__`): "worker" or "page", whatever the run's size. */
-const COMPOSER_SET = htmlBoot<"worker" | "page">("__CAVITAS_COMPOSER__");
+import { AHEAD_SECONDS, BUDGET_SET, COMPOSED_AHEAD, COMPOSER_SET, HOLD_CEILING, HOLD_FLOOR, IN_FLIGHT, PACED_STEP } from "./stream-limits";
 export function streamFor(
   doc: StreamDocument,
   count: number,

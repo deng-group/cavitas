@@ -98,12 +98,16 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
         height: int = 620,
         repeat: Mapping[str, Any] | None = None,
         layers: Mapping[str, Any] | None = None,
+        link_group: str | None = None,
+        link_scope: str | None = None,
+        link: bool | str | Iterable[str] | None = None,
         **options: Unpack[ViewOptions],
     ) -> None:
         from ..show import _prepare
         from .volume_layer import with_volume
 
         volume = with_volume(options)
+        vectors = options.pop("vectors", None)
         # What one cavity is, for every search this view runs: ``cavity_narrowing``, ``cavity_region_probe`` and
         # ``cavity_radii`` (:class:`cavitas.cavity.analysis.CavitySearchSettings`).
         shape = {name: options.pop(f"cavity_{name}") for name in CAVITY_SHAPE if f"cavity_{name}" in options}
@@ -155,6 +159,16 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
             self.document["trail"] = trail
         if volume is not None:  # a probability density over the cell (spec/rendering/volume-data.md)
             self.document["volume"] = volume
+        if vectors is not None:  # an arrow at every atom (cavitas/studio/vectors.py)
+            from .vectors import site_count, vector_document
+
+            self.document["vectors"] = vector_document(vectors, site_count(self.document))
+        if link_group is not None:  # pages that move together (cavitas/studio/link_group.py)
+            from .link_group import group_document
+
+            self.document["linkGroup"] = group_document(link_group, link_scope, True if link is None else link)
+        elif link_scope is not None or link is not None:
+            raise ValueError("link_scope= and link= say how a link group is shared; name the group with link_group= as well")
         # A set's members are each titled by their own name, so the scene on
         # screen does not carry the one the caller gave the view as a whole.
         if title is not None:

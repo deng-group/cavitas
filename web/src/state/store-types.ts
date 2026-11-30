@@ -26,7 +26,7 @@ export interface Opening {
 
 /** The panel's subjects, in the order their tabs sit in. */
 export type TabKey = "cavities" | "structure" | "selection" | "summary" | "properties" | "scene" | "interaction" | "export" | "cache" | "cloud"
-  | "settings" | "preferences";
+  | "settings" | "preferences" | "widgets";
 
 /** Where the panel stands: on its home screen, or inside one of its subjects. */
 export type PanelPlace = "home" | TabKey;
@@ -97,6 +97,11 @@ export interface SceneState {
   contextOffForBox: boolean;
   /** Whether the panel is showing the Cut plane page, where the plane is set and turned. Transient like `boxPage`. */
   cutPage: boolean;
+  /**
+   * While the scene's widgets are being edited, whether the panel and the list were open before, so leaving puts them
+   * back; null when not editing. Transient (`spec/panel/widgets.md`).
+   */
+  widgetEdit: { panel: boolean; strip: boolean; widgets: Settings["widgets"] } | null;
   /** A plane under the hand the atoms have not been cut by yet (`viewer/cut-turn.ts`): drawn as the sheet only. Transient. */
   cutDraft: NonNullable<Settings["cut"]> | null;
   /** How long the last scene rebuild took, in ms: whether the atoms can follow a drag live. */
@@ -146,6 +151,13 @@ export interface SceneState {
   openCavity(label: string): void;
   openBox(): void;
   leaveBox(): void;
+  /** Start editing the scene's widgets: the panel shuts, remembering whether it and the list (`strip`) were open. */
+  editWidgets(strip: boolean): void;
+  /**
+   * Stop editing the widgets: kept, or put back as they were when editing began. The panel opens again if it was
+   * open; the list's state is returned for its own store.
+   */
+  doneWidgets(keep: boolean): { strip: boolean };
   /** Open the Cut plane page, putting in (0 0 1) at 0 Å when there is no cut. */
   openCut(): void;
   leaveCut(): void;

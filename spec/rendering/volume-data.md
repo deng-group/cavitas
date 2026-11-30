@@ -35,6 +35,18 @@
   at a ≈ 0 in 55i) is whole, with no wall where the cell ends and no doubled sheet.
 - **Repeats.** Every cell the viewer draws carries a copy, translated by that cell's offset and faded with it, the
   arithmetic every repeated atom goes through. A copy is the same probability per cell, not more observations.
+- **A repeat is marched as one block** on WebGPU (`gpu/density-blocks.ts`): when the drawn cells fill a box and every
+  cell but the one under study is drawn at one share, each level is one march through the whole box, the field sampled
+  periodically, each crossing taking the share of the cell it lies in; otherwise each cell is its own block. A 21 x 21
+  x 21 repeat is three marches rather than one per cell and level. Contours then trace each level as the camera sees
+  it through the block, the nearest surface, rather than every cell's surface over one another, and need one hit layer
+  a level rather than one a cell, which a large repeat could not hold. A surface ray stops once 99 % of its pixel is
+  covered. While a moving frame is drawn smaller (`gl/governor.ts`), a repeat is marched through the cell under study
+  and its neighbours alone; at rest every cell again. *(user, 2026-11-20: "the goal is to have all features enabled at
+  million object level to have a near 60 fps")*
+- **WebGL draws a repeat instanced** (`gl/volume-layer.ts`): the drawn cells by the opacity they are drawn at, each
+  group one instanced copy of the dots, the surface or the contour bars a window shift, its cells' offsets an attribute
+  of the instance; a large repeat is a few meshes rather than one a cell, which every frame walked.
 - **The lattice window.** A slid window (`spec/rendering/lattice-window.md`) re-tiles the layer on the card: dots are
   wrapped into it, triangles and contour bars are drawn at the lattice shifts that cover it and cut at its faces per
   fragment, so the window shows one whole period of the density as it shows one whole period of atoms. Density does not follow the guest's keep-whole rule.
@@ -68,6 +80,11 @@
 
 - A cube-file reader (`Density.read`) is not built.
 - WebGPU can draw scalar density surfaces and contours beside a points scene. Density dots retain the WebGL path.
+- At a 21 x 21 x 21 repeat, WebGL's instanced surface takes longer on the card than the one-mesh-a-cell copies it
+  replaced (the pictures are identical), while the dots take less; WebGPU, which marches the surface itself, walks a
+  third of the scene it did each frame.
+- At a 21 x 21 x 21 repeat, a surface still marches every cell along each ray (most rays never reach 99 % covered),
+  far from a moving frame's budget; contours stop at the first crossing and are drawn in a fraction of it.
 - The negative control "a cavity mask erases density" is not built: it needs a page whose depth pass takes every
   depth writer, which the bundle offers no switch for. The positive check (the coverage with a marker in front,
   `tests/test_volume_picture.py`) stands.

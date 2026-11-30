@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AxesSchema } from "../src/settings/schema";
-import { axesBasis, axesPlacement, blockCorners } from "../src/viewer/axes-layout";
+import { axesBasis, axesPlacement, axesSide, blockCorners } from "../src/viewer/axes-layout";
 import { lookAlongDirection, lookAlong } from "../src/viewer/camera";
 import { pythonAxes } from "../src/lib/snippet";
 import { rotate } from "../src/viewer/pivot";
@@ -19,15 +19,24 @@ const axes = (given: object) => AxesSchema.parse(given);
 
 describe("the axis display", () => {
   it("stands in each picture corner at its margin", () => {
-    expect(axesPlacement(canvas, axes({}), null, null)).toEqual({ left: 12, top: 476, size: 112 });
-    expect(axesPlacement(canvas, axes({ corner: "top-right", margin: 20 }), null, null))
+    expect(axesPlacement(canvas, axes({ unit: "px", size: 112 }), null, null)).toEqual({ left: 12, top: 476, size: 112 });
+    expect(axesPlacement(canvas, axes({ corner: "top-right", margin: 20, unit: "px", size: 112 }), null, null))
       .toEqual({ left: 668, top: 20, size: 112 });
   });
 
+  it("takes a share of the picture's shorter side by default, held between 72 and 96 px, and is left out under 320 px", () => {
+    expect(axesPlacement(canvas, axes({}), null, null)).toEqual({ left: 12, top: 516, size: 72 });
+    expect(axesSide({ width: 2400, height: 1500 }, axes({}), null)).toBe(96);
+    expect(axesSide({ width: 1000, height: 700 }, axes({}), null)).toBeCloseTo(84);
+    expect(axesSide({ width: 520, height: 300 }, axes({}), null)).toBe(0);
+    expect(axesSide({ width: 400, height: 700 }, axes({}), null)).toBe(72);
+    expect(axesSide({ width: 400, height: 700 }, axes({ size: 0.2 }), null)).toBeCloseTo(80);
+  });
+
   it("stands beside the box, outside it and level with its edge", () => {
-    expect(axesPlacement(canvas, axes({ anchor: "box", corner: "top-right", margin: 10 }), box, null))
+    expect(axesPlacement(canvas, axes({ anchor: "box", corner: "top-right", margin: 10, unit: "px", size: 112 }), box, null))
       .toEqual({ left: 610, top: 100, size: 112 });
-    expect(axesPlacement(canvas, axes({ anchor: "box", corner: "bottom-left", margin: 10 }), box, null))
+    expect(axesPlacement(canvas, axes({ anchor: "box", corner: "bottom-left", margin: 10, unit: "px", size: 112 }), box, null))
       .toEqual({ left: 78, top: 288, size: 112 });
   });
 
@@ -76,6 +85,8 @@ describe("the axis display", () => {
     expect(pythonAxes(axes({ show: false }), defaults)).toBe("False");
     expect(pythonAxes(axes({ anchor: "box", corner: "top-right", unit: "box", size: 0.25 }), defaults))
       .toBe('{"at": "box top-right", "size": "25%"}');
+    expect(pythonAxes(axes({ size: 0.2 }), defaults)).toBe('{"size": "20vmin"}');
+    expect(pythonAxes(axes({ unit: "px", size: 112 }), defaults)).toBe('{"size": 112}');
   });
 });
 

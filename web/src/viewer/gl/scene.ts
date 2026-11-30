@@ -1,3 +1,5 @@
+import { arrowMaterial, arrowMesh, freeArrowMesh } from "./arrows";
+import { freeArrowTexture, freeArrows, vectorTexture } from "../vectors";
 import {
   AlwaysStencilFunc,
   EqualStencilFunc,
@@ -21,6 +23,7 @@ import { coverageMaterial, coverageOf } from "./coverage";
 import { HIDDEN_PIXELS, twin } from "./primitives";
 import type { Positions } from "./positions";
 import { sitesOf } from "../../document/sites";
+import { bakeFarCells, farCellsMesh } from "../far-cells-mesh";
 import { openingTimes, timeOpening } from "../../lib/open-timing";
 import { preparationOf, preparedRows, type PreparedRows } from "./prepared-rows";
 import { preparedScene, type PreparedScene } from "./prepared-scene";
@@ -109,6 +112,8 @@ export interface DrawnScene {
   light(floor: number, direction: readonly [number, number, number]): void;
   /** Turn the contour on or off, in the colour and width asked for. */
   outline(enabled: boolean, color: string, width: number): void;
+  /** The far cells' volume baked again with the cavities as `settings` draw them (`viewer/far-cells-mesh.ts`). */
+  farCavities(document: SceneDocument, settings: Settings): void;
   /**
    * How every guest is traced: whether at all, whether through what is in front
    * of it, and in what ink and width.
@@ -567,6 +572,16 @@ export function buildScene(
     ...shared,
   };
 
+  // One vector texture for every group's arrows, read by site.
+  const arrowVectors = document.vectors && !document.vectors.origins ? vectorTexture(document.vectors, sitesOf(document).length) : null;
+  // Arrows at points of their own stand once, apart from any atom group.
+  if (document.vectors?.origins) {
+    const material = arrowMaterial({ ...base, groupOpacity: 1 }, freeArrowTexture(document.vectors), true);
+    const arrows = freeArrowMesh(freeArrows(document.vectors), material);
+    root.add(arrows);
+    meshes.push(arrows);
+    everyMaterial.push(material);
+  }
   for (const [groupIndex, group] of groups.entries()) {
     const readyRows = prepared?.data.rows[groupIndex];
     const alpha = groupOpacity(settings, document, group);
@@ -639,6 +654,15 @@ export function buildScene(
     root.add(drawnAtoms);
     meshes.push(drawnAtoms);
     atomMeshes.push(drawnAtoms);
+    if (arrowVectors) {
+      const arrowing = arrowMaterial({ ...groupBase, groupOpacity: alpha }, arrowVectors);
+      // With the group's other materials, so the frame's positions, fog and opacity reach it as they reach the atoms.
+      own.solid.push(arrowing);
+      const arrows = arrowMesh(drawnAtoms, arrowing);
+      arrows.userData.copies = !group.central;
+      root.add(arrows);
+      meshes.push(arrows);
+    }
     const pointed = sphereMaterial({ ...groupBase, groupOpacity: alpha }, policy, true, mixed);
     own.solid.push(pointed);
     own.body.push(pointed);
@@ -647,6 +671,9 @@ export function buildScene(
     batches.push(atomBatch);
     drawnAtoms.userData.batch = atomBatch;
     pointAtoms.userData.batchOfTwin = atomBatch;
+    // Periodic copies: WebGPU draws a translucent copy group as one layer at its opacity (`spec/rendering/webgpu.md`).
+    drawnAtoms.userData.copies = pointAtoms.userData.copies = !group.central;
+    if (!group.central) drawnAtoms.userData.lattice = document.lattice.matrix;
     pointAtoms.renderOrder = drawnAtoms.renderOrder;
     twin(drawnAtoms, pointAtoms, "points", widest(atoms));
     root.add(pointAtoms);
@@ -678,6 +705,7 @@ export function buildScene(
     );
     atomOutline.visible = false;
     const outlinedAtoms = atomMesh(atoms, atomOutline);
+    outlinedAtoms.userData.copies = !group.central;
     outlinedAtoms.renderOrder =
       layer + (stacked === undefined ? 0 : STACK_INK) + (markable ? GUEST_EDGE_ORDER : OUTLINE_ORDER);
     root.add(outlinedAtoms);
@@ -726,6 +754,9 @@ export function buildScene(
       batches.push(bondBatch);
       bonds.userData.batch = bondBatch;
       smallBonds.userData.batchOfTwin = bondBatch;
+      bonds.userData.copies = smallBonds.userData.copies = !group.central;
+      // The lattice a copy's bond is placed in, for the lighter far copies while the governor draws a moving frame smaller.
+      if (!group.central) bonds.userData.lattice = smallBonds.userData.lattice = document.lattice.matrix;
       smallBonds.renderOrder = bonds.renderOrder;
       twin(bonds, smallBonds, "triangle", widest(sticks), style.stick);
       root.add(bonds, smallBonds);
@@ -737,6 +768,8 @@ export function buildScene(
       );
       bondOutline.visible = false;
       const outlinedBonds = bondMesh(sticks, bondOutline);
+      outlinedBonds.userData.copies = !group.central;
+      if (!group.central) outlinedBonds.userData.lattice = document.lattice.matrix;
       outlinedBonds.renderOrder =
       layer + (stacked === undefined ? 0 : STACK_INK) + (markable ? GUEST_EDGE_ORDER : OUTLINE_ORDER);
       root.add(outlinedBonds);
@@ -780,6 +813,13 @@ export function buildScene(
     byGroup.set(group.key, own);
     everyMaterial.push(...own.solid, ...own.outline, ...own.mark, ...own.depth);
   }
+
+  // The far copies of a large repeat as one baked volume, for a moving frame drawn smaller (`gpu/far-volume.ts`).
+  const homeIndex = groups.findIndex((group) => group.central && !group.guest && !group.part);
+  const copiesGroup = groups.find((group) => !group.central && !group.guest && !group.part && !group.context);
+  const farCells = homeIndex >= 0 && copiesGroup && byGroup.get(copiesGroup.key)?.solid[0]
+    ? farCellsMesh(document, settings, cells, rowGroups[homeIndex].atoms, rowGroups[homeIndex].sticks, byGroup.get(copiesGroup.key)!.solid[0]) : null;
+  if (farCells) root.add(farCells);
 
   const fogColor = new Vector3(1, 1, 1);
   openingTimes(document).scene = performance.now() - building;
@@ -866,6 +906,8 @@ export function buildScene(
           forced,
         });
         material.stencilWrite = through;
+        // The scene's contour, which WebGPU's effects stage draws from depth instead (`gpu/screen-effects-view.ts`).
+        material.userData.sceneContour = !drawn && contour.enabled && own.stacked === undefined;
         // Read against its own bit alone, so a part's edge is cut by the union
         // of that part and by nothing else. Another part covering the same
         // pixels sets a different bit and is invisible to this test, which is
@@ -984,6 +1026,10 @@ export function buildScene(
           material.uniforms.lightDirection.value.set(...direction);
         }
       }
+    },
+
+    farCavities(now, settings): void {
+      if (farCells) bakeFarCells(farCells, now, settings);
     },
 
     outline(enabled, color, width): void {

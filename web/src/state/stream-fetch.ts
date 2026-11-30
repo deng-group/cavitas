@@ -6,22 +6,12 @@ import { fromBase64 } from "../document/codec";
 /** How a fetched sequence's pieces (`stream.ts`) come from the kernel. */
 
 import { commFetcher } from "../lib/comm-fetch";
+import { fetchPiece } from "./piece-fetch";
 import { notifyFailure } from "../ui/Notice";
 
 export function int32s(base64: string): Int32Array {
   const bytes = fromBase64(base64);
   return new Int32Array(bytes.buffer, 0, bytes.length / 4);
-}
-
-/**
- * A piece's bytes. The server says they are gzipped (`Content-Encoding`), so the browser's network process has
- * inflated them before the page sees them; a piece still in gzip's own wrapping is inflated here.
- */
-async function unpacked(response: Response): Promise<ArrayBuffer> {
-  const bytes = await response.arrayBuffer();
-  const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
-  if (head[0] !== 0x1f || head[1] !== 0x8b) return bytes;
-  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 
 /** Over the notebook widget's comm when this page is in one (`lib/comm-fetch.ts`), else from the served route. */
@@ -50,10 +40,10 @@ function servedFetcher(doc: { token: string; urls: string[] }, runtime: Runtime)
     const candidates = base ? [base] : doc.urls;
     for (const candidate of candidates) {
       try {
-        const response = await fetch(`${candidate}/${doc.token}/${path}`, { signal });
-        if (!response.ok) continue;
+        const answer = await fetchPiece(`${candidate}/${doc.token}/${path}`, signal);
+        if (!answer.ok) continue;
         base = candidate;
-        return await unpacked(response);
+        return answer.bytes;
       } catch {
         // Cancelled, the next address, or nothing: a page that cannot reach
         // the kernel draws its first frame and the pyramid it managed to get.

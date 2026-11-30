@@ -93,6 +93,19 @@ name or value refuses the whole call and names it. Never send a browser key such
 the keyword (`stick_radius`). What you set is remembered for that scene and travels to linked panes, as a change made
 in the panel would.
 
+A viewer's buttons fade out until the pointer is over the scene and fade back in when it returns (`chrome_on_hover`,
+on by default). Leave it on for the person; `cavitas set chrome_on_hover=false` keeps them shown, and
+`show_chrome=false` takes them away altogether, as for a picture.
+
+## Separate pages that move together
+
+From Python, each structure can be a page of its own (a card on a board) and still turn and play with the others:
+`cavitas.View(run, link_group="name").export("cards/run", player="cards/player")` for each, and
+`cavitas.Controls("name").export("cards/controls", player="cards/player")` for a page of play, frame, rate, reset view,
+look down a, b or c, and one switch per channel. `link=` takes the names `cavitas group` does; a shorter run holds
+its last frame; a page opened later takes the group's camera and frame; `link_scope=` (or `?link_scope=` in a
+page's address) keeps two boards on one server apart. Pages of one board follow a drag in the same frame.
+
 ## Atoms, exactly
 
 An atom is `SITE[@FRAME][+i,j,k]`:

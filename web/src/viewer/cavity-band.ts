@@ -81,7 +81,9 @@ function cavityLinks(document: SceneDocument, first: number, before: CavityDocum
     const named = new Set<string>();
     for (const child of children) {
       if (!own.has(child.label)) continue;
-      const sources = child.source.filter(label => parents.has(label));
+      // A carried cavity came from its own label: the region tracker writes it with no source at all, the sphere tracker with its label.
+      const cameFrom = child.source.length ? child.source : child.event === "carried" ? [child.label] : [];
+      const sources = cameFrom.filter(label => parents.has(label));
       if (!sources.length) pairs.push(later ? [null, child.label] : [child.label, null]);
       for (const parent of sources) {
         named.add(parent);

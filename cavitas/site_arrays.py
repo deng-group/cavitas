@@ -11,7 +11,7 @@ when something asks for one.
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 import numpy as np
@@ -143,9 +143,63 @@ class ArrayStructure(Structure):
         return _points_in_spheres(self, self.cart_coords, r, numerical_tol, exclude_self)
 
 
-def neighbour_list(structure: Any, r: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """:meth:`Structure.get_neighbor_list` over the coordinates a scene is built from (:func:`held_coordinates`)."""
-    return _points_in_spheres(structure, held_coordinates(structure)[0], r)
+#: Centres one neighbour search takes at a time (:func:`neighbour_list` with ``keep``): the whole sphere both ways
+#: is 600 MB at a million sites, and a search of this many centres holds about a quarter of it. Each search lays
+#: every site in its grid again, so smaller chunks cost time (17 of 65,536 centres took 14 s more at M2).
+SEARCH_CHUNK = 1 << 18
+
+#: Which rows of a neighbour list a reader keeps, from their centres, others and distances.
+Keep = Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
+
+
+def neighbour_list(structure: Any, r: float, keep: Keep | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """:meth:`Structure.get_neighbor_list` over the coordinates a scene is built from (:func:`held_coordinates`).
+
+    ``keep`` (centres, others, distances to a mask) leaves out the rows no reader wants as the search goes, a chunk of
+    :data:`SEARCH_CHUNK` centres at a time (:func:`_chunked_points_in_spheres`): the rows kept are those of the whole
+    search, in its order, so a reader of the kept rows sees what it would have read in the whole list.
+    """
+    cartesian = held_coordinates(structure)[0]
+    if keep is None or len(cartesian) <= SEARCH_CHUNK:
+        found = _points_in_spheres(structure, cartesian, r)
+        return found if keep is None else _kept(found, keep)
+    return _chunked_points_in_spheres(structure, cartesian, r, keep)
+
+
+def _kept(found: tuple[np.ndarray, ...], keep: Keep) -> tuple[np.ndarray, ...]:
+    """The rows of ``found`` (centres, others, images, distances) that ``keep`` keeps, in their order."""
+    rows = np.flatnonzero(keep(found[0], found[1], found[3]))
+    return tuple(column[rows] for column in found)
+
+
+def _chunked_points_in_spheres(
+    structure: Any, cartesian: np.ndarray, r: float, keep: Keep, numerical_tol: float = 1e-8
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """:func:`_points_in_spheres` (self pairs left out) a chunk of centres at a time, each chunk's rows cut by ``keep``.
+
+    pymatgen's search lays its grid of cubes from the extent of the centres it is given, and a centre's rows come in
+    the order of that grid, so each chunk is searched with two more centres at the corners of every site's extent:
+    the grid, the images and so the rows are the whole search's, row for row, and the corners' own rows are dropped.
+    The rows come centre by centre, so the chunks' rows joined in order are the whole list's.
+    """
+    from pymatgen.optimization.neighbors import find_points_in_spheres
+
+    coordinates = np.ascontiguousarray(cartesian, dtype=float)
+    corners = np.stack([coordinates.min(axis=0), coordinates.max(axis=0)])
+    pbc = np.ascontiguousarray(structure.pbc, dtype=np.int64)
+    lattice = np.ascontiguousarray(structure.lattice.matrix, dtype=float)
+    parts = []
+    for first in range(0, len(coordinates), SEARCH_CHUNK):
+        centres_here = np.ascontiguousarray(np.concatenate([coordinates[first : first + SEARCH_CHUNK], corners]))
+        centres, others, images, distances = find_points_in_spheres(
+            coordinates, centres_here, r=r, pbc=pbc, lattice=lattice, tol=numerical_tol
+        )
+        centres += first
+        rows = (centres < first + len(centres_here) - 2) & ~((centres == others) & (distances <= numerical_tol))
+        rows[rows] = keep(centres[rows], others[rows], distances[rows])
+        parts.append(tuple(column[rows] for column in (centres, others, images, distances)))
+        del centres, others, images, distances, rows
+    return tuple(np.concatenate(column) for column in zip(*parts))  # type: ignore[return-value]
 
 
 def _points_in_spheres(

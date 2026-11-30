@@ -6,6 +6,7 @@ import { budgetFor, quadPrice, type Budget } from "./budget";
 import { drawingRatio, sizeWithinBuffer } from "./density";
 import { refinerFor, type Refinable } from "./refine";
 import { holdWhileSeen, keepRestorable } from "./visibility";
+import { borrowContext } from "./frames";
 import type { Band, Shape } from "./camera-math";
 
 /** The split page's gutter in CSS px (`shell/conversation.ts`), which the band above the panes runs on across. */
@@ -143,7 +144,10 @@ export function refitPageCanvases(): void {
 }
 
 export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCanvas {
-  const renderer = new WebGLRenderer({ antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true });
+  // In a same-origin frame the page's context is the top window's, shared by every frame (`gl/frames.ts`): the frame
+  // draws into the corner of it and copies each pane's rectangle into its own canvas, which keeps what was drawn.
+  const borrowed = borrowContext();
+  const renderer = borrowed ? borrowed.renderer : new WebGLRenderer({ antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true });
   const canvas = renderer.domElement;
   let glass: ReturnType<typeof bandGlassFor> | null = null;
   canvas.className = "shell-canvas";
@@ -153,7 +157,7 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
   // viewer's does, its picture left behind until every pane has drawn again;
   // see `gl/visibility.ts`. The buffer is kept, so the picture is there to read.
   let standIn = false;
-  const holding = presented ? { lost() {}, restored() {}, stop() {} } : holdWhileSeen(canvas, {
+  const holding = presented || borrowed ? { lost() {}, restored() {}, stop() {} } : holdWhileSeen(canvas, {
     release() {
       canvas.style.background = `url(${canvas.toDataURL("image/png")}) center / 100% 100%`;
       standIn = true;
@@ -163,7 +167,7 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
       renderer.forceContextRestore();
     },
   });
-  keepRestorable(renderer);
+  if (!borrowed) keepRestorable(renderer);
   canvas.addEventListener("webglcontextlost", () => holding.lost());
   canvas.addEventListener("webglcontextrestored", () => {
     holding.restored();
@@ -177,6 +181,15 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
     glass?.dispose(); glass = null;
   };
   const page = host.ownerDocument.defaultView ?? window;
+  /** The page's next animation frame, which a frame sharing the top window's context takes from the top window's one. */
+  let unframe = (): void => {};
+  const frame = (draw: () => void): number => {
+    if (borrowed) {
+      unframe = borrowed.schedule(draw);
+      return 1;
+    }
+    return page.requestAnimationFrame(draw);
+  };
   /** The draws the page's next animation frame makes, a pane's latest ask each. */
   const due = new Map<object, () => void>();
   let asked = 0;
@@ -219,7 +232,13 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
     drawnThisFrame = 0;
   };
 
+  /** A rectangle of the page's canvas, in CSS pixels from its top, as GL pixels from its bottom. */
+  const pixels = (x: number, y: number, rectWidth: number, rectHeight: number) => {
+    const ratio = renderer.getPixelRatio();
+    return [Math.floor(x * ratio), Math.floor((height - y - rectHeight) * ratio), Math.floor(rectWidth * ratio), Math.floor(rectHeight * ratio)] as const;
+  };
   const clearRect = (rect: NonNullable<SharedPane["rect"]>): void => {
+    if (borrowed) borrowed.clearOut(...pixels(rect.x, rect.y + top - (rect.above ?? 0), rect.width, rect.height + (rect.above ?? 0)));
     renderer.setScissorTest(true);
     const tall = rect.height + (rect.above ?? 0);
     renderer.setViewport(rect.x, foot(rect), rect.width, tall);
@@ -257,6 +276,7 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
   };
 
   const redrawAll = (): void => {
+    borrowed?.clearOut(0, 0, canvas.width, canvas.height);
     renderer.setScissorTest(false);
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, true, true);
@@ -334,11 +354,15 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
           renderer.render(scene, camera);
           if (above > 0) (glass ??= bandGlassFor(renderer)).draw(above);
           renderer.setScissorTest(false);
+          if (borrowed) {
+            borrowed.copyOut(...pixels(rect.x, rect.y + top, rect.width, rect.height));
+            if (above > 0) borrowed.copyOut(...pixels(rect.x - BAND_GUTTER, rect.y + top - above, rect.width + 2 * BAND_GUTTER, above));
+          }
           if (presented) source.present?.(canvas, rect, renderer.getPixelRatio());
         },
         schedule(draw) {
           due.set(pane, draw);
-          if (!asked) asked = page.requestAnimationFrame(drawDue);
+          if (!asked) asked = frame(drawDue);
         },
         unschedule() {
           due.delete(pane);
@@ -430,9 +454,12 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
       panes.clear();
       waiting.clear();
       due.clear();
-      if (asked) page.cancelAnimationFrame(asked);
-      renderer.dispose();
-      renderer.forceContextLoss();
+      if (asked) borrowed ? unframe() : page.cancelAnimationFrame(asked);
+      if (borrowed) borrowed.dispose();
+      else {
+        renderer.dispose();
+        renderer.forceContextLoss();
+      }
       canvas.remove();
     },
   };

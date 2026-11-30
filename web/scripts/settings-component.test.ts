@@ -22,7 +22,7 @@ describe("validation at every door", () => {
     if (!checked.ok) return;
     expect(checked.values.atomScale).toBe(0.7);
     // Parsed through the schema, so the nested defaults are filled in.
-    expect(checked.values.axes?.size).toBe(112);
+    expect(checked.values.axes?.size).toBe(0.12);
     expect(checked.unknown).toEqual({});
   });
 

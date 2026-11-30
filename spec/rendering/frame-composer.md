@@ -94,7 +94,8 @@
   frame the next gap lacks (`Playback.prepared` with `ahead`, asked by
   `Viewport.tsx` for the gap after the playhead's) is made the buffer of a
   fifth texture no shader reads (`Positions.stage`), and sent in equal
-  slices over the presents left before its step, one `texSubImage2D` of
+  slices over the presents left before its step, less the step's own where two
+  or more are left *(2026-11-29, `md60.md`: whole a present before its swap)*, one `texSubImage2D` of
   whole rows a present (`Positions.trickle`, `gl/slice-upload.ts`). The
   presents left are the time to the step on the playback clock over the
   present cadence (the median of the last nine presents, taken a tenth
@@ -116,6 +117,16 @@
   at rest, is still uploaded whole in one present. `window.__CAVITAS_UPLOAD_SLICE__`
   (bytes), read once at boot, sets another slice, for measuring. *(decided
   2026-10-22)*
+- *(2026-11-29)* While WebGPU draws, a slice's bytes are copied into mapped staging buffers and moved to the card by a
+  submitted copy (`gpu/staging-ring.ts`), `writeBuffer` taking only what no ready buffer holds (`md60.md`, "Pipelined
+  presents").
+- *(2026-11-29)* While WebGPU draws, the slices go to WebGPU's card the same way (`Drawer.stageSlice`,
+  `gpu/stage-upload.ts`): a packed frame's texels into a scratch buffer of their own, its tiles and one decode into the
+  buffer that will mirror the texture at the last slice, a float frame's rows straight into that buffer; the mirror
+  carries the stage's token (`userData.stagedAs`), so the present that swaps the frame in uploads and decodes nothing.
+  Before, WebGPU took no slice and the whole frame went on the present that first drew it. Any other write to the
+  texture drops the token and it is sent whole. With `__CAVITAS_CHECK_DECODE__` the buffer is read back when first
+  drawn and its largest error recorded, as a whole upload's is.
 - **A frame composed in a worker goes to the card at eight bytes a site.**
   *(coordinator, 2026-10-22: "per-frame integer quantization, 8 B a site
   instead of 16")* The packing rides in the frame's buffer after its floats

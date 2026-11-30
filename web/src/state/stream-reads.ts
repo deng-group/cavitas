@@ -7,6 +7,16 @@
  * costs no allocation once the first few have arrived.
  */
 
+/**
+ * `bytes` inflated where they are still in gzip's own wrapping; as they are otherwise. A server that says a piece is
+ * gzipped (`Content-Encoding`) has it inflated by the browser's network process before any reader sees it.
+ */
+export async function inflated(bytes: ArrayBuffer): Promise<ArrayBuffer> {
+  const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return bytes;
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
 export interface PieceReads {
   /** The piece's bytes, read into a kept buffer where its length is known and the body allows it; null if cut short. */
   read(response: Response, path: string): Promise<ArrayBuffer | null>;

@@ -101,7 +101,7 @@ describe("the regions' and channels' outline", () => {
   it("lines every edge by default, in both modes, by its own settings rather than the spheres' rim", () => {
     for (const cavityMode of ["regions", "channels"] as const) {
       const volume = regionVolume(document, SettingsSchema.parse({ showCavities: true, cavityMode, cavityBorderMode: "none" }));
-      expect(volume?.outline).toEqual({ edges: true, width: 2, color: null, opacity: 1 });
+      expect(volume?.outline).toEqual({ edges: true, creases: true, width: 2, color: null, opacity: 1 });
     }
   });
 

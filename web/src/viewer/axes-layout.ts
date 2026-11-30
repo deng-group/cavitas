@@ -9,6 +9,7 @@ import type { LatticeDocument, Repeat, Settings, Vec3 } from "../types";
 import { cellOffset } from "../lib/math";
 import { repeatRange } from "../lib/cells";
 import { cellOrigin } from "./origin";
+import { AXES_HIDDEN_UNDER, AXES_LARGEST, AXES_SMALLEST } from "../settings/schema-layout";
 
 export type AxesSetting = Settings["axes"];
 
@@ -72,6 +73,21 @@ export function boundsOf(points: readonly { x: number; y: number }[]): Rect {
 }
 
 /**
+ * The display's side in CSS pixels; 0 when it is not drawn.
+ *
+ * A share of the picture follows the picture's shorter side, so a notebook cell, a split pane and a full screen
+ * each get a key in proportion to themselves, held between `AXES_SMALLEST` and `AXES_LARGEST`; on a picture whose
+ * shorter side is under `AXES_HIDDEN_UNDER` it is left out, since it would cover the structure it explains.
+ */
+export function axesSide(canvas: { width: number; height: number }, axes: AxesSetting, box: Rect | null): number {
+  if (axes.unit === "px") return axes.size;
+  if (axes.unit === "box") return box ? axes.size * Math.hypot(box.right - box.left, box.bottom - box.top) : AXES_LARGEST;
+  const shorter = Math.min(canvas.width, canvas.height);
+  if (shorter < AXES_HIDDEN_UNDER) return 0;
+  return Math.min(AXES_LARGEST, Math.max(AXES_SMALLEST, axes.size * shorter));
+}
+
+/**
  * Where the display's square stands.
  *
  * `box` is the lattice block on screen, and `point` the anchor point on screen;
@@ -84,8 +100,7 @@ export function axesPlacement(
   box: Rect | null,
   point: { x: number; y: number } | null,
 ): Square {
-  const size =
-    axes.unit === "box" && box ? axes.size * Math.hypot(box.right - box.left, box.bottom - box.top) : axes.unit === "box" ? 112 : axes.size;
+  const size = axesSide(canvas, axes, box);
   const left = axes.corner.endsWith("left");
   const top = axes.corner.startsWith("top");
   if (axes.anchor === "point" && point) {

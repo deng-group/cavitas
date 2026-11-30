@@ -1,7 +1,7 @@
 import { SettingsSearch, SettingsSearchGlyph, SettingsMatches } from "./settings/SettingsSearch";
 import { rootElement, useRuntime } from "../state/runtime";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Cloud, Boxes, ChartSpline, Circle, Download, Eye, HardDrive, House, Link2, Mouse, MousePointerClick, PanelRight, Settings2, SlidersHorizontal, Table2, Unlink2, X } from "lucide-react";
+import { ArrowLeft, LayoutGrid, Cloud, Boxes, ChartSpline, Circle, Download, Eye, HardDrive, House, Link2, Mouse, MousePointerClick, PanelRight, Settings2, SlidersHorizontal, Table2, Unlink2, X } from "lucide-react";
 import { useScene, type TabKey } from "../state/store";
 import { IconButton } from "../ui/controls";
 import { Appearing } from "../ui/Appearing";
@@ -20,6 +20,8 @@ import { CloudTab } from "./tabs/CloudTab";
 import { useCloudProvider } from "../state/cloud";
 import { InteractionTab } from "./tabs/InteractionTab";
 import { PreferencesTab } from "./tabs/PreferencesTab";
+import { WidgetsTab } from "./tabs/WidgetsTab";
+import { WidgetDock } from "./widgets/WidgetDock";
 import { SettingsTab, type SettingsPage } from "./tabs/SettingsTab";
 import { CavityEyeButton, CavityPage, CavityPageHeading } from "./CavityPage";
 import { BoxPage, BoxPageHeading } from "./BoxPage";
@@ -45,6 +47,7 @@ const SETTINGS_PAGES = [
   { key: "interaction", title: "Interaction", about: "What a scroll, a drag and a key do", icon: Mouse, Panel: InteractionTab },
   { key: "cache", title: "Cache", about: "Frames kept on this device", icon: HardDrive, Panel: CacheTab },
   { key: "cloud", title: "Cloud", about: "Servers linked to this window and their jobs", icon: Cloud, Panel: CloudTab },
+  { key: "widgets", title: "Widgets", about: "Settings kept on the scene, and their sets", icon: LayoutGrid, Panel: WidgetsTab },
 ] as const satisfies readonly (SettingsPage & { Panel: unknown })[];
 
 /**
@@ -128,6 +131,7 @@ export function Panel() {
   }, [settings.panelWidth]);
 
   useRowClearance(paneRef, open && settings.showChrome);
+  useCornerClearance(open);
 
   return (
     <>
@@ -191,7 +195,7 @@ export function Panel() {
             onScroll={(event) => {
               if (!onPage) listScroll.current = event.currentTarget.scrollTop;
             }}
-            className="scroll-stable min-h-0 min-w-0 flex-1 overflow-x-hidden px-3 pb-3"
+            className={`scroll-stable min-h-0 min-w-0 flex-1 overflow-x-hidden px-3 ${!onPage && tab === "home" ? "pb-[52px]" : "pb-3"}`}
           >
             {/* Keyed so a tab change swaps the panel outright rather than
                 laying two panels of different heights over one another. Nothing
@@ -240,6 +244,11 @@ export function Panel() {
           <PanelRight size={16} strokeWidth={1.75} className="rotate-180" />
         </IconButton>
       )}
+
+      {/* A pane of a split page carries none: its scene is the page's to arrange. */}
+      {!inPane(runtime) && (
+        <WidgetDock onFind={(label) => { patch({ panelOpen: true }); setSearching(true); setQuery(label); }} />
+      )}
     </>
   );
 }
@@ -261,8 +270,8 @@ function SettingsPageHeading({ title, onBack }: { title: string; onBack(): void 
  * window's control) in a viewer of its own. Where the row reaches across to the panel's card, the card starts below
  * the row, as a split page's pane does (`--pane-panel-drop`, `shell/pane.ts`): at 640 px and a little wider the row
  * stood over the panel's header, its full-screen button on the header's first button. Measured, because the row's
- * width is what it holds (a run's transport and steps, a readout while it plays). Below 40rem the panel is the window
- * and the row stands down in the stylesheet.
+ * width is what it holds (a run's transport and steps, a readout while it plays). Where the panel covers the viewer
+ * (`viewer/cover.ts`), the row stands down in the stylesheet.
  */
 function useRowClearance(pane: React.RefObject<HTMLDivElement | null>, open: boolean): void {
   const runtime = useRuntime();
@@ -296,6 +305,46 @@ function useRowClearance(pane: React.RefObject<HTMLDivElement | null>, open: boo
       root.style.removeProperty("--panel-drop");
     };
   }, [runtime, pane, open]);
+}
+
+/**
+ * Keep the panel's button and the badges beside it out from under the list's row of controls in a viewer of its own:
+ * where the row reaches across to them, as in a viewer narrower than the row and the corner together, they stand below
+ * the row instead (`--corner-drop`), as a split page's pane's corner buttons do (`--pane-corner-drop`, `shell/pane.ts`).
+ */
+function useCornerClearance(open: boolean): void {
+  const runtime = useRuntime();
+  useLayoutEffect(() => {
+    const root = rootElement(runtime);
+    if (inPane(runtime)) return;
+    let said = -1;
+    const measure = () => {
+      const row = root.querySelector<HTMLElement>(".strip-controls")?.getBoundingClientRect();
+      const ground = root.getBoundingClientRect();
+      let left = Infinity;
+      for (const corner of root.querySelectorAll<HTMLElement>(".panel-toggle, .corner-extras-float > *")) {
+        const box = corner.getBoundingClientRect();
+        if (box.width > 0) left = Math.min(left, box.left);
+      }
+      const over = row && row.width > 0 && row.right + CLEARANCE > left;
+      const drop = over ? Math.ceil(row.bottom + CLEARANCE - ground.top - PANEL_INSET_PX) : 0;
+      if (drop === said) return;
+      said = drop;
+      if (drop) root.style.setProperty("--corner-drop", `${drop}px`);
+      else root.style.removeProperty("--corner-drop");
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(root);
+    const row = root.querySelector<HTMLElement>(".strip-controls");
+    if (row) watch.observe(row);
+    const extras = root.querySelector<HTMLElement>(".corner-extras-float");
+    if (extras) watch.observe(extras);
+    return () => {
+      watch.disconnect();
+      root.style.removeProperty("--corner-drop");
+    };
+  }, [runtime, open]);
 }
 
 /** The gap kept between the row and the card, as between any two floating surfaces here. */
@@ -369,10 +418,10 @@ function PanelHeader({
       </IconButton>
       {search}
       <IconButton title="Close the panel (P)" onClick={onClose} size={36}>
-        {/* Below 40rem the panel is the window and closes like one; a
+        {/* Where the panel covers the viewer it closes like a window; a
             pane's panel is always the card beside its scene. */}
-        <PanelRight size={16} strokeWidth={1.75} className={inPane(runtime) ? "" : "max-[40rem]:hidden"} />
-        {!inPane(runtime) && <X size={16} strokeWidth={1.75} className="hidden max-[40rem]:block" />}
+        <PanelRight size={16} strokeWidth={1.75} className={inPane(runtime) ? "" : "[[data-cover]_&]:hidden"} />
+        {!inPane(runtime) && <X size={16} strokeWidth={1.75} className="hidden [[data-cover]_&]:block" />}
       </IconButton>
       </div>
       {searchField}

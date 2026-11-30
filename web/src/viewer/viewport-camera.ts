@@ -69,25 +69,27 @@ export function cameraLogic(ctx: ViewportContext) {
   const reachPoints = pointsOf(() => ctx.aroundRef.current.value > 0);
 
   /**
-   * One draw per animation frame, however many things asked for one.
+   * One draw per animation frame, however many things asked for one: the viewer's own (`invalidate`), which a move
+   * of the camera asks for as well, so a camera moved and a scene restyled in one frame are drawn once rather than
+   * twice.
    *
-   * The markers are rebuilt inside that frame rather than on one of their own.
-   * Waiting a frame to rebuild them and then asking for a draw put the rebuild
-   * behind the draw it belonged to, so a strength that moves both the atoms and
-   * the markers — a neighbouring cell's, say — cost two frames: one of the
-   * lattice restyled with the old markers, then one of the markers.
+   * The markers are rebuilt inside that draw, before it renders, rather than in a frame of their own. Waiting a frame
+   * to rebuild them and then asking for a draw put the rebuild behind the draw it belonged to, so a strength that
+   * moves both the atoms and the markers — a neighbouring cell's, say — cost two frames: one of the lattice restyled
+   * with the old markers, then one of the markers.
    */
+  const hooked = new WeakSet<Viewer>();
   const requestDraw = (viewer: Viewer, { markers = false }: { markers?: boolean } = {}): void => {
     if (markers) ctx.pendingRef.current = true;
-    if (ctx.drawRef.current) return;
-    ctx.drawRef.current = window.requestAnimationFrame(() => {
-      ctx.drawRef.current = 0;
-      if (ctx.pendingRef.current) {
+    if (!hooked.has(viewer)) {
+      hooked.add(viewer);
+      viewer.beforeDraw(() => {
+        if (!ctx.pendingRef.current) return;
         ctx.pendingRef.current = false;
         ctx.drawCavities();
-      }
-      viewer.draw();
-    });
+      });
+    }
+    viewer.invalidate();
   };
 
   /**

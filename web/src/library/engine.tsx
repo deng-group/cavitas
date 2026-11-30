@@ -17,6 +17,8 @@ import { joinPool } from "./pool";
 import type { Handle, Options, SceneDocument, ViewState } from "./types";
 import { applyShadowStyles } from "./styles";
 import { layersFor } from "../state/layers";
+import { installLinkGroup } from "../link/group-member";
+import { watchCover } from "../viewer/cover";
 import css from "./viewer.css?inline";
 
 function freeze<T>(value: T): T {
@@ -84,6 +86,8 @@ export async function start(
     if (options.settings) state.getState().patch(options.settings);
     leavePool = joinPool(runtime, host);
     stops.push(watchScene(runtime), watchFramePoses(runtime), watchLazyPolyhedra(runtime));
+    installLinkGroup(runtime);
+    watchCover(runtime);
     const playback = usePlayback.of(runtime);
     stops.push(playback.subscribe((now, before) => { if (now.index !== before.index) emit("frame", now.index); }));
     stops.push(usePicked.of(runtime).subscribe((now, before) => { if (now.atoms !== before.atoms) emit("selection", now.atoms); }));

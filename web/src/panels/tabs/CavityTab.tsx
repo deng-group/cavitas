@@ -285,6 +285,13 @@ export function CavityTab() {
                   value={settings.regionOutlineOpacity}
                   onChange={(regionOutlineOpacity) => patch({ regionOutlineOpacity })}
                 />
+                <Row settingKey="regionCrease">
+                  <Toggle
+                    checked={settings.regionCrease}
+                    onChange={(regionCrease) => patch({ regionCrease })}
+                    ariaLabel="Line a wall where it turns sharply"
+                  />
+                </Row>
                 <Row settingKey="regionOutlineColor" label="One colour"
                   hint="One colour for every outline, instead of each surface's own darkened">
                   <Toggle

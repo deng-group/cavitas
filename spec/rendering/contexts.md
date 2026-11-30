@@ -7,6 +7,10 @@
 - A notebook of many viewers never goes dark or flashes. The user saw a notebook
   of about 20 outputs lag under Run All, and a 6-pane split flash black and
   white while rotating. *(user, 2026-09-29)*
+- **Many viewers in same-origin frames of one page all draw at once and the host stays smooth.** A board of 60 exported
+  views, each in its own frame, left 44 of them blank and the host dropping frames. *(user, 2026-11-27: "optimize it
+  so that at full warm up it can be smooth"; "cavitas should use a shared code base. if cavitas cannot do it, ask a
+  subagent to fix cavitas")*
 
 ## Behaviour
 
@@ -18,6 +22,19 @@
   own document, so it attaches to the page's `SharedCanvas` (keyed by the
   pane's `Runtime`) and hands it its own objects; nothing is copied or sent.
   A pane makes no context, in a notebook as on a served page.
+- **Frames of one page share one context** (`viewer/gl/frames.ts`). A page in a frame whose top window is of the same
+  origin does not make a context: the top window holds one canvas and one context (a plain record on `window.top`,
+  never a frame's closures, so it outlives any frame), and each frame keeps its own three.js `WebGLRenderer` bound to
+  it. The context handed to three is a wrapper: a call made while another frame last used the context first runs
+  `renderer.resetState()` (every renderer caches the GL state it believes is set), and every GL object the frame
+  creates is tracked so `pagehide` (or the page canvas's disposal) deletes them. The frame's `SharedCanvas` draws each
+  pane into the corner of the shared buffer, as it does into its own, and copies that pane's rectangle into the
+  frame's own canvas in the same task; a 2D canvas keeps what it was given, so the shared buffer need not. The
+  buffer grows to the largest frame and is released with the last one. A frame draws in one animation frame of the
+  top window, which runs every frame's due draws (`schedule`), so sixty frames are not sixty loops. A context lost
+  once is asked for once (250 ms later, by the first frame to see it) and every frame's restored handlers then draw
+  again. A page opened on its own, a frame of another origin (a notebook's sandbox) and a split in one document keep
+  today's behaviour: their own context.
 - Refinement and exact pictures (`Renderer.snapshot`, a promise) are the page's
   for every pane. Anything that reads a pane's picture goes through
   `Viewer.pngURI`, which draws into a target of its own.
@@ -50,6 +67,7 @@
   threw before it existed, and its first frame, the whole scene, was lost
   (fixed 2026-09-30, `grey.test.mjs` at 1x and 2x). The mirror is gone since
   2026-10-01; the check stays.
+- Before 2026-11-27 sixty same-origin frames made sixty contexts and 44 stayed blank for good (`frames.test.mjs`).
 - A context another open notebook's viewers took was never asked back (fixed
   2026-09-30, `grey.test.mjs`).
 - A dark-background shared-canvas split once showed nothing (a colour-scheme
@@ -60,6 +78,10 @@
   per split removed the reason and the code.
 
 ## Checks
+
+- `web/scripts/frames.test.mjs`: sixty exported views in sixty same-origin frames of one page: every viewer draws, one
+  context in all and none lost, every frame holds the shared context, frames that go leave it, no page errors.
+  `CAVITAS_FRAMES` sets the count, `CAVITAS_BACKEND` the backend.
 
 - `web/scripts/notebook-split.test.mjs`: one context, no pane contexts,
   exports pixel-identical to a served split, both panes drawn in the same split

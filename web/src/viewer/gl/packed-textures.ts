@@ -45,6 +45,7 @@ export function markPacked(texture: Texture, buffer: ArrayBuffer | null, texels:
   delete texture.userData.whole;
   delete texture.userData.stale;
   delete texture.userData.frame;
+  delete texture.userData.stagedAs;
   const packed = buffer && packing ? packingOf(buffer, texels, packing.tiles) : null;
   if (!packed) return null;
   const made: Packed = { key, texels: packed.texels, tiles: packed.tiles, layout: packing!, half: halfStep(packed.tiles) };
@@ -108,6 +109,7 @@ export function exactUnder(root: Object3D, finest = 0): void {
     delete texture.userData.approximate;
     delete texture.userData.packed;
     delete texture.userData.whole;
+    delete texture.userData.stagedAs;
     texture.needsUpdate = true;
     changed(texture);
   });

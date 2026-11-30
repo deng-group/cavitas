@@ -20,8 +20,8 @@ cavitas.View(
 |---|---|---|---|---|
 | `window` | `Any` | `{"origin": (0, 0, 0), "offset": (0, 0, 0), "tolerance": 1, "guests": ()}` | Window | Where the lattice box is placed. |
 | `cut` | `Any` | `None` | Cut | The plane clipping the drawn structure. |
-| `periodic_opacity` | `float` | `0.5` | Framework | How solid the framework is drawn in the repeated cells. |
-| `periodic_guest_opacity` | `float` | `0.2` | Guest | How far a repeated guest fades from whatever the guests are set to |
+| `periodic_opacity` | `float` | `1` | Framework | How solid the framework is drawn in the repeated cells. |
+| `periodic_guest_opacity` | `float` | `1` | Guest | How far a repeated guest fades from whatever the guests are set to |
 | `show_periodic_context` | `bool` | `True` | Show periodic context | Add atoms beyond the box faces so the framework reads as continuous. |
 | `show_guest_periodic_context` | `bool` | `True` | Guests | Draw the guests in the boundary copies as well as the framework |
 | `periodic_context_opacity` | `float` | `1` | Opacity | How far boundary copies depart from the framework or guest they complete |
@@ -75,8 +75,9 @@ cavitas.View(
 | `playback_path` | `Literal["curve", "straight"]` | `"curve"` | Playback path | The path drawn between the samples of a sequence. |
 | `background_color` | `str` | `"#ffffff"` | Background | The colour the scene is drawn on. |
 | `camera_projection` | `Literal["perspective", "orthographic"]` | `"orthographic"` | Projection | Perspective shrinks what is far away; orthographic draws it head-on at one scale. |
-| `axes` | `bool \| str \| Mapping[str, Any]` | `{"show": True, "labels": "abc", "anchor": "picture", "corner": "bottom-left", "point": (0, 0, 0), "size": 112, "unit": "px", "margin": 12, "ink": "none"}` | Axes | Choose the directions, position and size of the axis display. |
+| `axes` | `bool \| str \| Mapping[str, Any]` | `{"show": True, "labels": "abc", "anchor": "picture", "corner": "bottom-left", "point": (0, 0, 0), "size": 0.12, "unit": "view", "margin": 12, "ink": "none"}` | Axes | Choose the directions, position and size of the axis display. |
 | `show_outline` | `bool` | `False` | Outline | Draw a contour around each atom, so overlapping spheres stay apart |
+| `ambient_occlusion` | `bool` | `False` | Ambient occlusion | Darken the creases and contacts where surfaces hide light from one another |
 | `fog` | `float` | `1` | Depth fog | How much of itself the back of the structure keeps; the haze thickens with depth rather than cutting off |
 | `auto_spin` | `bool` | `False` | Spin | Turn the scene slowly about the vertical axis. |
 | `panel_open` | `bool` | `True` | Panel open | Open or close the settings panel. |
@@ -84,6 +85,7 @@ cavitas.View(
 | `show_panel_toggle` | `bool` | `True` | Panel button | Show the button that reopens this panel |
 | `show_title` | `bool` | `True` | Show title | Draw the scene title on the picture. |
 | `show_chrome` | `bool` | `True` | Show chrome | Show the viewer controls over the picture. |
+| `chrome_on_hover` | `bool` | `True` | Controls on hover | Fade the viewer's buttons out until the pointer is over the picture. |
 | `theme` | `Literal["light", "dark", "print"]` |  | Theme | Sets the background, cell edges and guest edges at once. |
 | `camera_angles` | `tuple[float, float, float]` |  | Camera | The view the scene opens at, measured from the framing it would otherwise open at. |
 | `camera_offset` | `tuple[float, float, float]` |  | Camera | The view the scene opens at, measured from the framing it would otherwise open at. |
@@ -121,6 +123,7 @@ cavitas.View(
 | `region_outline_width` | `float` | `2` | Outline width | Width of the outline on screen |
 | `region_outline_color` | `str \| None` | `None` | Outline colour | One colour for every outline, instead of each region's own darkened |
 | `region_outline_opacity` | `float` | `1` | Outline opacity | Opacity of the outline, independent of the fill |
+| `region_crease` | `bool` | `True` | Crease lines | Also line a wall where it turns sharply, as at the rim of an opening |
 | `cavity_blend` | `bool` | `False` | Blend overlaps | Let markers show through one another instead of hiding what is behind |
 | `cavity_probe_radius` | `float` | `0` | Cavity probe radius | The radius of the smallest sphere a cavity has to admit. |
 | `cavity_top_k` | `float` | `0` | Top k | Keep only this many of the cavities that clear the floor, ranked by free radius; 0 keeps every one of them, and nothing is searched again either way |
@@ -147,6 +150,7 @@ cavitas.View(
 | `ctrl_scroll` | `Literal["zoom", "pan"]` | `"zoom"` | Ctrl scroll | What a scroll with Ctrl held does; a trackpad pinch does the same. |
 | `alt_scroll` | `Literal["fog", "off"]` | `"fog"` | Alt scroll | What a scroll with Alt held does; off passes it on as a plain scroll. |
 | `rotate_about` | `Literal["center", "pointer"]` | `"center"` | Rotate about | What a drag turns the scene around |
+| `drag_cell_edges` | `bool` | `True` | Drag cell edges | Pull an outer edge of the cell box out to repeat the cell that way; push it in to take one back |
 | `twist` | `bool` | `True` | Twist to roll | Turning two fingers spins the scene in the plane of the screen |
 
 ## Settings › Preferences
@@ -165,3 +169,9 @@ cavitas.View(
 | `image_crop` | `bool` | `False` | Image crop | Trim the saved picture to what the scene drew. |
 | `margin` | `float` | `8` | Image margin | The space a cropped picture keeps around what it drew. |
 | `center_box` | `bool` | `False` | Center box | Widen a cropped picture so the lattice box stands in its middle. |
+
+## Settings › Widgets
+
+| Keyword | Type | Default | Panel control | What it sets |
+|---|---|---|---|---|
+| `widgets` | `Mapping[str, Any]` | `{"active": "widgets", "sets": ({"id": "widgets", "name": "Widgets", "widgets": ()})}` | Widgets | The settings that stand on the scene as controls of their own, in order. |

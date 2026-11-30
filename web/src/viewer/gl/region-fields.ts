@@ -17,7 +17,7 @@ import { yieldPage } from "../../lib/yield-page";
  * A grid over `FIELD_POINTS` is drawn coarsened (`drawnLabels`), and the fields kept are bounded by `FIELD_BYTES`.
  */
 
-/** A labelled point counts at least this far inside, so a region one grid step wide is still drawn. */
+/** A point of a small region (`SMALL_REGION`) counts at least this far inside, so a region one grid step wide is still drawn. A larger region is the smoothed labels alone: held to this floor, every labelled point at a convex step of an oblique wall stood out of the smooth surface as a stair. */
 export const LABELLED = 0.6;
 /** How long one slice of a field built on the page runs before the page gets a turn. */
 const SLICE_MS = 6;
@@ -27,12 +27,50 @@ const SLICE_MS = 6;
  * structure's regions cost the page and the card a bounded amount whatever its grid (`spec/rendering/cavities.md`).
  */
 export const FIELD_POINTS = 1_000_000;
-/** The bytes of fields kept; the least recently used go first once past it (a field is 4 bytes a point). */
-export const FIELD_BYTES = 512 * 2 ** 20;
+/**
+ * The bytes of fields kept; the least recently used go first once past it (a field is 4 bytes a point). Playing needs the frames around
+ * the playhead (three for the time smoothing, four for a step, `FIELDS_AHEAD` made ahead), which is 24 frames of the largest field
+ * (`FIELD_POINTS`); a frame left behind is made again, on the card where there is one, if it is played again.
+ */
+export const FIELD_BYTES = 96 * 2 ** 20;
 
-const fields = new Map<RegionGridDocument, Uint8Array>();
-let fieldBytes = 0;
-const coarse = new WeakMap<RegionGridDocument, { labels: Uint8Array | Uint16Array; shape: [number, number, number] }>();
+/** Values kept per grid up to a byte budget, the least recently used let go first. */
+class Kept<V> {
+  private readonly held = new Map<RegionGridDocument, { value: V; bytes: number }>();
+  private total = 0;
+  constructor(private readonly budget: number) {}
+
+  get(grid: RegionGridDocument): V | undefined {
+    const entry = this.held.get(grid);
+    if (!entry) return undefined;
+    this.held.delete(grid);
+    this.held.set(grid, entry);
+    return entry.value;
+  }
+
+  has(grid: RegionGridDocument): boolean {
+    return this.held.has(grid);
+  }
+
+  set(grid: RegionGridDocument, value: V, bytes: number): V {
+    const old = this.held.get(grid);
+    if (old) { this.total -= old.bytes; this.held.delete(grid); }
+    this.held.set(grid, { value, bytes });
+    this.total += bytes;
+    for (const [other, entry] of this.held) {
+      if (this.total <= this.budget || other === grid) break;
+      this.held.delete(other);
+      this.total -= entry.bytes;
+    }
+    return value;
+  }
+}
+
+const fields = new Kept<Uint8Array>(FIELD_BYTES);
+/** The labels a field is drawn from, and per label whether its region is small (`SMALL_REGION`), counted before the needles are cut. */
+interface Drawn { labels: Uint8Array | Uint16Array; shape: [number, number, number]; small: Uint32Array }
+/** A frame's drawn labels are a byte a point where its field is four, so they are kept for at least as many frames. */
+const coarse = new Kept<Drawn>(FIELD_BYTES / 2);
 
 /** How many fine cells along each axis make one cell of the drawn field. */
 export function coarsening(grid: RegionGridDocument): number {
@@ -61,40 +99,32 @@ const SMALL_REGION = 27;
  * cut away (`SPIKE_NEIGHBOURS`; an MD run's regions drew teeth and fins along their edges). Drawing only: the volume reported for
  * a region is the search's.
  */
-export function drawnLabels(grid: RegionGridDocument): { labels: Uint8Array | Uint16Array; shape: [number, number, number] } {
+export function drawnLabels(grid: RegionGridDocument): Drawn {
   const build = drawnSteps(grid);
   let step = build.next();
   while (!step.done) step = build.next();
   return step.value;
 }
 
-function* drawnSteps(grid: RegionGridDocument): Generator<void, { labels: Uint8Array | Uint16Array; shape: [number, number, number] }> {
+function* drawnSteps(grid: RegionGridDocument): Generator<void, Drawn> {
   const known = coarse.get(grid);
   if (known) return known;
   const { labels, shape } = yield* coarsening_(grid);
-  const made = { labels: yield* withoutSpikes(labels, shape), shape };
-  coarse.set(grid, made);
-  return made;
+  const made = { labels: yield* withoutSpikes(labels, shape), shape, small: smallRegions(labels) };
+  return coarse.set(grid, made, made.labels.byteLength + made.small.byteLength);
 }
-
-const coarseOnly = new WeakMap<RegionGridDocument, { labels: Uint8Array | Uint16Array; shape: [number, number, number] }>();
 
 /**
  * The labels on the drawn grid before the needles are cut, for the compute passes that cut them on the card; made in
- * slices of `SLICE_MS`, so coarsening a large grid never holds the page.
+ * slices of `SLICE_MS`, so coarsening a large grid never holds the page. Read once, by the field it is made for, so not kept.
  */
 async function coarseLabels(grid: RegionGridDocument): Promise<{ labels: Uint8Array | Uint16Array; shape: [number, number, number] }> {
-  const known = coarseOnly.get(grid);
-  if (known) return known;
   const build = coarsening_(grid);
   for (;;) {
     const began = performance.now();
     let step = build.next();
     while (!step.done && performance.now() - began < SLICE_MS) step = build.next();
-    if (step.done) {
-      coarseOnly.set(grid, step.value);
-      return step.value;
-    }
+    if (step.done) return step.value;
     await yieldPage();
   }
 }
@@ -164,26 +194,14 @@ function* coarsening_(grid: RegionGridDocument): Generator<void, { labels: Uint8
 }
 
 function remember(grid: RegionGridDocument, field: Uint8Array): Uint8Array {
-  fields.delete(grid);
-  fields.set(grid, field);
-  fieldBytes += field.byteLength;
-  for (const [old, kept] of fields) {
-    if (fieldBytes <= FIELD_BYTES || old === grid) break;
-    fields.delete(old);
-    fieldBytes -= kept.byteLength;
-  }
-  return field;
+  return fields.set(grid, field, field.byteLength);
 }
 const pending = new WeakMap<RegionGridDocument, Promise<Uint8Array>>();
 
 /** The field of `grid`, built now if it is not ready. */
 export function fieldOf(grid: RegionGridDocument): Uint8Array {
   const known = fields.get(grid);
-  if (known) {
-    fields.delete(grid);
-    fields.set(grid, known);
-    return known;
-  }
+  if (known) return known;
   const build = buildField(grid);
   let step = build.next();
   while (!step.done) step = build.next();
@@ -226,7 +244,7 @@ async function slicedField(grid: RegionGridDocument): Promise<Uint8Array> {
 
 /** The CPU build, pausing (yielding) every few thousand points so a caller can slice it. */
 function* buildField(grid: RegionGridDocument): Generator<void, Uint8Array> {
-  const { labels, shape } = yield* drawnSteps(grid);
+  const { labels, shape, small } = yield* drawnSteps(grid);
   const [n0, n1, n2] = shape;
   const size = n0 * n1 * n2;
   const every = 1 << 15;
@@ -258,7 +276,7 @@ function* buildField(grid: RegionGridDocument): Generator<void, Uint8Array> {
         if (!label) label = labels[place === counts[axis]-1 ? at-(counts[axis]-1)*strides[axis] : at+strides[axis]];
       }
     }
-    field[4 * at] = label ? Math.round(255 * Math.max(inside[at], labels[at] ? LABELLED : 0)) : 0;
+    field[4 * at] = label ? Math.round(255 * Math.max(inside[at], small[labels[at]] ? LABELLED : 0)) : 0;
     field[4 * at + 1] = label & 255;
     let own = 0;
     if (label) {
@@ -356,7 +374,7 @@ fn pack(@builtin(global_invocation_id) id: vec3u) {
     label = labels[select(at - strides[axis], at + (counts[axis]-1u)*strides[axis], place == 0u)];
     if (label == 0u) { label = labels[select(at + strides[axis], at-(counts[axis]-1u)*strides[axis], place == counts[axis]-1u)]; }
   }
-  let inside = select(0.0, max(source[at], select(0.0, grid.labelled, own != 0u)), label != 0u);
+  let inside = select(0.0, max(source[at], select(0.0, grid.labelled, small[own] != 0u)), label != 0u);
   var share = 0u;
   if (label != 0u) {
     let i = at / strides[0];

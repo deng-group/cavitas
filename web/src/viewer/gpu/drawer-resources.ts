@@ -1,11 +1,15 @@
 
-import { unpackerFor } from "./unpack";
+import { copiesOf } from "./copy-rows";
+import { decoderFor, unpackerFor } from "./unpack";
+import { isStaging, stagedUploads, takeStaged } from "./stage-upload";
 import type { Packed } from "../gl/packed-textures";
-import { Matrix4, type BufferGeometry, type ShaderMaterial, type Texture } from "three";
-import { SPLAT_PIXELS } from "./splat";
+import type { BufferGeometry, ShaderMaterial, Texture } from "three";
 
-import { BLOCK, FRAME_BYTES, GROUP_BYTES, GROUP_SIZE, LEVELS, VERTEX_FLOATS } from "./shaders";
-import { Item, FrameView, SLOTS, SAMPLES, Kept, Held, Targets, Uniforms, DrawerContext } from "./drawer-context";
+import { BLOCK, FRAME_BYTES, GROUP_BYTES, GROUP_SIZE, VERTEX_FLOATS } from "./shaders";
+import { Item, SLOTS, Kept, Held, Uniforms, DrawerContext } from "./drawer-context";
+import { bindCacheFor } from "./bind-cache";
+import { hullPackings } from "./hull-corners";
+
 export function drawerResources(ctx: DrawerContext) {
 
   const blank = (bytes: number, usage: number) => ctx.device.createBuffer({ size: Math.max(16, Math.ceil(bytes / 4) * 4), usage });
@@ -32,18 +36,22 @@ export function drawerResources(ctx: DrawerContext) {
    * its `userData.written` moves: a position texture swapped into a slot (`gl/positions.ts` `swapIn`) changes what it
    * holds without its version.
    */
-  const mirrored = new Map<Texture, { buffer: GPUBuffer; version: number; written: number }>();
+  const mirrored = new Map<Texture, { buffer: GPUBuffer; version: number; written: number; copies?: number }>();
 
-  const unpack = unpackerFor(ctx.device);
+  const decoder = decoderFor(ctx.device);
+  const unpack = unpackerFor(ctx.device, decoder);
 
   /** Buffers of position textures no longer read, kept for the next one read: a swap trades one texture for another. */
   const spare: GPUBuffer[] = [];
 
   /** A rows or positions texture sent in one write: 1 MiB of texels. */
   const ROWS_PAGE_BYTES = 1 << 20;
-  /** Bytes written before the queue is let drain, so the browser's staging for them is given back: one page, so
-   * the renderer's transfer pool never holds more than a page in flight. */
-  const ROWS_DRAIN_BYTES = 1 << 20;
+  /**
+   * Bytes written before the queue is let drain, so the browser's staging for them is given back: sixteen pages, so the
+   * renderer's transfer pool holds at most that in flight. A drain waits for every frame queued before it, and while rows
+   * upload WebGL draws the scene: one page a drain had a slow card's upload wait out a whole WebGL frame a megabyte.
+   */
+  const ROWS_DRAIN_BYTES = 16 << 20;
 
   /** A row or position texture whose buffer is being filled in pages still; a frame falls back to WebGL until they are on the card. */
   const uploading = new Set<Texture>();
@@ -57,26 +65,53 @@ export function drawerResources(ctx: DrawerContext) {
 
   let uploaded = 0;
 
+  /** Textures of atom rows (`ATOM_TEXELS` a row), which may go to the card compact as a repeat's copies (`gpu/copy-rows.ts`). */
+  const atomRows = new WeakSet<Texture>();
+
+  /** Copies a base row has in a texture's compact buffer, or 0 where it went as it is. */
+  const copiesIn = (texture: Texture | null | undefined): number => (texture ? mirrored.get(texture)?.copies ?? 0 : 0);
+
   const mirror = (texture: Texture | null | undefined): GPUBuffer => {
     if (!texture) return noPositions;
-    const data = (texture.image as { data: Float32Array }).data;
+    const image = texture.image as { data: Float32Array; width: number; height: number };
+    const data = image.data;
+    // A packed frame's texture may hold no floats on the page (`gl/positions.ts` `shaped`): its card copy is sized by
+    // the texture, four floats a texel, and decoded there.
+    const bytes = texture.userData.packed ? image.width * image.height * 16 : data.byteLength;
     let held = mirrored.get(texture);
-    if (held && held.buffer.size < data.byteLength) {
+    // Rows changed under a compact buffer are laid out again from nothing.
+    if (held?.copies && data.length && (held.version !== texture.version || held.written !== writtenOf(texture))) {
+      held.buffer.destroy();
+      mirrored.delete(texture);
+      held = undefined;
+    }
+    const compact = !held && atomRows.has(texture) && data.length ? copiesOf(data) : null;
+    if (compact) {
+      const made = { buffer: blank(compact.compact.byteLength, ctx.U.STORAGE | ctx.U.COPY_DST | ctx.U.COPY_SRC), version: texture.version,
+        written: writtenOf(texture), copies: compact.copies };
+      ctx.device.queue.writeBuffer(made.buffer, 0, compact.compact as Float32Array<ArrayBuffer>);
+      uploaded += compact.compact.byteLength;
+      mirrored.set(texture, made);
+      return made.buffer;
+    }
+    if (held && !held.copies && held.buffer.size < bytes) {
       held.buffer.destroy();
       held = undefined;
     }
     if (!held) {
       if (released.has(texture)) throw new Error("cavitas: rows let go have no buffer to draw from");
-      const reused = spare.findIndex((buffer) => buffer.size === Math.max(16, Math.ceil(data.byteLength / 4) * 4));
-      held = { buffer: reused >= 0 ? spare.splice(reused, 1)[0] : blank(data.byteLength, ctx.U.STORAGE | ctx.U.COPY_DST | ctx.U.COPY_SRC),
+      const reused = spare.findIndex((buffer) => buffer.size === Math.max(16, Math.ceil(bytes / 4) * 4));
+      held = { buffer: reused >= 0 ? spare.splice(reused, 1)[0] : blank(bytes, ctx.U.STORAGE | ctx.U.COPY_DST | ctx.U.COPY_SRC),
         version: -1, written: -1 };
       mirrored.set(texture, held);
     }
+    // A frame staged ahead and sent whole under the token it still carries is on the card already (`gpu/stage-upload.ts`).
+    takeStaged(ctx.device, texture, held, writtenOf(texture));
     if (held.version !== texture.version || held.written !== writtenOf(texture)) {
       if (uploading.has(texture)) return held.buffer;
       // A frame packed at eight bytes a site is sent so and decoded on the card (`gpu/unpack.ts`).
       const packed = texture.userData.packed as Packed | undefined;
-      if (packed) uploaded += unpack(packed, held.buffer, data.length / 4, data);
+      if (packed) uploaded += unpack(packed, held.buffer, bytes / 16, data);
       else if (data.byteLength > ROWS_PAGE_BYTES) {
         // Large rows or float positions sent in pages with the queue drained as they go, as `points/build.ts` sends a
         // card: one whole write leaves the browser's staging at the write's size in the renderer for the life of the page.
@@ -111,11 +146,19 @@ export function drawerResources(ctx: DrawerContext) {
   /** Starts the row, sector and position mirrors these items need, and returns whether every one is on the card yet. */
   const mirrorsReady = (items: readonly Item[]): boolean => {
     let ready = true;
+    // Eligible groups' rows encoded first, so a group reading another's rows finds them held (`gpu/row-store.ts`).
+    for (const item of items) if (!item.computedShapes) ctx.rowStore?.ensure(item);
     for (const item of items) {
+      // Rows an arrow mesh also reads are sent as they are: decoded there, a repeat's arrows came out pixels apart.
+      if (item.rows && item.kind === "atoms" && !items.some((other) => other.kind === "arrows" && other.rows === item.rows)) atomRows.add(item.rows);
       const read = slotsRead(item);
-      for (const texture of [item.rows, item.material.uniforms.sectorRows?.value as Texture | null,
+      // Rows the shared row store holds are encoded there, not mirrored (`gpu/row-store.ts`).
+      const rows = item.rows && ctx.rowStore?.ensure(item) ? null : item.rows;
+      for (const texture of [rows, item.material.uniforms.sectorRows?.value as Texture | null,
         ...SLOTS.filter((_, slot) => read[slot]).map((name) => item.material.uniforms[name]?.value as Texture | null)]) {
         if (!texture) continue;
+        // Rows let go that only the row store holds, read here through a mirror: WebGL draws until they are back.
+        if (released.has(texture) && !mirrored.has(texture)) { ready = false; continue; }
         mirror(texture);
         if (uploading.has(texture)) ready = false;
       }
@@ -151,19 +194,24 @@ export function drawerResources(ctx: DrawerContext) {
   /** A surface's or a line set's attributes packed per vertex (`VERTEX_FLOATS`), again only when one changes. */
   const packed = new Map<BufferGeometry, { buffer: GPUBuffer; versions: string }>();
 
-  const packingOf = (geometry: BufferGeometry, kind: Item["kind"]): number => (kind === "lines" ? 0 : geometry.getAttribute("faceSites") ? 2 : geometry.getAttribute("color") ? 3 : 1);
+  const hulls = hullPackings();
+  /** A geometry's packing (`gpu/hull-corners.ts`); a followed hull read from its sites packs compactly where it can. */
+  const packingOf = (geometry: BufferGeometry, kind: Item["kind"], useSites = true): number => hulls.layoutOf(geometry, kind, useSites);
 
   const vertexNames = [["position"], ["position", "normal"], ["position", "normal", "faceSites", "offsetA", "offsetB", "offsetC", "corner"], ["position", "normal", "color"]];
 
   const vertexBuffer = (item: Item): GPUBuffer => {
     const geometry = item.geometry as BufferGeometry;
-    const layout = packingOf(geometry, item.kind);
-    const names = vertexNames[layout];
+    const layout = packingOf(geometry, item.kind, value(item.material.uniforms as Uniforms, "useSites", 1) >= 0.5);
+    const names = vertexNames[layout === 4 ? 2 : layout];
     const attributes = names.map((name) => geometry.getAttribute(name));
-    const versions = attributes.map((attribute) => (attribute as { version?: number }).version ?? 0).join(" ");
+    const versions = `${layout} ${attributes.map((attribute) => (attribute as { version?: number }).version ?? 0).join(" ")}`;
     let held = packed.get(geometry);
     if (held && held.versions === versions) return held.buffer;
-    const stride = VERTEX_FLOATS[layout];
+    const compact = layout === 4 ? hulls.takeCompact(geometry) : null;
+    if (compact) ctx.hulls.keepIndices(geometry, compact.indices);
+    if (compact) return keepPacked(geometry, held, compact.data, versions);
+    const stride = VERTEX_FLOATS[layout === 4 ? 2 : layout];
     const count = attributes[0].count;
     const data = new Float32Array(Math.max(4, count * stride));
     let at = 0;
@@ -172,12 +220,17 @@ export function drawerResources(ctx: DrawerContext) {
         for (let k = 0; k < attribute.itemSize; k += 1) data[vertex * stride + at + k] = attribute.getComponent(vertex, k);
       at += attribute.itemSize;
     }
-    if (held) held.buffer.destroy();
-    held = { buffer: blank(data.byteLength, ctx.U.STORAGE | ctx.U.COPY_DST), versions };
-    ctx.device.queue.writeBuffer(held.buffer, 0, data);
+    return keepPacked(geometry, held, data, versions);
+  };
+
+  /** Send `data` as `geometry`'s packed vertices, in place of `held`; returns the buffer. */
+  const keepPacked = (geometry: BufferGeometry, held: { buffer: GPUBuffer } | undefined, data: Float32Array<ArrayBuffer>, versions: string): GPUBuffer => {
+    held?.buffer.destroy();
+    const made = { buffer: blank(data.byteLength, ctx.U.STORAGE | ctx.U.COPY_DST) as GPUBuffer, versions };
+    ctx.device.queue.writeBuffer(made.buffer, 0, data);
     uploaded += data.byteLength;
-    packed.set(geometry, held);
-    return held.buffer;
+    packed.set(geometry, made);
+    return made.buffer;
   };
 
   /**
@@ -192,13 +245,17 @@ export function drawerResources(ctx: DrawerContext) {
   };
 
   const positionsOf = (item: Item) => {
+    // A tween or a curve the shared positions stage blended is read as a still frame of the blend (`gpu/positions-stage.ts`).
+    const blended = ctx.positionsStage?.blendedOf(item);
+    if (blended) return [noPositions, blended, noPositions, noPositions];
     const read = slotsRead(item);
     return SLOTS.map((name, slot) => (read[slot] ? mirror(item.material.uniforms[name]?.value as Texture | null) : noPositions));
   };
 
   const heldOf = new Map<ShaderMaterial, Held>();
 
-  const keptBuffers = (kept: Kept) => [kept.flags, kept.blocks, kept.counts, kept.list, ...kept.args, kept.freshArgs, ...kept.cull];
+  const keptBuffers = (kept: Kept) => [kept.flags, kept.blocks, kept.counts, kept.list, ...kept.args, kept.freshArgs, ...kept.cull,
+    ...(kept.listing ? [kept.listing.params, kept.listing.combined, kept.listing.listing, kept.listing.args] : [])];
 
   const drop = (held: Held) => {
     for (const buffer of [held.shapes, held.bounds, held.batch, ...(held.kept ? keptBuffers(held.kept) : [])]) buffer.destroy();
@@ -222,9 +279,10 @@ export function drawerResources(ctx: DrawerContext) {
       if (geometries.has(geometry)) continue;
       held.buffer.destroy();
       packed.delete(geometry);
+      ctx.hulls.forget(geometry);
     }
     for (const [texture, held] of mirrored) {
-      if (textures.has(texture) || released.has(texture) || uploading.has(texture)) continue;
+      if (textures.has(texture) || released.has(texture) || uploading.has(texture) || isStaging(texture, held)) continue;
       if (texture.userData.written !== undefined && spare.length < 2 && items.length) spare.push(held.buffer);
       else held.buffer.destroy();
       mirrored.delete(texture);
@@ -239,15 +297,18 @@ export function drawerResources(ctx: DrawerContext) {
 
   const heldFor = (item: Item): Held => {
     let held = heldOf.get(item.material);
-    if (held && held.count !== item.count) {
+    // A group whose draws compute its shapes holds none (`ctx.computes`: an engine group, or one drawn whole).
+    const stored = !ctx.computes(item);
+    if (held && (held.count !== item.count || held.stored !== stored)) {
       drop(held);
       held = undefined;
     }
     if (!held) {
       held = {
+        stored,
         count: item.count,
-        shapes: blank(item.count * (item.kind === "atoms" ? 1 : 4) * 16, ctx.U.STORAGE),
-        bounds: blank(Math.ceil(item.count / BLOCK) * 2 * 16, ctx.U.STORAGE),
+        shapes: blank(stored ? item.count * (item.kind === "atoms" ? 1 : 4) * 16 : 64, ctx.U.STORAGE),
+        bounds: blank(stored ? Math.ceil(item.count / BLOCK) * 2 * 16 : 32, ctx.U.STORAGE),
         batch: filled(new Uint32Array([item.kind === "bonds" ? 1 : 0, item.count, 0, 0]), ctx.U.UNIFORM),
         kept: null,
         shapedFor: "",
@@ -281,56 +342,6 @@ export function drawerResources(ctx: DrawerContext) {
     return held.kept;
   };
 
-  let targets: Targets | null = null;
-
-  const dropTargets = () => {
-    if (!targets) return;
-    targets.colour.destroy();
-    targets.depth.destroy();
-    targets.parts?.destroy();
-    for (const buffer of targets.owned) buffer.destroy();
-  };
-
-  const targetsFor = (width: number, height: number, depthFormat: GPUTextureFormat, culling: boolean, transient = false): Targets => {
-    transient &&= !culling && SAMPLES > 1 && typeof GPUTextureUsage.TRANSIENT_ATTACHMENT === "number";
-    if (targets && targets.width === width && targets.height === height && targets.depthFormat === depthFormat && targets.culling === culling && targets.transient === transient) return targets;
-    dropTargets();
-    const sizes: [number, number][] = [];
-    const table = new Uint32Array(LEVELS * 4);
-    let total = 0;
-    for (let w = width, h = height; culling && sizes.length < LEVELS; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
-      table.set([w, h, total, 0], sizes.length * 4);
-      sizes.push([w, h]);
-      total += w * h;
-      if (w === 1 && h === 1) break;
-    }
-    table[3] = sizes.length;
-    const depth = ctx.device.createTexture({ size: [width, height], sampleCount: SAMPLES, format: depthFormat,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | (transient ? GPUTextureUsage.TRANSIENT_ATTACHMENT : GPUTextureUsage.TEXTURE_BINDING) });
-    const pyramid = blank(Math.max(16, total * 4), ctx.U.STORAGE);
-    const levels = filled(table, ctx.U.UNIFORM);
-    const owned = [pyramid, levels];
-    // One sample a pixel culls nothing, so no pyramid reads the depth (whose binding wants a multisampled texture).
-    const steps = SAMPLES === 1 ? [] : sizes.map((_, at) => {
-      const level = filled(new Uint32Array([at, 0, 0, 0]), ctx.U.UNIFORM);
-      owned.push(level);
-      return ctx.device.createBindGroup({ layout: ctx.pyramidLayout, entries: [
-        { binding: 0, resource: { buffer: levels } },
-        { binding: 1, resource: { buffer: pyramid } },
-        { binding: 2, resource: { buffer: level } },
-        { binding: 3, resource: depth.createView({ aspect: "depth-only" }) },
-      ] });
-    });
-    targets = {
-      width, height, depth, depthFormat, culling, transient, pyramid, levels, sizes, steps, owned,
-      parts: null,
-      colour: ctx.device.createTexture({ size: [width, height], sampleCount: SAMPLES, format: ctx.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | (transient ? GPUTextureUsage.TRANSIENT_ATTACHMENT : 0) }),
-    };
-    return targets;
-  };
-
-  const eye = new Matrix4();
-
   const value = (uniforms: Uniforms, name: string, otherwise = 0): number => (uniforms[name]?.value as number | undefined) ?? otherwise;
 
   const vector = (uniforms: Uniforms, name: string, length: number): number[] => {
@@ -343,53 +354,17 @@ export function drawerResources(ctx: DrawerContext) {
     const u = item.material.uniforms as Uniforms;
     const versionOf = (texture: Texture | null | undefined) => (texture ? `${texture.id}:${texture.version}:${writtenOf(texture)}` : "-");
     return [versionOf(item.rows), ...SLOTS.map((name) => versionOf(u[name]?.value as Texture | null)), ...vector(u, "weights", 4),
-      ...["phase", "curved", "grow", "siteRadius", "easedPresence", "trim"].map((name) => value(u, name)), value(u, "useSites", 1)].join(" ");
+      ...["phase", "curved", "grow", "siteRadius", "easedPresence", "trim"].map((name) => value(u, name)), value(u, "useSites", 1),
+      item.kind === "atoms" ? copiesIn(item.rows) : 0].join(" ");
   };
 
-  /** The frame's camera and canvas, and each item's own uniforms at `GROUP_BYTES` apart, `listed` set for culled items. */
-  const writeUniforms = (items: readonly Item[], view: FrameView, whole: boolean, splatted: ReadonlyMap<Item, number>): void => {
-    const frame = new Float32Array(FRAME_BYTES / 4);
-    frame.set(view.projection.elements, 0);
-    frame.set([2 / view.width, 2 / view.height, view.width, view.height], 16);
-    frame.set(view.tile ? [view.tile.left, view.tile.top, view.tile.width, view.tile.height] : [0, 0, view.width, view.height], 20);
-    ctx.device.queue.writeBuffer(frameBuffer, 0, frame);
-    if (groupBuffer.size < Math.max(1, items.length) * GROUP_BYTES) {
-      groupBuffer.destroy();
-      groupBuffer = blank(items.length * GROUP_BYTES, ctx.U.UNIFORM | ctx.U.COPY_DST);
-    }
-    const groups = new ArrayBuffer(Math.max(1, items.length) * GROUP_BYTES);
-    items.forEach((item, at) => {
-      const u = item.material.uniforms as Uniforms;
-      const floats = new Float32Array(groups, at * GROUP_BYTES, GROUP_SIZE / 4);
-      floats.set(item.modelView.elements, 0);
-      floats.set([
-        value(u, "groupOpacity", 1), value(u, "groupVeil"), value(u, "fogLevel"), value(u, "lightFloor"),
-        value(u, "stickRadius"), item.kind === "atoms" ? value(u, "hideAtomBelow") : value(u, "hideStickBelow"), 0, value(u, "trim"),
-        ...vector(u, "tint", 3), value(u, "tinted"),
-        value(u, "profile"), value(u, "backFace"), value(u, "grow"), value(u, "siteRadius"),
-        value(u, "easedPresence"), value(u, "useSites", 1), value(u, "fogNear"), value(u, "fogFar", 1),
-        ...vector(u, "weights", 4),
-        ...vector(u, "lightDirection", 3), value(u, "phase"),
-        ...vector(u, "fogColor", 3), value(u, "curved"),
-      ], 16);
-      eye.copy(item.modelView).invert();
-      floats.set([eye.elements[12], eye.elements[13], eye.elements[14], value(u, "alphaTest"), ...vector(u, "texel", 2), ...vector(u, "screen", 2),
-        item.material.userData.inFront ? 1 : 0], 48);
-      // Group.packing, the word after inFront.
-      new Uint32Array(groups, at * GROUP_BYTES, GROUP_SIZE / 4)[57] = item.geometry ? packingOf(item.geometry, item.kind) : 0;
-      floats[58] = item.material.uniforms.partsDepth ? 1 : 0;
-      new Uint32Array(groups, at * GROUP_BYTES, GROUP_SIZE / 4)[22] = item.culled && !whole ? 1 : 0;
-      // Group.splatBelow, splatBase and splatEnd: the rows' ids in the splat pass run from base + 1 to end.
-      const base = splatted.get(item);
-      floats[59] = base === undefined ? 0 : SPLAT_PIXELS;
-      new Uint32Array(groups, at * GROUP_BYTES, GROUP_SIZE / 4).set(base === undefined ? [0, 0] : [base, base + item.count], 60);
-    });
-    ctx.device.queue.writeBuffer(groupBuffer, 0, groups);
-  };
+  const bindCache = bindCacheFor(ctx.device);
 
-  const bindings = (layout: GPUBindGroupLayout, buffers: GPUBuffer[]) => ctx.device.createBindGroup({
-    layout, entries: buffers.map((buffer, binding) => ({ binding, resource: binding === 1 ? { buffer, size: GROUP_SIZE } : { buffer } })),
-  });
+  const staged = stagedUploads(ctx, decoder);
+
+  /** The group of `layout` over `buffers`, binding 0 up, binding 1 the group uniforms' one window; made once and reused. */
+  const bindings = (layout: GPUBindGroupLayout, buffers: GPUBuffer[]) =>
+    bindCache.groupOf(layout, buffers.map((buffer, binding) => (binding === 1 ? { buffer, size: GROUP_SIZE } : buffer)));
 
   const workgroups = (count: number): [number, number] => {
     const groups = Math.ceil(Math.max(1, count) / BLOCK);
@@ -405,13 +380,16 @@ return {
     noParts: { enumerable: true, get: () => noParts },
     mirrored: { enumerable: true, get: () => mirrored },
     unpack: { enumerable: true, get: () => unpack },
+    stagedUpload: { enumerable: true, get: () => staged },
     spare: { enumerable: true, get: () => spare },
     writtenOf: { enumerable: true, get: () => writtenOf },
     released: { enumerable: true, get: () => released },
     EMPTY: { enumerable: true, get: () => EMPTY },
     uploaded: { enumerable: true, get: () => uploaded, set: (value: DrawerContext["uploaded"]) => { uploaded = value; } },
     mirror: { enumerable: true, get: () => mirror },
+    copiesIn: { enumerable: true, get: () => copiesIn },
     mirrorsReady: { enumerable: true, get: () => mirrorsReady },
+    sending: { enumerable: true, get: () => (texture: Texture) => uploading.has(texture) },
     atlases: { enumerable: true, get: () => atlases },
     atlasSampler: { enumerable: true, get: () => atlasSampler },
     atlasOf: { enumerable: true, get: () => atlasOf },
@@ -427,15 +405,11 @@ return {
     keepOnly: { enumerable: true, get: () => keepOnly },
     heldFor: { enumerable: true, get: () => heldFor },
     keptFor: { enumerable: true, get: () => keptFor },
-    targets: { enumerable: true, get: () => targets, set: (value: DrawerContext["targets"]) => { targets = value; } },
-    dropTargets: { enumerable: true, get: () => dropTargets },
-    targetsFor: { enumerable: true, get: () => targetsFor },
-    eye: { enumerable: true, get: () => eye },
     value: { enumerable: true, get: () => value },
     vector: { enumerable: true, get: () => vector },
     shapedFrom: { enumerable: true, get: () => shapedFrom },
-    writeUniforms: { enumerable: true, get: () => writeUniforms },
     bindings: { enumerable: true, get: () => bindings },
+    bindCache: { enumerable: true, get: () => bindCache },
     workgroups: { enumerable: true, get: () => workgroups }
 };
 }

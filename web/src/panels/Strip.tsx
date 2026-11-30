@@ -201,9 +201,9 @@ function StripControls({
         <PanelLeft
           size={16}
           strokeWidth={1.75}
-          className={open ? "max-[40rem]:hidden" : ""}
+          className={open ? "[[data-cover]_&]:hidden" : ""}
         />
-        {open && <X size={16} strokeWidth={1.75} className="hidden max-[40rem]:block" />}
+        {open && <X size={16} strokeWidth={1.75} className="hidden [[data-cover]_&]:block" />}
       </IconButton>
       {/* One DOM instance in one fixed row: opening the pane changes only the
           material behind these controls, never their position, size, or

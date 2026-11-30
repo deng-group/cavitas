@@ -106,8 +106,12 @@ def stream_resources(stream: Any, prefix: str) -> Iterator[ResourceFile]:
 
 def prepare(page: Any) -> tuple[dict[str, Any], Iterator[ResourceFile], str, int]:
     """Validate everything first, then prepare the packed documents without opening a server."""
+    from .link_group import Controls
     from .split import Split, _frames
     from .together import joined, shown_with
+
+    if isinstance(page, Controls):
+        return {"controls": page.group}, iter(()), "controls", 1
 
     split = isinstance(page, Split)
     views = page.views if split else [page]

@@ -45,3 +45,22 @@ def test_a_copy_is_a_structure_like_any_other() -> None:
     copied = held.copy()
     assert np.array_equal(copied.cart_coords, built.cart_coords)
     assert site_symbols(copied) == site_symbols(built)
+
+
+def test_a_neighbour_list_cut_as_it_is_made_is_the_whole_list_cut_after() -> None:
+    """A chunked search with a reader's cut gives the whole search's rows that the cut keeps, in its order."""
+    from cavitas import site_arrays
+
+    built, held = _pair()
+    keep = lambda centres, others, distances: (distances > 1.2) & ((centres + others) % 3 != 0)  # noqa: E731
+    whole = site_arrays.neighbour_list(held, 3.1)
+    rows = np.flatnonzero(keep(whole[0], whole[1], whole[3]))
+    chunk = site_arrays.SEARCH_CHUNK
+    try:
+        for size in (1, 7, 59):
+            site_arrays.SEARCH_CHUNK = size
+            for mine, theirs in zip(site_arrays.neighbour_list(held, 3.1, keep=keep), whole):
+                assert mine.dtype == theirs.dtype
+                assert np.array_equal(mine, theirs[rows])
+    finally:
+        site_arrays.SEARCH_CHUNK = chunk

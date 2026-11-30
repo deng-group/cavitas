@@ -73,3 +73,13 @@
 
 .fold-inactive { opacity: .45; }
 .fold-reason { margin: 0; padding-block: .375rem .125rem; color: var(--color-ink-muted); font-size: 12px; line-height: 1.45; }
+
+/* The pin that keeps a setting on the scene as a widget (`spec/panel/widgets.md`): there while the row is hovered or
+   holds focus, and always while the setting is pinned. */
+.setting-pin { width: 24px; height: 24px; margin-block: -2px; opacity: 0; color: var(--color-ink-muted); }
+.setting-row:hover .setting-pin, .setting-row:focus-within .setting-pin, .setting-pin[data-pinned] { opacity: 1; }
+.setting-pin[data-pinned] { color: var(--color-ink); }
+.setting-pin[data-pinned] svg { fill: currentColor; }
+.setting-pin:disabled { opacity: 0; cursor: not-allowed; }
+.setting-row:hover .setting-pin:disabled, .setting-row:focus-within .setting-pin:disabled { opacity: .35; }
+@media (hover: none) { .setting-pin { opacity: 1; } }

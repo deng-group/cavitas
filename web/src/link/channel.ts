@@ -26,7 +26,7 @@ import type { LinkMessage } from "./protocol";
  * because the peer is a window in another application entirely.
  */
 export interface LinkChannel {
-  readonly kind: "window" | "http" | "host";
+  readonly kind: "window" | "http" | "host" | "group";
   readonly session: string;
   /** Queue one message for the peer. Never blocks and never throws. */
   send(message: LinkMessage): void;

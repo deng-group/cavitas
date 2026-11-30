@@ -79,9 +79,13 @@ Public density levels and raw samples retain their meaning.
 ### Subpixel field preparation
 
 Interactive marches may ignore field detail smaller than one device pixel.
-Each immutable prepared field owns a periodic pyramid, built once after the
-existing spatial and temporal preparation. Level zero borrows those exact
-bytes. Each following dimension is `max(1, ceil(n / 2))`. Output cell `i`
+Each immutable prepared field owns a periodic pyramid. Its level shapes follow
+from the finest shape alone, so choosing a level builds nothing; a level's
+samples are built the first time a pane selects it and are kept with the field
+from then on (with every level before it), so camera motion back and forth
+builds and uploads nothing again, and a played step's field, drawn at level
+zero at most zooms, never pays for coarser levels. Level zero borrows the
+exact bytes of the spatial and temporal preparation. Each following dimension is `max(1, ceil(n / 2))`. Output cell `i`
 averages the two source cells `2i` and `(2i + 1) mod n`; a singleton axis
 contributes once. Thus an odd axis wraps its final pair across the seam,
 without padding a nonperiodic boundary. Samples keep the half-grid convention.
@@ -164,7 +168,10 @@ WebGL counts its slot textures, and WebGPU includes the acceleration textures.
   the independent vectors and agree on prepared moving, periodic, acute,
   triclinic and disordered fixtures, including categorical patches and seams.
 - `web/scripts/field-pyramid.test.ts` fixes odd wrapping, deterministic ties,
-  scalar sample origins, complete reservations and conservative projection.
+  scalar sample origins, levels built only as far as asked and conservative projection.
+  `surface-bricks.test.ts` requires the separable brick extrema (`surface-bricks.ts`:
+  minimum and maximum over a brick's wrapped box taken along x, then y, then z)
+  to equal each brick's whole box byte for byte.
   `field-detail.check.mjs` finds the first subpixel transition, compares two
   smaller distances, and requires exact zoomed-in and saved pixels against
   frozen finest bundles, on both projections and marches.

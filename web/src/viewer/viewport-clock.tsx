@@ -10,6 +10,7 @@ import { advancePlayback, nextPlaybackFrame } from "../state/playback-mode";
 
 import { advanceFrames, playable, settleFrames, travelFrames } from "../state/frame-list";
 import { followClock } from "../shell/follow";
+import { inLinkGroup } from "../link/in-group";
 import { inPane } from "../shell/protocol";
 import { publishPlayhead, railIsDragged } from "../state/playhead";
 
@@ -55,7 +56,7 @@ export function useViewportClock(ctx: ViewportContext) {
     // stands. A tween of its own from here would start at the frame it left and
     // pull the picture back there. It lands on the store's frame rather than on
     // this render's, which a hand moving fast has already passed.
-    if (inPane(ctx.runtime)) {
+    if (inPane(ctx.runtime) || inLinkGroup(ctx.runtime)) {
       drawResting(playback, usePlayback.of(ctx.runtime).getState().index, ctx.runtime);
       return;
     }
@@ -200,7 +201,7 @@ export function useViewportClock(ctx: ViewportContext) {
     };
     // A pane of a split page is stepped by the page's clock, so every pane
     // lands on the same frame together; see `shell/follow.ts`.
-    const stop = inPane(ctx.runtime)
+    const stop = inPane(ctx.runtime) || inLinkGroup(ctx.runtime)
       ? followClock(between, ctx.runtime)
       : driveFrames(
           (steps) => advanceFrames(steps, ctx.runtime),
@@ -251,6 +252,7 @@ export function useViewportClock(ctx: ViewportContext) {
     ctx.settings.fog,
     ctx.settings.spin,
     ctx.settings.showOutline,
+    ctx.settings.ambientOcclusion,
     // The edge is written in the same per-frame callback as the contour, so a
     // change to it has to reach a frame the same way. Its width and colour cost
     // nothing but a uniform write; none of these rebuilds a buffer.

@@ -19,4 +19,6 @@ export function redrawVolume(ctx: ViewportContext, viewer: Viewer, document: Sce
       mode, { color: settings.volumeColor, opacity: settings.volumeOpacity, dot: record.dot })
     : emptyLayer();
   viewer.subject.add(ctx.volumeRef.current.root);
+  // The far cells' volume carries the density's surfaces too.
+  ctx.sceneRef.current?.farCavities(document, settings);
 }

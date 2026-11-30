@@ -319,8 +319,9 @@ every drawn copy of it, so a guest repeated into the neighbouring cells stays
 consistent with the one being edited.
 The panel's left border drags to resize it and the button above it collapses it;
 pass `show_panel_toggle=False` to remove that button altogether. On a
-screen too narrow to hold both — under 640px, where the panel becomes the window
-rather than a card beside it — it starts collapsed so the scene is what opens;
+screen too narrow to hold both it starts collapsed so the scene is what opens;
+where a floating panel would take more than 45% of the viewer's width or need
+more than 85% of its height, it opens as the whole viewer rather than a card;
 `panel_open=True` overrides that as it does anywhere else.
 
 The button immediately left of the panel control opens the current scene in a
@@ -1693,7 +1694,7 @@ what "Copy this view as Python" writes for them; see `docs/python-keywords.md`.
 A marker repeated into a neighbouring cell fades by the same factor that cell's
 framework does, which keeps the surrounding lattice receding as one picture:
 the default `cavity_opacity=0.5` with `periodic_opacity=0.5` draws the repeated
-markers at 0.25. Pass `periodic_cavity_opacity` to pin every repeated marker to a
+markers at 0.25 (the default `periodic_opacity` is 1, which leaves them at 0.5). Pass `periodic_cavity_opacity` to pin every repeated marker to a
 fixed opacity instead, and `boundary_cavity_opacity` to do the same for the
 wrapped images drawn by `show_boundary_cavity_images`; both otherwise follow
 the opacity of the cavity they copy.
@@ -1704,8 +1705,10 @@ strength, in the cell under study and in every repeat of it, which is what a
 figure wants when the point is the framework a loading sits in rather than the
 loading itself. At the default 1 a guest is solid, as before. A guest repeated
 into a neighbouring cell fades from there by `periodic_guest_opacity`, so
-`guest_opacity=0.6` with the default `periodic_guest_opacity=0.2` draws the
-repeated guests at 0.12 and the lattice still recedes as one picture. The
+`guest_opacity=0.6` with `periodic_guest_opacity=0.2` draws the
+repeated guests at 0.12 and the lattice still recedes as one picture; the
+default `periodic_guest_opacity` is 1, so a repeated guest is drawn as solid as
+its original. The
 **Guests** section of the panel's **Structure** tab is the same setting under
 the mouse.
 
@@ -3435,6 +3438,26 @@ Double-click a pane's caption, at its bottom right, to fill the page with that
 pane; Esc brings the others back. Which scenes stand beside which is decided in
 Python; a list is still the frames of one scene, which is why a split is its
 own call and not `show([a, b])`.
+
+### Separate pages that move together
+
+A split draws its panes in one page. When each structure must be a page of its own, such as the cards of a board,
+`link_group=` puts the pages in one group, and every open page of the group on the same origin (iframes of one page,
+or tabs) shares what a split's panes share: rotation, pan, zoom and the playhead.
+
+```python
+cavitas.View(run, link_group="formate").export("cards/md", player="cards/player")
+cavitas.View(empty, link_group="formate", link=("rotation", "playhead")).export("cards/empty", player="cards/player")
+cavitas.Controls("formate").export("cards/controls", player="cards/player")
+```
+
+`link=` takes the names `Split(link=...)` takes, and all four by default. A page with fewer frames holds its
+last; a page opened later opens on the group's frame and turn; each page keeps its own framing, list and panel, and its
+own play button and rail move the whole group. `cavitas.Controls(link_group, link_scope=None, link=True)` is a page
+with no structure: play and pause, the frame and the frame count, the rate, reset view and look down a, b or c (each
+page down its own cell's vector), and a switch per channel that bonds or frees it for every page. The pages talk in the
+browser, so a static export needs no Python behind it. `link_scope=`, or `?link_scope=` in a page's address, keeps
+two boards on one server apart.
 
 ## Screening a directory
 

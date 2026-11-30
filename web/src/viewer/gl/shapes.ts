@@ -435,6 +435,7 @@ export class MarkerBatch implements ShapeLayer {
       // off it.
       mesh.renderOrder = shell.mask ? MARKER_MASK : shell.rim ? MARKER_LINE : BLENDED_FILL;
       mesh.userData.owners = rows.map(({ held }) => held.handle);
+      mesh.userData.marker = true;
       this.root.add(mesh);
       this.styles.push({ mesh, material, rows });
     }
@@ -510,6 +511,7 @@ export function hullLayer(
     const mesh = new Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = OTHER_LAYERS;
+    if (hull.cells) mesh.userData.cellRanges = hull.cells;
     root.add(mesh);
     materials.push(material);
     meshes.push(mesh);
@@ -782,7 +784,7 @@ function addTag(
   labels: LabelLayer,
   marker: Marker,
   settings: Settings,
-  arrival: () => number,
+  arrival: (now: number) => number,
 ): void {
   const { cavity, center, color } = marker;
   if (!settings.labelCavities || !marker.labelled || !cavity.label) return;

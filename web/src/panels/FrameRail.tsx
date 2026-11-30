@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExterna
 import { setFrame, usePlayhead } from "../state/frame-list";
 import { holdRail, travel } from "../state/playhead";
 import { seeking } from "../state/seek";
-import { playhead } from "../sync/playhead";
+import { playheadOf } from "../sync/playhead";
 import { selectionOf } from "../state/selection";
 import { sceneFrames, usePlayback } from "../state/playback";
 import { type Runtime, useRuntime } from "../state/runtime";
@@ -150,13 +150,13 @@ export function FrameRail({ count }: { count: number }) {
 
   const seek = (clientY: number) => {
     const at = fraction(clientY);
-    if (at !== null) playhead.to(at * (count - 1));
+    if (at !== null) playheadOf(runtime).to(at * (count - 1));
   };
 
   const release = () => {
     if (!seeking(runtime)) return;
     setDragging(false);
-    playhead.release();
+    playheadOf(runtime).release();
   };
 
   const heard = useHeardGaps(runtime);
@@ -184,7 +184,7 @@ export function FrameRail({ count }: { count: number }) {
         // Taking hold marks the rail live in this event: the pointer should
         // not spend even one paint behind the stopped rail's settling
         // transition while React catches up.
-        playhead.hold();
+        playheadOf(runtime).hold();
         setDragging(true);
         seek(event.clientY);
       }}

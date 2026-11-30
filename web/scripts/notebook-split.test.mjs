@@ -61,6 +61,7 @@ await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1000, height: 800 } });
 await context.addInitScript(() => {
+  window.__CAVITAS_RENDERER__ = "webgl";
   window.__drawn = [];
   window.__ticks = [];
   const gl = WebGL2RenderingContext.prototype;

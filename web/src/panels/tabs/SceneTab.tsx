@@ -221,6 +221,13 @@ export function SceneTab() {
         {settings.showOutline && settings.fog > 0 && (
           <Note>The contour fades with the haze, so the front layer keeps the crispest edge.</Note>
         )}
+        <Row settingKey="ambientOcclusion">
+          <Toggle
+            checked={settings.ambientOcclusion}
+            onChange={(ambientOcclusion) => patch({ ambientOcclusion })}
+            ariaLabel="Ambient occlusion"
+          />
+        </Row>
         <Row settingKey="showPanelToggle">
           <Toggle
             checked={settings.showPanelToggle}
@@ -228,6 +235,13 @@ export function SceneTab() {
               patch({ showPanelToggle, panelOpen: settings.panelOpen || !showPanelToggle })
             }
             ariaLabel="Show the panel toggle"
+          />
+        </Row>
+        <Row settingKey="chromeOnHover">
+          <Toggle
+            checked={settings.chromeOnHover}
+            onChange={(chromeOnHover) => patch({ chromeOnHover })}
+            ariaLabel="Show the controls only on hover"
           />
         </Row>
       </Fold>

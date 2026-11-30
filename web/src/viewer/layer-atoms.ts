@@ -4,7 +4,7 @@
 import { Object3D, type DataTexture, type Mesh, type ShaderMaterial } from 'three';
 import { atomEffects, type AtomEffect } from '../engine/layers/atom-paint';
 import type { LayerSet } from '../engine/layers/set';
-import { atomMesh, bondMesh, originalRows } from './gl/instances';
+import { atomMesh, bondMesh, originalRows, rowsOnCard } from './gl/instances';
 import { preparedRows } from './gl/prepared-rows';
 import type { DrawnScene, Batch } from './gl/scene';
 interface Owned { texture:DataTexture; base:Float32Array; upload:DataTexture['onUpdate']; batches:{mesh:Mesh;material:ShaderMaterial;kind:string;source:ShaderMaterial}[] }
@@ -27,7 +27,9 @@ export class LayerAtoms {
       const texture=batch.material.uniforms.instanceRows.value as DataTexture;if(seen.has(texture))continue;seen.add(texture);
       let own=this.owned.get(texture);
       if(!own) {
-        const raw=originalRows(texture);if(!raw)throw Error('layers.atomChannels: expected original prepared atom rows');
+        const raw=originalRows(texture);
+        // Rows the page let go once the card held them come back first; the layer owns them at a later draw.
+        if(!raw){const back=rowsOnCard(texture);if(back){void back().then(()=>this.invalidate());continue;}throw Error('layers.atomChannels: expected original prepared atom rows');}
         own={texture,base:raw.slice(),upload:texture.onUpdate,batches:[]};this.owned.set(texture,own);
       }
       this.replace(own,batch,effects);

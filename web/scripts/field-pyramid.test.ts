@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldPyramid } from "../src/viewer/field-pyramid";
+import { fieldPyramid, fieldPyramidTo, pyramidShapes } from "../src/viewer/field-pyramid";
 import { fieldLevel, projectedVoxel } from "../src/viewer/field-projection";
 import { BufferGeometry, Mesh, ShaderMaterial, Matrix3, Matrix4, OrthographicCamera, PerspectiveCamera, Vector3 } from "three";
 import { finestFieldPicture } from "../src/viewer/field-detail";
@@ -15,6 +15,17 @@ describe("periodic prepared field pyramid", () => {
     expect([...levels[1].data]).toEqual([7]);
     expect(fieldPyramid(data, [2, 2, 2], "scalar")).toBe(levels);
     expect(levels.map(l => l.data.byteLength)).toEqual([32, 4]);
+  });
+  it("builds only the levels asked for, reads every shape from the finest alone, and extends the same levels later", () => {
+    const data = Uint8Array.from({ length: 9 * 5 * 3 * 4 }, (_, i) => (i * 37) % 251);
+    const some = fieldPyramidTo(data, [9, 5, 3], "region", 1);
+    expect(some.length).toBe(2);
+    expect(pyramidShapes([9, 5, 3])).toEqual([[9, 5, 3], [5, 3, 2], [3, 2, 1], [2, 1, 1], [1, 1, 1]]);
+    const all = fieldPyramid(data, [9, 5, 3], "region");
+    expect(all.map(l => [...l.size])).toEqual(pyramidShapes([9, 5, 3]).map(s => [...s]));
+    expect(all[1]).toBe(some[1]);
+    const fresh = Uint8Array.from(data);
+    expect(fieldPyramid(fresh, [9, 5, 3], "region").map(l => [...l.data])).toEqual(all.map(l => [...l.data]));
   });
   it("wraps the last odd pair without duplicating singleton axes", () => {
     const levels = fieldPyramid(new Float32Array([0, 2, 8]), [3, 1, 1], "scalar");

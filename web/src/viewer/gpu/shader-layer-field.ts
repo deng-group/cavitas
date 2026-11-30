@@ -44,6 +44,6 @@ export const LAYER_FIELD_PRODUCER = DENSITY_PRODUCER
   .replace("fn tetraValues", bindings + "\nfn tetraValues")
   .replace(/fn tetraValues\(s: Tetra\) -> vec4f \{[\s\S]*?\n\}/, values)
   .replace("let n=normalize((density.normal", "let paint=mix(colourAt(s,bary,false),colourAt(s,bary,true),density.padHigh);\n    let tint=paint.rgb;\n    let n=normalize((density.normal")
-  .replace("density.opacity*mix(0.7,1.0,density.rank)", "density.opacity*paint.a*mix(0.7,1.0,density.rank)")
+  .replace("density.opacity*share*mix(0.7,1.0,density.rank)", "density.opacity*share*paint.a*mix(0.7,1.0,density.rank)")
   // Conservative skipping for either endpoint cannot use only endpoint A's ranges.
   .replace("let skip=emptyRange(localO-offset,d,t);", "let skip=0.0;");

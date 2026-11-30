@@ -79,11 +79,35 @@ function rowTexture(texels: Float32Array): DataTexture {
   const [width, height] = textureShape(texels.length / 4);
   const data = texels.length === width * height * 4 ? texels : new Float32Array(width * height * 4);
   if (data !== texels) data.set(texels);
+  return nearestTexture(data, width, height);
+}
+
+/** A float texture of `data`, read texel by texel. */
+function nearestTexture(data: Float32Array, width: number, height: number): DataTexture {
   const made = new DataTexture(data, width, height, RGBAFormat, FloatType);
   made.magFilter = NearestFilter;
   made.minFilter = NearestFilter;
   made.generateMipmaps = false;
   made.needsUpdate = true;
+  return made;
+}
+
+/**
+ * A row texture whose texels are made the first time anything reads them (`image.data`): a draw that uploads them,
+ * WebGPU's mirror or the shared row store. A bond group a far view never draws (M2's 1.2 million bonds, 137 MB of
+ * texels) then costs the page nothing until a closer view draws it. Its texels are those `texels` would make at once.
+ */
+function lazyRowTexture(count: number, texels: () => Float32Array): DataTexture {
+  const [width, height] = textureShape(count);
+  const made = nearestTexture(new Float32Array(0), width, height);
+  const image = made.image as { data: Float32Array };
+  const settle = (data: Float32Array) => Object.defineProperty(image, "data", { value: data, writable: true, configurable: true, enumerable: true });
+  Object.defineProperty(image, "data", {
+    configurable: true,
+    enumerable: true,
+    get: () => (settle(texels()), image.data),
+    set: settle,
+  });
   return made;
 }
 
@@ -95,10 +119,12 @@ function drawnFrom<Row>(
   material: ShaderMaterial,
   texels: (rows: Rows<Row>) => Float32Array,
   vertices: number,
+  lazy = false,
 ): BufferGeometry {
   let entry = textures.get(rows);
   if (!entry) {
-    entry = { texture: rowTexture(texels(rows)), owners: 0 };
+    const texture = lazy ? lazyRowTexture(rows.length * BOND_TEXELS, () => texels(rows)) : rowTexture(texels(rows));
+    entry = { texture, owners: 0 };
     textures.set(rows, entry);
   }
   entry.owners++;
@@ -126,6 +152,30 @@ const rowSources = new WeakMap<DataTexture, Rows<unknown>>();
 /** Original prepared rows, read only when a layer owns atom style. */
 export function originalRows(texture: DataTexture): Float32Array | undefined {
   const rows = rowSources.get(texture); return rows && preparationOf(rows).texels;
+}
+/** How to have back the rows of a texture whose page copy was let go once the card held them (`gpu/drawer-handle.ts`). */
+const onCard = new WeakMap<DataTexture, () => Promise<void>>();
+/**
+ * `texture`'s page copy is being let go as the card holds its rows: its prepared texels go with it where they are the
+ * same array, and `restore` is how a reader on the page has them back (`rowsOnCard`).
+ */
+export function letGoRows(texture: DataTexture, restore: () => Promise<void>): void {
+  const rows = rowSources.get(texture);
+  const prepared = rows && preparationOf(rows);
+  if (prepared && prepared.texels === texture.image.data) prepared.texels = undefined;
+  onCard.set(texture, restore);
+}
+/** `texture`'s rows back on the page as `data`, and its prepared texels too where they were let go with them. */
+export function rowsBack(texture: DataTexture, data: Float32Array): void {
+  texture.image.data = data;
+  const rows = rowSources.get(texture);
+  if (rows && onCard.delete(texture)) preparationOf(rows).texels ??= data;
+}
+/** How to have back `texture`'s rows where the page let them go (`letGoRows`); undefined where it holds them. */
+export const rowsOnCard = (texture: DataTexture): (() => Promise<void>) | undefined => onCard.get(texture);
+/** The coverage pass's list of these rows, largest radius first (`gl/coverage.ts`), kept after its own texture is let go. */
+export function coverageListOf(texture: DataTexture): Float32Array | undefined {
+  const rows = rowSources.get(texture); return rows && preparationOf(rows).coverage?.list;
 }
 
 /** A pulled mesh: two triangles or one a row, or one point a row. */
@@ -157,8 +207,9 @@ function pulled<Row, Made extends Pulled>(
   texels: (rows: Rows<Row>) => Float32Array,
   corners: number,
   make: (geometry: BufferGeometry, material: ShaderMaterial) => Made,
+  lazy = false,
 ): Made {
-  const mesh = make(drawnFrom(rows, material, texels, rows.length * corners), material);
+  const mesh = make(drawnFrom(rows, material, texels, rows.length * corners, lazy), material);
   mesh.userData.corners = corners;
   followViewport(mesh, material);
   // Every row reads its own position out of a texture, so nothing three can
@@ -329,7 +380,8 @@ export function atomPoints(rows: Rows<AtomRow>, material: ShaderMaterial): Point
 
 /** The drawn bonds of one group, as one mesh: quads, or one triangle a row (`STICK_CORNERS`) for a `cylinderMaterial` made for them. */
 export function bondMesh(rows: Rows<BondRow>, material: ShaderMaterial, corners = CORNERS): Mesh {
-  return pulled(rows, material, bondTexels, corners, asMesh);
+  // Its texels are made when first read (`lazyRowTexture`): nothing on the page reads a bond's coverage before then.
+  return pulled(rows, material, bondTexels, corners, asMesh, true);
 }
 
 /**

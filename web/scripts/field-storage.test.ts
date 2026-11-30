@@ -26,11 +26,11 @@ describe("field storage reporting", () => {
     regionDetail(material, new Matrix4().makeTranslation(0, 0, -50), camera.projectionMatrix, 20, 20);
     expect(material.userData.fieldDetail.gpuBytes).toBe(first.gpuBytes);
   });
-  it("counts WebGL slot textures separately and reserves all levels before camera changes", () => {
+  it("counts WebGL slot textures separately and reserves each level once, when a pane first selects it", () => {
     const { material, camera } = fixture(), mesh = new Mesh(new BufferGeometry(), material);
-    const textures = new Set<Texture>(); let initialized = 0;
+    const textures = new Set<Texture>(); let initialized = 0, side = 200;
     const renderer = {
-      getCurrentViewport: (v: Vector4) => v.set(0, 0, 200, 200),
+      getCurrentViewport: (v: Vector4) => v.set(0, 0, side, side),
       getContext: () => ({ getParameter: () => 2048, getError: () => 0, OUT_OF_MEMORY: 1285 }),
       initTexture: (texture: Texture) => { textures.add(texture); initialized++; },
     } as unknown as WebGLRenderer;
@@ -42,10 +42,15 @@ describe("field storage reporting", () => {
     };
     draw();
     expect(material.userData.fieldDetail.cpuBytes).toEqual([2052, 256, 32, 4]);
+    expect(material.userData.fieldDetail.gpuBytes).toEqual([4100]);
+    expect(textures.size).toBe(3);
+    expect(initialized).toBe(3);
+    side = 1;
+    draw();
     expect(material.userData.fieldDetail.gpuBytes).toEqual([4100, 512, 64, 8]);
     expect(textures.size).toBe(9);
     expect(initialized).toBe(9);
-    for (let i = 0; i < 25; i++) { camera.position.z++; camera.updateMatrixWorld(); draw(); }
+    for (let i = 0; i < 25; i++) { side = i % 2 ? 1 : 200; camera.position.z++; camera.updateMatrixWorld(); draw(); }
     expect(textures.size).toBe(9);
     expect(initialized).toBe(9);
     for (const name of ["regionFieldA", "regionFieldB", "regionCurve"]) material.uniforms[name].value.dispose();

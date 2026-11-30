@@ -41,7 +41,7 @@
   - `off`: nothing travels.
   - `style` (the default): the live keys travel, under what Python named.
   - `all`: every key travels except `STAYS_WITH_ITS_WINDOW` (`panelOpen`,
-    `panelWidth`, `showPanelToggle`, `showChrome`, `findCavitiesOnOpen`). It
+    `panelWidth`, `showPanelToggle`, `showChrome`, `chromeOnHover`, `findCavitiesOnOpen`). It
     overrides figure keys and Python's values, among the viewers open when a hand
     linked them. A viewer opened afterwards opens unlinked, on its own Python
     values (`style`), and joins only when a hand links again or moves a setting

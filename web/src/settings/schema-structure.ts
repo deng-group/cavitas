@@ -52,8 +52,8 @@ export const structureFields = {
       .nullable()
       .default(null),
   ),
-periodicOpacity: live.scene(z.number().default(0.5)),
-periodicGuestOpacity: live.scene(z.number().default(0.2)),
+periodicOpacity: live.scene(z.number().default(1)),
+periodicGuestOpacity: live.scene(z.number().default(1)),
 /** Draw the supplemental copies that make one periodic unit read continuously. */
   showPeriodicContext: figure.scene(z.boolean().default(true)),
 /**

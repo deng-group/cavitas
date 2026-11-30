@@ -16,6 +16,10 @@ import { drawStyleFor } from "../lib/draw-style";
 
 import { draggedOffset, settleBox, slideBox } from "./box-slide";
 
+import { blockEdges, edgeAt, edgeDrag, type BlockEdge, type EdgeDrag } from "./edge-repeat";
+
+import type { Viewer } from "./gl/viewer";
+
 import { type DrawnScene } from "./gl/scene";
 
 import { atomRadius, groupOpacity } from "./drawn";
@@ -50,8 +54,7 @@ export function stepFog(steps: number, runtime: Runtime = onlyRuntime()): void {
 }
 /** One frame at sixty a second, below which a slide has nothing left to draw. */
 export const FRAME_MS = 16;
-/** Above this many drawn atoms the fog is measured from the bricks, not from a list of atoms. */
-export const MEASURED_BY_BRICKS = 20_000;
+export { MEASURED_BY_BRICKS } from "./gl/detail-box-range";
 /**
  * A ref whose value may be handed over as a way to work it out, worked out
  * the first time somebody reads it and never if nobody does.
@@ -86,6 +89,25 @@ export function boxMover(runtime: Runtime): BoxDrag | null {
     },
   };
 }
+/**
+ * The outer edge of the drawn cells under the pointer, while edges may be dragged to repeat the cell: the setting
+ * is on, the edges are drawn, and neither the Lattice box nor the Cut plane page has the drag.
+ */
+export function edgeUnder(runtime: Runtime, viewer: Viewer, clientX: number, clientY: number, reach: number): BlockEdge | null {
+  const { settings, document, boxPage, cutPage } = useScene.of(runtime).getState();
+  if (!settings.dragCellEdges || !settings.showUnitCell || boxPage || cutPage || !document.lattice?.matrix) return null;
+  const box = viewer.getCanvas().getBoundingClientRect();
+  return edgeAt(blockEdges(document.lattice, settings), (point) => viewer.project(point), { x: clientX - box.left, y: clientY - box.top }, reach);
+}
+
+/** The drag of the outer cell edge under the pointer, which repeats the cell along the face it is pulled out of. */
+export function edgeGrip(runtime: Runtime, viewer: Viewer, clientX: number, clientY: number, reach: number): EdgeDrag | null {
+  const edge = edgeUnder(runtime, viewer, clientX, clientY, reach);
+  if (!edge) return null;
+  const { settings, document, setRepeat } = useScene.of(runtime).getState();
+  return edgeDrag(edge, document.lattice, settings.repeat, (point) => viewer.project(point), (axis, value) => setRepeat(axis, value));
+}
+
 /** The lattice box's colour while the Lattice box page is open. */
 export const BOX_EDIT_COLOR = "#2f80ed";
 /** How solid the cut plane's sheet is on its page: enough to see where it lies, not enough to hide what is behind it. */

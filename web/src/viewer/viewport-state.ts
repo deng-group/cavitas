@@ -105,7 +105,6 @@ export function useViewportState() {
 
   const wasPlayingRef = useRef(usePlayback.of(runtime).getState().playing);
 
-  const drawRef = useRef(0);
 
   const playbackRef = useRef<Playback | null>(null);
 
@@ -333,6 +332,7 @@ export function useViewportState() {
     settings.regionOutlineWidth,
     settings.regionOutlineColor,
     settings.regionOutlineOpacity,
+    settings.regionCrease,
     settings.cavityOpacity,
     settings.showPeriodicCavities,
     settings.periodicCavityOpacity,
@@ -359,7 +359,7 @@ export function useViewportState() {
   // standing blank and the structure arriving in one cut. A pane's is the
   // page's to fade, with every other pane on screen.
   const [drawn, setDrawn] = useState(inPane(runtime));
-return { runtime, hostRef, viewerRef, sceneRef, fadesRef, unplanRef, unstreamRef, texturesRef, cellsRef, tagsRef, cavityRef, cavityContinuousRef, builtRef, markerRootRef, markerRef, frameRef, dashesRef, hullRef, volumeRef, sheetRef, builtCutRef, pendingRef, framedRef, homeRef, cameraRef, wasPlayingRef, drawRef, playbackRef, cameFromRef, shownRef, stepRef, landsRef, runningStepRef, ready, setReady, restored, setRestored, compiledRef, document, settings, boxPage, cutPage, cutDraft, boxMoving, boxDraft, immersive, overrides, poses, framePoses, positions, playIndex, placedFrame, playing, seeking, positionsRef, searchFailed, structureKey, atomsKey, opacityKey, cavityKeys, frameKey, polyhedraKey, volumeKey, aroundRef, drawn, setDrawn };
+return { runtime, hostRef, viewerRef, sceneRef, fadesRef, unplanRef, unstreamRef, texturesRef, cellsRef, tagsRef, cavityRef, cavityContinuousRef, builtRef, markerRootRef, markerRef, frameRef, dashesRef, hullRef, volumeRef, sheetRef, builtCutRef, pendingRef, framedRef, homeRef, cameraRef, wasPlayingRef, playbackRef, cameFromRef, shownRef, stepRef, landsRef, runningStepRef, ready, setReady, restored, setRestored, compiledRef, document, settings, boxPage, cutPage, cutDraft, boxMoving, boxDraft, immersive, overrides, poses, framePoses, positions, playIndex, placedFrame, playing, seeking, positionsRef, searchFailed, structureKey, atomsKey, opacityKey, cavityKeys, frameKey, polyhedraKey, volumeKey, aroundRef, drawn, setDrawn };
 }
 
 const revisions = new WeakMap<object, number>();

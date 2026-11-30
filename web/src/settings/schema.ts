@@ -54,7 +54,9 @@ export const STAYS_WITH_ITS_WINDOW: ReadonlySet<string> = new Set([
   "panelWidth",
   "showPanelToggle",
   "showChrome",
+  "chromeOnHover",
   "findCavitiesOnOpen",
+  "widgets",
 ]);
 
 /** Whether this key travels while `syncSettings` is `all`. */

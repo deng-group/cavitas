@@ -136,8 +136,9 @@ describe("a frame packed at six bytes a site", () => {
     };
     const positions = positionsFor(many, send, { tileOf: manyTileOf, groupSites: manyOrder, tiles: manyTiles });
     positions.stage(data);
-    expect(positions.trickle(2)).toBe(false);
-    expect(positions.trickle(1)).toBe(true);
+    // Three presents left: the rows go over the two before the step's own, which is left free.
+    expect(positions.trickle(3)).toBe(false);
+    expect(positions.trickle(2)).toBe(true);
     expect(seen?.texels.length).toBe(width * rows * 3);
     expect(sent.reduce((sum, bytes) => sum + bytes, 0)).toBe(width * rows * 6);
     expect(sent.length).toBe(2);

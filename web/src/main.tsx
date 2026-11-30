@@ -4,6 +4,7 @@ import { appLink, handOff } from "./link/app-handoff";
 import "./styles.css";
 import "./settings-rows.css";
 import "./buffering.css";
+import "./widgets.css";
 
 readServed();
 const values = Object.fromEntries(Object.getOwnPropertyNames(window)

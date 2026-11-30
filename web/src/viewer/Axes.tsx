@@ -1,11 +1,12 @@
 import { type Runtime, onlyRuntime, useRuntime } from "../state/runtime";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { subscribeView, useViewerHandle, type ViewerHandle } from "./handle";
 import { lookAlong, lookAlongDirection } from "./camera";
 import { useScene } from "../state/store";
-import { axesBasis, axesPlacement, blockCorners, boundsOf, type Square } from "./axes-layout";
+import { axesBasis, axesPlacement, axesSide, blockCorners, boundsOf, type Square } from "./axes-layout";
+import { AXES_LARGEST, AXES_SMALLEST } from "../settings/schema-layout";
 import { cellOffset } from "../lib/math";
 import { rotate, toCamera, trackball, translationHolding, turnAbout } from "./pivot";
 import {
@@ -28,6 +29,11 @@ import {
   type Ring,
 } from "./gizmo";
 import { GizmoFace } from "./GizmoFace";
+import { triadKey, triadPainter } from "./gizmo-figure";
+import { htmlBoot } from "../state/html-boot";
+
+/** Whether a resting turn writes the triad straight onto its elements; `window.__CAVITAS_GIZMO_REACT__ = true` renders it each turn. */
+const PAINTS_AT_REST = htmlBoot("__CAVITAS_GIZMO_REACT__") !== true;
 import type { Vec3 } from "../types";
 
 /** A drag in progress, measured from the view it started in. */
@@ -106,6 +112,11 @@ function viewerCamera(handle: ViewerHandle, runtime: Runtime = onlyRuntime()): G
   };
 }
 
+/** Whether two placements of the square are the same, so laying one again renders nothing. */
+function sameSquare(last: Square | null, next: Square | null): boolean {
+  return last === next || (!!last && !!next && last.left === next.left && last.top === next.top && last.size === next.size);
+}
+
 function cursorFor(handle: Handle | null): "move" | "pointer" | "grab" {
   if (!handle || handle.kind === "orbit") return "move";
   if (handle.kind === "ball") return "pointer";
@@ -180,9 +191,33 @@ export function Axes({
   const hitRef = useRef<SVGCircleElement>(null);
   const grabRef = useRef<Grab | null>(null);
   const dragFrame = useRef(0);
-  const [arms, setArms] = useState<Arm[] | null>(null);
+  // The arms as last laid out. At rest a turn writes them straight onto the triad (`paintTriad`) and renders nothing;
+  // a render reads them here, so it always draws what is on screen (`spec/rendering/md60.md`, "The gizmo without React").
+  const armsRef = useRef<Arm[] | null>(null);
+  const drawnKey = useRef("");
+  const painter = useMemo(triadPainter, []);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [hot, setHot] = useState<Handle | null>(null);
+  const hotRef = useRef<Handle | null>(null);
+  hotRef.current = hot;
   const [turn, setTurn] = useState<{ label: string; degrees: number } | null>(null);
+
+  /**
+   * Take `next` as the arms on screen. At rest (nothing hovered or held), with the triad drawn by the same elements
+   * (`triadKey`), the numbers are written onto them and nothing renders; otherwise the face renders again.
+   */
+  const layArms = (next: Arm[]): void => {
+    armsRef.current = next;
+    const svg = hitRef.current?.ownerSVGElement;
+    const resting = hotRef.current === null && grabRef.current === null;
+    if (PAINTS_AT_REST && resting && svg && triadKey(next) === drawnKey.current && painter.paint(svg, next)) return;
+    redraw();
+  };
+  // The elements a render drew, which a resting turn may write onto.
+  useLayoutEffect(() => {
+    drawnKey.current = armsRef.current && !hidden ? triadKey(armsRef.current) : "";
+    painter.forget();
+  });
 
   useEffect(() => {
     // A triad drawn by someone else (a notebook's page) only holds its place.
@@ -196,10 +231,11 @@ export function Axes({
       const host = viewerHandle.host;
       const box = boundsOf(blockCorners(lattice, { repeat, window }).map((corner) => viewer.project(corner)));
       const point = viewer.project(cellOffset(lattice.matrix, axes.point as Vec3));
-      setSquare(axesPlacement({ width: host.clientWidth, height: host.clientHeight }, axes, box, point));
+      const next = axesPlacement({ width: host.clientWidth, height: host.clientHeight }, axes, box, point);
+      setSquare((last) => (sameSquare(last, next) ? last : next));
     };
     const lay = () => {
-      if (!hidden) setArms(armsFor(handle.getView(), basis.directions));
+      if (!hidden) layArms(armsFor(handle.getView(), basis.directions));
       place();
     };
     const unwatch = handle.watch(lay);
@@ -207,6 +243,18 @@ export function Axes({
     if (!measured) setSquare(null);
     return unwatch;
   }, [handle, hidden, basis, given, viewerHandle, axes, lattice, repeat, window]);
+
+  // A share of the picture follows the scene's own box, which a split, a notebook cell or a window resize changes.
+  const [hostSize, setHostSize] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    const host = viewerHandle?.host;
+    if (given || !host || axes.unit !== "view") return;
+    const measure = () => setHostSize({ width: host.clientWidth, height: host.clientHeight });
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    measure();
+    return () => observer.disconnect();
+  }, [given, viewerHandle, axes.unit]);
 
   // A drag still live when the gizmo goes away — the panel hiding it, the scene
   // being replaced — would otherwise leave a frame queued against a dead viewer.
@@ -226,8 +274,11 @@ export function Axes({
     ...(axes.corner.startsWith("top") ? { top: axes.margin, bottom: "auto" } : {}),
     ...(axes.corner.endsWith("right") ? { right: axes.margin, left: "auto" } : {}),
   };
+  const side = square?.size ?? (axes.unit === "px" ? axes.size : axes.unit === "view" && hostSize ? axesSide(hostSize, axes, null) : AXES_LARGEST);
   const placed: Record<string, string | number> = {
-    "--gizmo-size": `${square?.size ?? (axes.unit === "px" ? axes.size : 112)}px`,
+    "--gizmo-size": `${side || AXES_SMALLEST}px`,
+    // Too small a pane draws no key, but the triad stays laid out: a saved picture is drawn from it.
+    ...(given || side ? {} : { visibility: "hidden" }),
     "--gizmo-margin": `${axes.margin}px`,
     "--color-gizmo-light": axes.ink,
     ...(square ? { left: square.left, top: square.top, right: "auto", bottom: "auto" } : inCorner),
@@ -241,6 +292,7 @@ export function Axes({
       />
     );
   }
+  const arms = armsRef.current;
   if (!arms) return null;
   const rings = ringsFor(arms);
 
@@ -417,6 +469,7 @@ export function Axes({
         cx={sign > 0 ? arm.x : BOX - arm.x}
         cy={sign > 0 ? arm.y : BOX - arm.y}
         r={BALL_REACH}
+        data-control={sign}
         fill="none"
         role="button"
         tabIndex={0}
@@ -430,9 +483,11 @@ export function Axes({
       />
     ));
 
+  // Contained (size, layout, style): the triad redrawn on every turn of the camera is laid out on its own, not with the
+  // whole page, which a played frame paid for every present (`spec/rendering/md60.md`, "Pipelined presents").
   return (
     <div
-      className={`scene-gizmo pointer-events-none absolute z-[var(--z-overlay)] h-[var(--gizmo-size)] w-[var(--gizmo-size)] ${immersive ? "immersive-axis" : ""} ${chrome && !given ? "glass" : ""}`}
+      className={`scene-gizmo pointer-events-none absolute z-[var(--z-overlay)] h-[var(--gizmo-size)] w-[var(--gizmo-size)] [contain:size_layout_style] ${immersive ? "immersive-axis" : ""} ${chrome && !given ? "glass" : ""}`}
       style={given ? undefined : placed}
       data-reached={reached ? "" : undefined}
       data-labelled={ballLabel !== null ? "" : undefined}
@@ -452,6 +507,7 @@ export function Axes({
         cursor={cursorFor(hot)}
         label={`Orientation axes ${basis.names.join(", ")}`}
         names={basis.names}
+        labelSize={given ? undefined : (12 * BOX) / (side || AXES_SMALLEST)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

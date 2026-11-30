@@ -28,6 +28,7 @@ from .trace import save_trace, trace_document
 from .band import band_body, band_poses, read_band, snap_camera, trace_band
 from .structures import posed_structure
 from .split import Split
+from .link_group import Controls
 from .trajectory import Trajectory
 from .transport import PanelTransport
 from .web import (
@@ -45,6 +46,7 @@ __all__ = [
     "Properties",
     "SequenceCutWarning",
     "Split",
+    "Controls",
     "Trajectory",
     "View",
     "build_scene_document",

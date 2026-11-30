@@ -135,6 +135,8 @@ export interface Positions {
    * to be measured from `data`.
    */
   readonly boxes: readonly (Float32Array | null)[];
+  /** The staged frame's brick boxes, where known: a slot's `boxes` after its swap, readable ahead (`boxAhead`). */
+  readonly stagedBoxes?: Float32Array | null;
   /**
    * How the four are being combined for the frame about to be drawn: the
    * weights of before, from, to and after. A tween is `(0, 1 - t, t, 0)` and a
@@ -161,8 +163,8 @@ export interface Positions {
    */
   stage(data: FrameData, boxes?: Float32Array): FrameData | null;
   /**
-   * Send the next slice of the staged frame to the card: its remaining rows over `presents`, the presents left
-   * before it is needed counting this one, and never more than `SLICE_BYTES`. True once all of it is there.
+   * Send the next slice of the staged frame to the card: its remaining rows over `presents` less one, the presents left
+   * before it is needed counting this one (the step's own left free), never more than `SLICE_BYTES`. True once all of it is there.
    */
   trickle(presents?: number): boolean;
   /**
@@ -220,6 +222,9 @@ export function positionsFor(sites: number, send?: RowSender, packing?: Packing,
  * after: a split's page writes its copy of a notebook pane's textures this
  * way, the pane having made them.
  */
+/** The last stage token given (`Positions.stage`): each staged frame's own, read by WebGPU's staged upload. */
+let stageSerial = 0;
+
 export function positionsOver(
   made: readonly [DataTexture, DataTexture, DataTexture, DataTexture],
   sites: number,
@@ -268,8 +273,19 @@ export function positionsOver(
     return full && before.length ? before : null;
   };
   /**
-   * Make `data` `texture`'s frame. Packed points retain no full float mirror; other paths reserve floats for their
-   * upload fallback. Returns what it let go, a packed frame's buffer before its floats.
+   * `texture` at the frame's full size, holding a packed frame: no float mirror is made for it here. Its floats are
+   * written only where the page or WebGL wants them (`floatsOf`, which makes the array then), and an array already
+   * made is kept, so a texture that once wanted floats does not make them again at each frame. Before 2026-11-29 every
+   * packed frame's texture reserved one: 17 MB a texture at M2, five of them, read by nothing while WebGPU draws.
+   */
+  const shaped = (texture: DataTexture): void => {
+    if (texture.image.width === width && texture.image.height === rows) return;
+    texture.image = { data: new Float32Array(4), width, height: rows };
+    texture.dispose();
+  };
+  /**
+   * Make `data` `texture`'s frame. A packed frame keeps no float mirror unless one was made (`shaped`); packed
+   * points shrink any they had. Returns what it let go, a packed frame's buffer before its floats.
    */
   const take = (texture: DataTexture, data: FrameData): FrameData | null => {
     const packedBefore = frameOf(texture);
@@ -280,7 +296,7 @@ export function positionsOver(
           texture.image = { data: new Float32Array(4), width, height: rows };
           texture.dispose();
         }
-      } else grow(texture, sites);
+      } else shaped(texture);
       markPacked(texture, data, width * rows, packing, key);
       changed(texture);
       return packedBefore;
@@ -315,9 +331,14 @@ export function positionsOver(
     get textures() {
       return slots as unknown as Positions["textures"];
     },
+    get stagedBoxes() {
+      return stagedBoxes;
+    },
     adopt,
     stage(data, known) {
       const letGo = take(staging, data);
+      // What a staged upload sent under this token stands for this frame alone; any other write drops it (`markPacked`).
+      staging.userData.stagedAs = ++stageSerial;
       sliceRows = rowsOf(staging.userData.packed ? PACKED_VALUES * 2 : 16);
       sent = 0;
       onCard = true;
@@ -326,7 +347,9 @@ export function positionsOver(
     },
     trickle(presents = 1) {
       if (sent >= rows) return true;
-      const count = Math.min(sliceRows, Math.ceil((rows - sent) / Math.max(1, Math.floor(presents))));
+      // Over the presents left but the step's own, so the frame is whole a present before its swap and that present
+      // carries neither its last slice nor what is made from it ahead (`gpu/cull-blocks.ts` `boxAhead`).
+      const count = Math.min(sliceRows, Math.ceil((rows - sent) / Math.max(1, Math.floor(presents) - 1)));
       // Nothing sent (no context of its own, or WebGPU draws): it is uploaded whole when it is drawn, as `adopt`'s is.
       if (!send?.(staging, sent, count)) {
         onCard = false;

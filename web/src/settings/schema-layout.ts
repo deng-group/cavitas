@@ -34,11 +34,22 @@ export const RepeatSchema = z
  * - `anchor`: against a corner of the `picture`, beside a corner of the lattice
  *   `box` (outside its left or right edge, level with its top or bottom), or
  *   centred on a fractional `point` of the cell.
- * - `size`: the display's square in CSS pixels, or with `unit: "box"` as a
+ * - `size`: with `unit: "view"` (the default) a share of the picture's shorter
+ *   side, held between `AXES_SMALLEST` and `AXES_LARGEST` pixels and not drawn
+ *   on a picture whose shorter side is under `AXES_HIDDEN_UNDER`;
+ *   with `unit: "px"` the display's square in CSS pixels; with `unit: "box"` a
  *   share of the box's diagonal on screen. `margin` is the gap from that square
  *   to the picture's edge or to the box.
  */
 export const AXES_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+
+/** The largest and smallest square, in CSS pixels, a share of the picture is drawn at. The floor keeps the rings' grab band wide enough to take. */
+export const AXES_LARGEST = 96;
+export const AXES_SMALLEST = 72;
+/** Under this many CSS pixels on the picture's shorter side a share of it is not drawn: the key would cover what it explains. */
+export const AXES_HIDDEN_UNDER = 320;
+/** The size a saved still draws a share of the picture at, as every still drew it before the share existed. */
+export const AXES_STILL = 112;
 
 export const AxisDisplaySchema = z.strictObject({
   show: z.boolean().default(true),
@@ -51,8 +62,8 @@ export const AxisDisplaySchema = z.strictObject({
   anchor: z.enum(["picture", "box", "point"]).default("picture"),
   corner: z.enum(AXES_CORNERS).default("bottom-left"),
   point: z.tuple([z.number(), z.number(), z.number()]).default([0, 0, 0]),
-  size: z.number().positive().default(112),
-  unit: z.enum(["px", "box"]).default("px"),
+  size: z.number().positive().default(0.12),
+  unit: z.enum(["view", "px", "box"]).default("view"),
   margin: z.number().min(0).default(12),
   /** A halo drawn around the arrows and letters, or `none` (the default) for none. */
   ink: z.string().default("none"),

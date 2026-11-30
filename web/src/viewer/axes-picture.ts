@@ -12,6 +12,7 @@ import { cellOffset } from "../lib/math";
 import { loadImage } from "./crop";
 import type { Viewer } from "./gl/viewer";
 import { axesPlacement, blockCorners, boundsOf, type Rect } from "./axes-layout";
+import { AXES_STILL } from "../settings/schema-layout";
 import type { Overlay } from "./screenshot";
 
 export function axesOverlay(
@@ -22,7 +23,9 @@ export function axesOverlay(
 ): Overlay | undefined {
   const live = host.parentElement?.querySelector<SVGSVGElement>(".scene-gizmo svg");
   if (!settings.axes.show || !live) return undefined;
-  const { axes } = settings;
+  // A saved picture draws a share of the view at the size every still has drawn, so a figure made again comes out
+  // as it did, whatever window it was made from.
+  const axes = settings.axes.unit === "view" ? { ...settings.axes, unit: "px" as const, size: AXES_STILL } : settings.axes;
   const canvas = { width: host.clientWidth, height: host.clientHeight };
   const box = boundsOf(blockCorners(document.lattice, settings).map((corner) => viewer.project(corner)));
   const point = viewer.project(cellOffset(document.lattice.matrix, axes.point as Vec3));

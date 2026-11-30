@@ -22,6 +22,19 @@ export function attachControls(
   // from where the press began.
   let press: Press | null = null;
 
+  // The pointer over the scene with no button down: an outer cell edge under it shows a grab, read once a frame.
+  let hover: { x: number; y: number } | null = null;
+  let hoverFrame = 0;
+  const showCursor = (cursor: string): void => {
+    host.style.cursor = cursor;
+    canvas.style.cursor = cursor;
+  };
+  const readHover = (): void => {
+    hoverFrame = 0;
+    if (!hover || contacts.size) return;
+    showCursor(handlers.overEdge?.(hover.x, hover.y) ? "grab" : "");
+  };
+
   // Click or keyboard focus owns scroll; hovering must leave the notebook's focus alone.
   const focusHost = (): void => {
     host.focus({ preventScroll: true });
@@ -139,6 +152,9 @@ export function attachControls(
         const across: Vec3 = [(contact.x - gesture.startX) * per, -(contact.y - gesture.startY) * per, 0];
         gesture.drag.move(rotate(view.slice(4, 8), across, true), gesture.snap);
       }
+    } else if (gesture?.kind === "repeat") {
+      const contact = contacts.get(gesture.pointer);
+      if (contact) gesture.drag.move(contact.x - gesture.startX, contact.y - gesture.startY);
     } else if (gesture?.kind === "turn" && press?.pointer !== gesture.pointer) {
       const contact = contacts.get(gesture.pointer);
       if (contact) {
@@ -276,12 +292,24 @@ export function attachControls(
       press = null;
       return;
     }
+    const grip = handlers.gripEdge?.(event.clientX, event.clientY, touch);
+    if (grip) {
+      gesture = { kind: "repeat", pointer: event.pointerId, startX: event.clientX, startY: event.clientY, drag: grip };
+      press = null;
+      showCursor("grabbing");
+      return;
+    }
     beginTurn(event.pointerId, event.clientX, event.clientY, touch);
   };
 
   const onPointerMove = (event: PointerEvent) => {
     const contact = contacts.get(event.pointerId);
-    if (!contact) return;
+    if (!contact) {
+      if (event.pointerType === "touch" || !onCanvas(event.target)) return;
+      hover = { x: event.clientX, y: event.clientY };
+      if (!hoverFrame) hoverFrame = window.requestAnimationFrame(readHover);
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     contact.x = event.clientX;
@@ -303,6 +331,12 @@ export function attachControls(
       // Already released, which is the state this wanted anyway.
     }
     if (gesture?.kind === "box" && gesture.pointer === event.pointerId) gesture.drag.end();
+    if (gesture?.kind === "repeat" && gesture.pointer === event.pointerId) {
+      gesture.drag.end();
+      showCursor("");
+      hover = { x: event.clientX, y: event.clientY };
+      if (!hoverFrame) hoverFrame = window.requestAnimationFrame(readHover);
+    }
     const remaining = [...contacts.keys()];
     const clicked = press?.pointer === event.pointerId && event.timeStamp - press.at <= CLICK_TIME ? press : null;
     press = null;
@@ -350,11 +384,17 @@ export function attachControls(
     } catch {
       // Already released, which is the state this wanted anyway.
     }
-    if (gesture?.kind === "box") gesture.drag.end();
+    if (gesture?.kind === "box" || gesture?.kind === "repeat") gesture.drag.end();
+    if (gesture?.kind === "repeat") showCursor("");
     gesture = null;
     press = null;
     if (!contacts.size) viewer.hand(false);
     if (contacts.size > 1) beginFingers();
+  };
+
+  const onPointerLeave = () => {
+    hover = null;
+    if (!contacts.size) showCursor("");
   };
 
   const onContextMenu = (event: MouseEvent) => {
@@ -385,6 +425,7 @@ export function attachControls(
   host.addEventListener("pointermove", onPointerMove, capture);
   host.addEventListener("pointerup", onPointerUp, capture);
   host.addEventListener("pointercancel", onPointerCancel, capture);
+  host.addEventListener("pointerleave", onPointerLeave);
   host.addEventListener("contextmenu", onContextMenu, capture);
   for (const name of RAW) host.addEventListener(name, blockRaw, capture);
 
@@ -394,6 +435,9 @@ export function attachControls(
     host.removeEventListener("pointermove", onPointerMove, capture);
     host.removeEventListener("pointerup", onPointerUp, capture);
     host.removeEventListener("pointercancel", onPointerCancel, capture);
+    host.removeEventListener("pointerleave", onPointerLeave);
+    window.cancelAnimationFrame(hoverFrame);
+    showCursor("");
     host.removeEventListener("contextmenu", onContextMenu, capture);
     for (const name of RAW) host.removeEventListener(name, blockRaw, capture);
   };

@@ -27,7 +27,11 @@
     smoothly to the drawn atom, with no popping;
   - exports stay exact.
 - The canvas density is not lowered during a drag. *(user, 2026-09-26)*
-- Multisample antialiasing stays on. *(user, 2026-09-26)*
+- Multisample antialiasing stays on. *(user, 2026-09-26)* Where WebGPU draws, it is WebGPU's frame that is multisampled;
+  the hidden WebGL canvas under it is made without multisampling (`gpu/backend-choice.ts` `webGlMultisampled`), so a WebGL
+  fallback after a WebGPU failure in a browser with `navigator.gpu` draws single-sampled until the page reopens, its
+  edges within a fraction of a CSS pixel. *(2026-11-29, asked by the md60 coordinator; to be confirmed by the user;
+  `window.__CAVITAS_WEBGL_MSAA__ = true` keeps the 4x canvas)*
 - **For scenes of 10⁷ atoms and more, the on-screen picture may approximate**
   *(user, 2026-10-21, for the 10⁷-atom design; not built yet, so today's
   renderer still follows the rules above)*. The user: "we dont need to display
@@ -90,6 +94,59 @@
   - *What it never does:* quantise a still scene's positions, draw a tile coarser, enlarge an
     atom, or leave out anything but what is out of view or under the size
     rule.
+
+- **Where the 2026-11-20 goal overrides the rule that speed is never bought visibly.** The user, 2026-11-20: "all
+  features enabled at million object level to have a near 60 fps" on "a random pc", by approximation where needed,
+  and "it should still look good"; under the user's blanket permission for that goal, these changes the viewer can
+  see were decided:
+  - a repeated marker's border and fill drawn as one quad (`webgpu.md`, "Marker pairs"): overlapping markers'
+    layers change order;
+  - the translucent periodic copies drawn as one layer at their opacity (`webgpu.md`, "One-layer copies"): only the
+    nearest copy surface shows through, where the layers behind it showed too. Behind a boot switch, off by default:
+    it costs a fast card time, and becomes the default only if it saves a fifth or more of the frame on a weak one.
+    On the weak card it was measured on it cost more, so it stays off.
+  - **The frame-cost governor** (`gl/governor.ts`):
+    - it acts only where the backend measures what a frame costs the card (WebGPU: submission to completion, work
+      queued before it included), and only once that cost is over its budget (18 ms until 2026-11-29; since then 14 ms
+      held by the integral law of `md60.md`, which the coordinator adopted under the user's delegation), so a card that
+      keeps up never sees it;
+    - while the view moves or plays, the WebGPU frame is drawn at a share of its canvas's width and height (1, 0.85,
+      0.7, 0.6, 0.5, 0.42, 0.35; under 0.35 only the last-resort shares 0.30 and 0.25, after the law has asked for less
+      than the floor for four windows, `md60.md` 2026-11-29), upscaled to the canvas, at one sample a pixel and culled
+      as a whole frame is (`md60.md`, 2026-11-29); the floor and the
+      one sample were made the defaults on 2026-11-20 under the user's permission, as together they nearly doubled a weak
+      card's frame rate on a large repeat with everything on;
+    - the step down goes as far as the measured cost asks (since 2026-11-29 the cost read as affine in the area drawn,
+      `gl/governor-model.ts`; before, as proportional to it), and a frame over 72 ms
+      goes to the floor at once, even at a motion's first draw (a weak card taking seconds a frame of a density repeat
+      never reached the three frames a decision waits for), except the draw that brings the view to rest, which is
+      whole whatever the last frame cost; since 2026-11-29 a step makes no surface (`md60.md`) and a motion steps back up
+      one share once the law and the affine model both leave a tenth of the area to spare there for two windows (before
+      2026-11-29: the cost predicted there under 12 ms), with hysteresis (`gl/governor.ts` `climb`);
+      `__CAVITAS_GOVERNOR_UP__ = false` keeps the least share reached, as before;
+    - after the last moving draw, by 150 ms or two frame costs if that is longer, the frame is drawn at full density,
+      and that picture is the exact one; a pause of 100 ms or three frame costs between moving draws drops the costs
+      measured before it but keeps the share (2026-11-29: going whole after each pause made a slow card's 90 to 110 ms
+      frames);
+    - an exact draw (a still, an export, a tile, a Python picture, a check) is always at full density;
+    - a second after a scene's first whole frame, one frame at the floor share is drawn and the whole frame again in
+      the same task, so the card compiles the smaller frame's pipelines before the first drag rather than in it (a weak
+      card stalled for seconds on its first drag); the screen shows only the whole frame
+      (`__CAVITAS_WARM__ = false` leaves it out, for checks);
+    - only the 3D scene's canvas is drawn smaller: the page, the panel, text, labels drawn over the canvas and the
+      widgets are not; neither canvas is resized for it (the WebGPU canvas since 2026-11-29), which would cost the page
+      tens of milliseconds a step;
+    - `window.__CAVITAS_GOVERNOR__ = false`, read once at boot, keeps every frame at full density; a share between 0
+      and 1 draws every moving frame at that share, for checks on a card the governor would leave alone;
+    - `__CAVITAS_GOVERNOR_FLOOR__` (a share up to 0.5) sets another floor, and `__CAVITAS_MOVING_SAMPLES__ = 4` keeps four
+      samples; one sample culls as four do (`SAMPLES`, `samplesFor` in `gpu/drawer-context.ts`), and a frame with density
+      surfaces, a points scene or splats keeps its samples.
+  - **Far periodic copies drawn lighter while moving** (`webgpu.md`): only while the governor draws a frame smaller and
+    only beyond the home cell's neighbours; there bonds, markers, atom contours, arrows, coordination hulls and the cell
+    wire frame are not drawn, and atoms only from 1.5 drawn pixels of radius (decided 2026-11-20, widening its first limit of bonds under a pixel and
+    markers without their border); at rest they are drawn in full again.
+
+  Every other rule above stands.
 
 ## Behaviour
 
@@ -181,11 +238,93 @@
   fractional budget).
 - **A draw that an export reads back is `draw(true)`** (`Viewer.pngURI` does
   it). A plain `draw()` may be budgeted.
+- **Far cells as one volume** (`viewer/far-cells.ts`, `viewer/far-cells-mesh.ts`, `gpu/far-volume.ts`). On a WebGPU
+  frame drawn smaller while the view moves, where the far copies (beyond the cell under study's neighbours) are thinned,
+  the colour they carry is given back by one march through a periodic medium baked from the cell under study: 8^3
+  voxels of its fractional box, twice. The solid half holds the atoms and the shown part of each stick; the see-through
+  half holds the cavity markers, the region or channel walls (the label grid's faces, counted at two thirds for the
+  staircase they trace, crossed entering and leaving as the region shader draws both, at 0.7 of their colour under the
+  soft light, a region's far side mixed with white as that shader mixes it) and the coordination polyhedra's faces. A
+  third, overlay half holds the density's surfaces (their triangles, crossed both ways at the copies' strength and at a
+  share matched to the resting picture), laid over the rest as the density is, crossed to the opaque depth. While
+  moving, the density is marched for the cell under study alone, and the overlay gives every other cell's, the cell
+  under study's neighbours included (it is drawn before the translucent items, so a cavity's label stands over a
+  neighbour's density while the view moves). Each voxel holds an extinction per angstrom and the
+  colour of what stops a ray there: a body of surface area $S$ in a volume $V$ is met at the rate $S/4V$ per unit length
+  over all directions (Cauchy's formula), so an atom adds $\pi r^2 \alpha$, a stick $\pi \rho l \alpha / 2$, and
+  each body is spread over the eight voxels around it. Every pixel walks the medium through the block the far copies
+  fill, past the near 3 x 3 x 3, front to back, one voxel a step, as the copies are drawn at rest (one layer: the
+  nearest surface writes its depth): the first solid a ray meets shows at the copies' opacity and hides what is behind
+  it, and the see-through in front of it lies over it, each fogged at its depth, until 97 % of rays have met a solid
+  or the opaque depth is reached. A solid's colour is taken at half its own, the share a far body a few pixels across
+  reads at in the resting picture (matched to it, not derived). Each cavity's boundary images are baked as the cells
+  draw them. The march runs at half the frame's resolution, a ray through each 2 x 2 pixels stopped at the nearest of
+  their opaque depths, and is laid over the picture with its four nearest values blended. It is drawn after the opaque
+  items and before the translucent ones. Its cost follows the pixels drawn, not the copies. At rest, in every exact draw, and with `__CAVITAS_FAR_VOLUME__ = false`, it
+  draws nothing. The far cells are baked again whenever the cavities or the polyhedra are drawn again. *(user,
+  2026-11-20: "the goal is to have all features enabled at million object level to have a near 60 fps"; the moving
+  picture had gone grey where the far copies were thinned; references: L. A. Santaló, *Integral Geometry and Geometric
+  Probability*, 2004, for the mean chord and projected area; N. Max, "Optical models for direct volume rendering",
+  IEEE TVCG 1(2), 1995, https://doi.org/10.1109/2945.468400, for the extinction march)*
+- **Near rows alone while the far volume stands in** (`gpu/near-rows.ts`). Drawn whole, every far copy's row still
+  runs the vertex stage only to be left out by `farCopy`. While the far volume marches and every far atom is drawn under
+  1.5 pixels of radius at the block's point nearest the eye, the copies' atoms and sticks and the cavity markers are
+  drawn only from their rows within two cells of the cell under study: listed once on the card by a compute pass (a
+  row's cell does not move with the camera, and rows leave the page once uploaded), with the draw's arguments and the
+  rows' largest radius read back once. `farCopy` still decides each listed row, so the picture is the whole draw's.
+  A coordination hull mesh keeps each drawn cell's vertex range, and only the ranges of cells within two of home are
+  drawn; a far triangle that remains, and the cell's wire frame in a far copy, are left in the vertex stage, before a
+  pixel. A marker pair drawn from
+  a list needs a ninth storage buffer in its vertex stage, asked of the device where the adapter has it; without it the
+  markers are drawn whole. `__CAVITAS_NEAR_ROWS__ = false` draws every row. *(user, 2026-11-20, as above)*
+- **Density moves at one sample, its pyramid of cells cut short** (`gpu/density.ts`, `gpu/density-rect.ts`). The density
+  layer's pipelines are made for the samples of the frame they are drawn in, so a moving frame with density drawn smaller
+  is drawn at one sample like any other, and the far volume and near rows serve it too. The rectangle the density is
+  drawn in is projected from the corner cells of the drawn block alone, whose hull is the hull of every drawn cell's.
+  *(user, 2026-11-20, as above)*
+- **A resting density marched in bands** (`gpu/density.ts`, `gpu/surface-engine.ts` accumulate rows). A frame on screen
+  at full size marches the density's surfaces one band of rows a frame, each band sized so its frame takes about 16 ms
+  on the card (the first a thirty-second of the rows; each next one between a quarter and four times the last, as a band
+  is timed a frame late), and asks for the next frame until the march is whole. The frame that draws the scene keeps a
+  copy of it, resolved before the density is laid over it, and each band after it is drawn alone over that copy
+  (`replay`, asked for with `bandOnly`): the scene is not drawn again for each band, which on a small card costs as much
+  as the march it spreads out. Bands drawn alone may be as thin as 4 rows; bands that draw the scene (a card that keeps no
+  copy, at one sample a pixel) are never more than 48, so a scene that alone takes a frame's time still fills in. A
+  scene that changes is drawn by its own frame, which keeps the copy again. A band frame's cost reaches the frame-cost
+  governor like any frame's: kept from it, a motion's first frame, drawn whole and so banded, left the governor no cost
+  to step down on, and the motion stayed whole; the draw that brings the view to rest is whole whatever the cost, and the
+  bands after it are drawn without the governor. A band drawn alone is no frame's cost: read as one, its fraction of a
+  frame started the next motion whole on a slow card. It waits until its display frame's callbacks have run, so a motion
+  that begins in that frame draws first, and the band, its march given up, draws nothing instead of the scene a second time.
+- **How a card is judged slow.** The first band of a march is never judged: it carries the pipelines and uploads its
+  state needed. A band is timed from when the work submitted ahead of it is done, so a card still busy with earlier
+  frames, or a page still loading, does not read as slow; where the card reports both at once (Metal polls them
+  together), from when it was encoded. A band drawn alone costs the march alone, so two in a row whose rows put the whole
+  march past 500 ms mark the card slow. Where bands draw the scene, once they are cut as fine as they go (48) the
+  fastest of at least two taking 2.5 times the aim marks it slow (whatever else shares the card only adds time), and
+  four times ends the bands, the rest of the march done in the next frame. Only a scene with far cells
+  (`view.farLattice`) is marked slow. `window.__CAVITAS_SLOW_DENSITY__ = true` at boot starts a card slow, for checks.
+- **A slow card's rest: rough, then whole.** A slow card's first march at rest marches the cell under study and its
+  neighbours (cells -1 to 1 along each axis) and reads every cell beyond from the far volume's baked medium, its overlay
+  half at 0.35 of its extinction (matched by mean colour to the whole march's picture), one voxel a step, and is laid
+  whole in one frame. The medium averages each cell, so this picture is not the whole march's: it shows each cell's
+  pattern where the whole march shows the surfaces lined up through the depth of the repeat. The whole march then
+  follows in bands drawn alone, each laid over the rough picture's rows not yet marched again, so the picture ends as
+  the whole march's, exactly.
+- The finished picture is the whole march's on every card. A picture, an export or a check (`progressive` false), or a
+  picture asked for mid-march, marches whole in its frame. A heavy density no longer holds the card for one long frame
+  (seconds on a small card at a large repeat). *(user, 2026-11-20, as above)*
+- **Regions near home while moving** (`gpu/regions.ts`). On a frame drawn smaller, the region march and its surface
+  are bounded to the near 3 x 3 x 3 (cells -1 to 1 along each axis), and the far regions' colour comes from the far
+  volume's walls; the cells' opacities are still looked up from the drawn block's own first corner. *(user, 2026-11-20,
+  as above)*
 
 ## Never
 
 - Level of detail, point sprites, splats, budget cut-offs, or dynamic
-  resolution to win frame rate (the size rule above is not one: it depends on
+  resolution to win frame rate (superseded for the million-atom MD goal by `md60.md`, *user, 2026-11-29: "allow
+  simplification"*), except the frame-cost governor and the lighter far copies while moving that the
+  user's 2026-11-20 goal allows, within the limits under Demand (the size rule above is not one: it depends on
   size on the output, never on motion or frame rate). They made bricks of a 3×3×3 ALF band visibly
   vanish while it turned, and bought no time, since that frame was paid in
   pixels rather than primitives. A splat that draws exactly the samples, depth
@@ -202,8 +341,12 @@
 
 ## Status
 
-- WebGPU does not draw the coverage pass yet: a frame with an atom under the
-  rule is refused by name to WebGL (`spec/rendering/webgpu.md`).
+- WebGPU draws the coverage pass (`gpu/coverage.ts`, 2026-11-20): the same points, test, colour, alpha and near-surface
+  depth as `gl/coverage.ts`, from the coverage mesh's own list and draw range, its depth in WebGPU's own scale. Before,
+  a frame with an atom under the rule went to WebGL whole, so a zoomed-out million-atom view had none of the WebGPU
+  path. A mixed site's coverage is still refused by name to WebGL. On the
+  963,144-atom block at zoom 0.6 its picture differs from WebGL's by 0.8 of a level on average, under the 2.1 levels the
+  two backends differ by where no atom is under the rule.
 - The lists are now kept as one bit a row between plans (`gl/row-bits.ts`):
   only the rows of bricks whose level changed are flipped, through an index
   of rows by brick made once, and the list is read off the set bits in the

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldOf, packedCurve, type RegionVolume } from "../src/viewer/gl/region-layer";
 import { drawnLabels, fieldShape, FIELD_POINTS } from "../src/viewer/gl/region-fields";
+import { surfaceBricks } from "../src/viewer/gpu/surface-bricks";
 
 /** A 3 x 3 x 3 grid with region 1 at the given points (base64 of the u8 labels). */
 const gridAt = (points: number[], shape = [3, 3, 3]) => {
@@ -18,17 +19,29 @@ describe("regions on the atoms' curve", () => {
   const frames = [gridAt([0]), gridAt([13]), gridAt([26]), gridAt([4])];
   const volume = volumeOf(frames);
 
-  it("packs four frames' inside-ness into one texel's four channels, in the order given, each smoothed through time with a median guard", () => {
+  it("packs four frames' inside-ness into one texel's four channels, in the order given, each smoothed through time with a median guard, and zero where the frame and its neighbours in time draw no region", () => {
     const packed = packedCurve(volume, [0, 1, 2, 3])!;
     const inside = (frame: number, at: number) => fieldOf(frames[Math.max(0, Math.min(3, frame))] as never)[4 * at];
+    const numbered = (frame: number, at: number) => fieldOf(frames[frame] as never)[4 * at + 1];
+    let drawn = 0, left = 0;
     for (let channel = 0; channel < 4; channel += 1) {
       for (let at = 0; at < 27; at += 1) {
         const x = inside(channel - 1, at), y = inside(channel, at), z = inside(channel + 1, at);
         const guarded = (a: number, b: number, c: number) => (a + 2 * [a, b, c].sort((p, q) => p - q)[1] + c + 2) >> 2;
-        expect(packed[4 * at + channel]).toBe(channel === 0 ? guarded(y, y, inside(1, at))
-          : channel === 3 ? guarded(inside(2, at), y, y) : guarded(x, y, z));
+        const smoothed = channel === 0 ? guarded(y, y, inside(1, at)) : channel === 3 ? guarded(inside(2, at), y, y) : guarded(x, y, z);
+        const shown = [channel - 1, channel, channel + 1].some((frame) => numbered(Math.max(0, Math.min(3, frame)), at) === 1);
+        if (shown) drawn += 1; else left += 1;
+        expect(packed[4 * at + channel]).toBe(shown ? smoothed : 0);
       }
     }
+    expect(drawn).toBeGreaterThan(0);
+    expect(left).toBeGreaterThan(0);
+  });
+
+  it("leaves a hidden region out of the packed step, and packs again for other colours", () => {
+    const hidden: RegionVolume = { ...volume, frames: volume.frames.map((frame) => ({ ...frame!, colors: [null] })) };
+    expect(packedCurve(hidden, [0, 1, 2, 3])!.every((value) => value === 0)).toBe(true);
+    expect(packedCurve(volume, [0, 1, 2, 3])!.some((value) => value > 0)).toBe(true);
   });
 
   it("draws a frame at rest as the steps either side of it pass through it, so stopping changes nothing", () => {
@@ -38,6 +51,17 @@ describe("regions on the atoms' curve", () => {
     for (let at = 0; at < 27; at += 1) {
       expect(rest[4 * at + 1]).toBe(step[4 * at + 1]);
       expect(rest[4 * at + 1]).toBe(back[4 * at + 1]);
+    }
+  });
+
+  it("hands the reserved texture brick extrema assembled from each frame's own, equal to reading the packed bytes", () => {
+    const shape = [17, 9, 11];
+    const points = (seed: number) => Array.from({ length: 300 }, (_, at) => (at * 37 + seed * 101) % (17 * 9 * 11));
+    const many = volumeOf([0, 1, 2, 3, 4].map((seed) => gridAt(points(seed), shape)));
+    const [n0, n1, n2] = fieldShape(many.frames[0]!.grid);
+    for (const four of [[0, 1, 2, 3], [1, 2, 3, 4], [2, 2, 2, 2]]) {
+      const packed = packedCurve(many, four)!;
+      expect(surfaceBricks(packed, [n2, n1, n0], true)).toEqual(surfaceBricks(Uint8Array.from(packed), [n2, n1, n0], true));
     }
   });
 

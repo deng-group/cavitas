@@ -77,6 +77,12 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-fast: 120ms;
   --dur: 200ms;
+  /* The chrome's fade (`--chrome-shown`): out more slowly than in, and even at both ends, so neither half is a jump. */
+  --chrome-fade-in: 360ms;
+  --chrome-fade-out: 560ms;
+  --chrome-fade-ease: cubic-bezier(0.45, 0, 0.55, 1);
+  /* How much deeper a surface's blur goes as it turns matte. */
+  --chrome-matte-blur: 36px;
   --dur-slow: 300ms;
 
   /* The panel's distance from the window edge, and the header padding that sits
@@ -134,12 +140,19 @@
   --z-popover: 30;
 }
 
-/* Below 640px the panel is the window, so its frame sits on the edge and the
-   toggle follows it in. Kept out of a layer so it beats the base value. */
-@media (width < 40rem) {
-  :root:not([data-split]) {
-    --panel-inset: 0px;
-  }
+/* A viewer whose surfaces cover it (`data-cover`, viewer/cover.ts) opens its panel as the whole viewer, so its frame
+   sits on the edge and the toggle follows it in. Kept out of a layer so it beats the base value. */
+:is(html, [data-cavitas-root])[data-cover]:not([data-split]) {
+  --panel-inset: 0px;
+  --corner-x: calc(var(--panel-inset) + var(--glass-edge-w) + var(--panel-header-pad));
+}
+
+/* The chrome's fade, from 1 (shown) to 0 (gone): registered so it can be animated, inherited so every surface under a
+   control reads its container's. */
+@property --chrome-shown {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
 }
 
 @layer base {
@@ -286,11 +299,11 @@
 
   /* The one floating material: frosted, hairline-edged, softly lifted. */
   .glass {
-    background: var(--glass-fill);
+    background: color-mix(in srgb, color-mix(in srgb, var(--color-surface) calc(var(--fade-matte, 0) * 45%), var(--glass-fill)) calc(var(--fade-clear, 1) * 100%), transparent);
     border: 1px solid var(--glass-edge);
     box-shadow: var(--glass-lift);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    -webkit-backdrop-filter: blur(calc((var(--glass-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(180%);
+    backdrop-filter: blur(calc((var(--glass-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(180%);
   }
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -308,13 +321,16 @@
     justify-content: center;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 1s ease 1s;
+    /* Hidden, not only transparent, once the fade is done: a transparent glass pill is still a composited layer. */
+    visibility: hidden;
+    transition: opacity 1s ease 1s, visibility 0s linear 2s;
     z-index: 5;
   }
 
   .scroll-hint.scroll-hint-show {
     opacity: 1;
-    transition: opacity 0.05s;
+    visibility: visible;
+    transition: opacity 0.05s, visibility 0s;
   }
 
   .scroll-hint-message {
@@ -587,7 +603,8 @@
   .panel-toggle,
   .corner-extras-float {
     position: absolute;
-    top: var(--corner-x);
+    /* Below the list's row where the row reaches across to them (`useCornerClearance` in panels/Panel.tsx). */
+    top: calc(var(--corner-x) + var(--corner-drop, 0px));
     right: var(--corner-x);
     z-index: var(--z-overlay);
     border-radius: var(--radius-xl);
@@ -605,48 +622,74 @@
      from the tab order keeps a quiet scene quiet for keyboard users too. A
      standalone browser may additionally make the document native-fullscreen,
      but the scene-first treatment is the same in a notebook and a browser. */
-  .immersive-mode .panel-toggle,
-  .immersive-mode .corner-extras-float,
-  .immersive-mode .strip-controls,
-  .immersive-mode .frame-rail,
-  .immersive-mode .scene-title,
-  .immersive-mode .scene-gizmo,
-  .immersive-mode .panel-frame,
-  .immersive-mode .strip-frame {
-    /* One declaration for every surface keeps the left and right landmarks
-       on the same opacity clock. Visibility is delayed only on the way out so
-       the fade is actually visible before the hit area is removed. */
-    transition-property: opacity, visibility !important;
-    transition-duration: var(--dur), 0s !important;
-    transition-timing-function: var(--ease), linear !important;
+  /*
+   * The chrome's fade: one number, `--chrome-shown`, runs from 1 to 0 on the controls' containers, and every frosted
+   * surface under them reads it. Opacity is never put on a container: a container below full opacity is where its
+   * children's glass stops seeing the scene, so the frost would vanish the moment a fade began and come back when it
+   * ended. Each surface fades itself instead, in two halves: its glass first turns matte, the blur deepening and its
+   * words going under the fill, and then the matte card fades out. Coming back runs the same way in reverse.
+   */
+  :is(.immersive-mode, .hover-chrome) :is(.panel-toggle, .corner-extras-float, .strip-controls, .frame-rail, .scene-title, .scene-gizmo, .panel-frame, .strip-frame, .widget-layer) {
+    transition-property: --chrome-shown, visibility !important;
+    transition-duration: var(--chrome-fade-in), 0s !important;
+    transition-timing-function: var(--chrome-fade-ease), linear !important;
     transition-delay: 0s, 0s !important;
   }
 
-  .immersive-mode:not(.immersive-revealed) .panel-toggle,
-  .immersive-mode:not(.immersive-revealed) .corner-extras-float,
-  .immersive-mode:not(.immersive-revealed) .strip-controls,
-  .immersive-mode:not(.immersive-revealed) .frame-rail,
-  .immersive-mode:not(.immersive-revealed) .scene-title,
-  .immersive-mode:not(.immersive-revealed) .scene-gizmo,
-  .immersive-mode:not(.immersive-revealed) .panel-frame,
-  .immersive-mode:not(.immersive-revealed) .strip-frame {
-    opacity: 0;
+  .immersive-mode:not(.immersive-revealed) :is(.panel-toggle, .corner-extras-float, .strip-controls, .frame-rail, .scene-title, .scene-gizmo, .panel-frame, .strip-frame, .widget-layer) {
+    --chrome-shown: 0;
     pointer-events: none;
     visibility: hidden !important;
-    /* Let opacity finish its fade before visibility removes the surface. */
-    transition-delay: 0s, var(--dur) !important;
+    transition-duration: var(--chrome-fade-out), 0s !important;
+    /* The fade finishes before visibility takes the hit area away. */
+    transition-delay: 0s, var(--chrome-fade-out) !important;
   }
 
-  .immersive-mode.immersive-revealed .panel-toggle,
-  .immersive-mode.immersive-revealed .corner-extras-float,
-  .immersive-mode.immersive-revealed .strip-controls,
-  .immersive-mode.immersive-revealed .frame-rail,
-  .immersive-mode.immersive-revealed .scene-title,
-  .immersive-mode.immersive-revealed .scene-gizmo,
-  .immersive-mode.immersive-revealed .panel-frame,
-  .immersive-mode.immersive-revealed .strip-frame {
+  .immersive-mode.immersive-revealed :is(.panel-toggle, .corner-extras-float, .strip-controls, .frame-rail, .scene-title, .scene-gizmo, .panel-frame, .strip-frame, .widget-layer) {
     visibility: visible !important;
-    transition-delay: 0s, 0s !important;
+  }
+
+  /* Controls on hover (`chromeOnHover`): the same fade, woken by the pointer over the scene or a control's keyboard
+     focus; the caption and the axis key stay. Transparent, not removed: a pointer that reaches a control is over the
+     scene and has already woken it. Leaving waits a moment, so a pointer crossing between cards does not flicker
+     their controls. */
+  .hover-chrome:not(:hover):not(:focus-within):not(.immersive-revealed) :is(.panel-toggle, .corner-extras-float, .strip-controls, .frame-rail, .panel-frame, .strip-frame, .widget-layer) {
+    --chrome-shown: 0;
+    /* Once faded the controls are not rendered at all (`display: none`, flipped at the end of the fade): a faded glass
+       button is still a composited layer, and a still viewer's readouts (a playing run's frame label) still laid out
+       the whole row, in every card of a board, on every change. The scene's focusable box (`Viewport`) wakes them
+       again, and they fade in from `@starting-style`. */
+    display: none !important;
+    transition-property: --chrome-shown, display !important;
+    transition-behavior: normal, allow-discrete !important;
+    transition-duration: var(--chrome-fade-out), var(--chrome-fade-out) !important;
+    transition-delay: var(--hover-chrome-linger), var(--hover-chrome-linger) !important;
+  }
+
+  @starting-style {
+    .hover-chrome :is(.panel-toggle, .corner-extras-float, .strip-controls, .frame-rail, .panel-frame, .strip-frame, .widget-layer) {
+      --chrome-shown: 0;
+    }
+  }
+
+  .hover-chrome { --hover-chrome-linger: 300ms; }
+
+  /* The two halves of a surface's fade (`--chrome-shown` above). First what the card holds sinks under its frost while
+     the frost deepens to matte (`--fade-matte`, 0 to 1); then the matte clears (`--fade-clear`, 1 to 0), the blur and
+     the fill thinning together, so the scene comes back through a softening frost rather than as a sharp ghost under
+     a pale card; the card's edge and shadow go last. Zero specificity, so a control's own opacity still rules. */
+  :where(.glass, .frame-rail, .panel-pane, .strip-pane) {
+    --fade-matte: clamp(0, (1 - var(--chrome-shown)) * 2, 1);
+    --fade-clear: clamp(0, (var(--chrome-shown) - 0.1) * 2.5, 1);
+    opacity: clamp(0, var(--chrome-shown) * 10, 1);
+  }
+
+  :where(.glass, .frame-rail, .panel-pane, .strip-pane) > * {
+    opacity: clamp(0, var(--chrome-shown) * 2 - 1, 1);
+  }
+
+  .scene-title:not(.glass) {
+    opacity: var(--chrome-shown);
   }
 
   /* The axis wrapper stays mounted so its camera-synchronised layout does not
@@ -677,9 +720,9 @@
        under it. The blur is broad and the fill is most of the way to white, so
        what shows through is a wash of colour rather than a structure competing
        with the text. */
-    background: var(--panel-fill);
-    -webkit-backdrop-filter: blur(var(--panel-blur)) saturate(220%);
-    backdrop-filter: blur(var(--panel-blur)) saturate(220%);
+    background: color-mix(in srgb, color-mix(in srgb, var(--color-surface) calc(var(--fade-matte, 0) * 45%), var(--panel-fill)) calc(var(--fade-clear, 1) * 100%), transparent);
+    -webkit-backdrop-filter: blur(calc((var(--panel-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(220%);
+    backdrop-filter: blur(calc((var(--panel-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(220%);
   }
 
   /* Without backdrop-filter there is nothing to blur, and a translucent panel
@@ -729,9 +772,9 @@
     overflow: hidden;
     border-radius: var(--radius-xl);
     pointer-events: auto;
-    background: var(--panel-fill);
-    -webkit-backdrop-filter: blur(var(--panel-blur)) saturate(220%);
-    backdrop-filter: blur(var(--panel-blur)) saturate(220%);
+    background: color-mix(in srgb, color-mix(in srgb, var(--color-surface) calc(var(--fade-matte, 0) * 45%), var(--panel-fill)) calc(var(--fade-clear, 1) * 100%), transparent);
+    -webkit-backdrop-filter: blur(calc((var(--panel-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(220%);
+    backdrop-filter: blur(calc((var(--panel-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(220%);
   }
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -807,11 +850,11 @@
     z-index: var(--z-panel);
     width: var(--rail-col);
     border-radius: 9999px;
-    background: var(--glass-fill);
+    background: color-mix(in srgb, color-mix(in srgb, var(--color-surface) calc(var(--fade-matte, 0) * 45%), var(--glass-fill)) calc(var(--fade-clear, 1) * 100%), transparent);
     cursor: pointer;
     touch-action: none;
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    -webkit-backdrop-filter: blur(calc((var(--glass-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(180%);
+    backdrop-filter: blur(calc((var(--glass-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(180%);
     /* Or the pointer starts a native drag of the page instead of a drag of the
        grip, and the cursor turns into a refusal half a pixel in. */
     user-select: none;
@@ -1519,15 +1562,22 @@
     inset: 6px;
     z-index: -1;
     border-radius: var(--corner-btn-half);
-    background: var(--glass-fill);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    background: color-mix(in srgb, color-mix(in srgb, var(--color-surface) calc(var(--fade-matte, 0) * 45%), var(--glass-fill)) calc(var(--fade-clear, 1) * 100%), transparent);
+    -webkit-backdrop-filter: blur(calc((var(--glass-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(180%);
+    backdrop-filter: blur(calc((var(--glass-blur) + var(--fade-matte, 0) * var(--chrome-matte-blur)) * var(--fade-clear, 1))) saturate(180%);
     pointer-events: none;
     transition: inset var(--dur) var(--ease);
   }
 
   .scene-gizmo.glass[data-reached]::before {
     inset: 0;
+  }
+
+  /* A viewer the pointer is not over keeps the frost's tint and drops its blur: a backdrop filter is a composited
+     layer of its own, and a board of sixty cards carried sixty of them under a still scene. */
+  .hover-chrome:not(:hover):not(:focus-within) .scene-gizmo.glass::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   /* A ball's title stands above the box: the square grows up over it too, so the title is plain text on the glass,
@@ -1603,17 +1653,17 @@
     max-width: 100%;
   }
 
-  /* A pane whose free band is narrower than 40rem opens its panel as the whole
+  /* A pane whose free band a floating card would not fit (`covers`, viewer/cover.ts) opens its panel as the whole
      band, as a lone viewer's is the whole window: right of the page's rail, and
      below the page's row where the row reaches over the band. */
-  .shell-pane[data-pane][data-narrow] .panel-frame {
+  .shell-pane[data-pane][data-cover] .panel-frame {
     inset: 0 0 0 var(--shell-edge, 0px);
     max-width: none;
     padding: var(--pane-panel-drop, 0px) 0 0;
   }
 
-  .shell-pane[data-pane][data-narrow] .panel-pane,
-  .shell-pane[data-pane][data-narrow] .panel-pane.glass {
+  .shell-pane[data-pane][data-cover] .panel-pane,
+  .shell-pane[data-pane][data-cover] .panel-pane.glass {
     width: 100%;
     border-width: 0;
     border-radius: 0;
@@ -1623,13 +1673,13 @@
     backdrop-filter: none;
   }
 
-  .shell-pane[data-pane][data-narrow] .panel-resizer {
+  .shell-pane[data-pane][data-cover] .panel-resizer {
     display: none;
   }
 
   /* The band drops the card's inset and glass edge, and the header takes them
      back, so the close button stands on the closed panel's toggle. */
-  .shell-pane[data-pane][data-narrow] .panel-header {
+  .shell-pane[data-pane][data-cover] .panel-header {
     margin-top: calc(var(--panel-inset) + var(--glass-edge-w));
     margin-right: calc(var(--panel-inset) + var(--glass-edge-w));
   }
@@ -1815,85 +1865,103 @@
     background: var(--color-ink);
   }
 
-  @media (width < 40rem) {
-    html:not([data-split]) .panel-frame {
-      inset: 0;
-      max-width: 100%;
-    }
-
-    /* One surface fits, not two. The list becomes the window on the same terms
-       the panel does, and opening one closes the other — see `App.tsx`. */
-    html:not([data-split]) .strip-frame {
-      inset: 0;
-      max-width: 100%;
-    }
-
-    html:not([data-split]) .strip-pane {
-      width: 100%;
-      /* The window, as the panel is at this width. A card that hugged its
-         content would leave a hard square edge halfway down the screen with
-         the scene showing under it, which reads as a sheet that failed to
-         open rather than as a list. */
-      height: 100%;
-      border-width: 0;
-      border-radius: 0;
-      box-shadow: none;
-      background: var(--color-surface);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-
-    /* The panel's floating buttons live over the scene. While the list is the
-       window they would be sitting on another sheet, over its header and its
-       own close button, so they stand down until the list is closed. */
-    html:not([data-split]) .app-ground:has(.strip-frame-open) .panel-toggle {
-      display: none;
-    }
-
-    /* The inverse composition follows the same rule. A caller, remembered
-       state, or automation handle can legitimately leave both surfaces open;
-       when the panel is the window, the list's floating controls must not sit
-       over its header just because their desktop layer is higher. They return
-       as soon as the panel closes, with the list state left intact. */
-    html:not([data-split]) .app-ground:has(.panel-frame-open) .strip-controls {
-      display: none;
-    }
-
-    html:not([data-split]) .strip-pane.glass {
-      background: var(--color-surface);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-
-    html:not([data-split]) .panel-pane {
-      width: 100%;
-      border-width: 0;
-      border-radius: 0;
-      box-shadow: none;
-      /* A sheet that fills the window has nothing behind it worth seeing
-         through, and an opaque ground keeps the text crisp. */
-      background: var(--color-surface);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-
-    html:not([data-split]) .panel-pane.glass {
-      background: var(--color-surface);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-
-    html:not([data-split]) .panel-resizer {
-      display: none;
-    }
-
-    /* The sheet drops the card's glass edge, and the header takes it back, so
-       the close button stands on the closed panel's toggle. */
-    html:not([data-split]) .panel-header {
-      margin-top: var(--glass-edge-w);
-      margin-right: var(--glass-edge-w);
-    }
+  /* A floating panel is as tall as what it holds, up to the viewer's height, where its pages scroll; covering, it is the viewer (`viewer/cover.ts`). */
+  .panel-pane {
+    align-self: flex-start;
+    max-height: 100%;
   }
+
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .panel-pane,
+  .shell-pane[data-pane][data-cover] .panel-pane {
+    align-self: stretch;
+    max-height: none;
+  }
+
+  /* A viewer whose floating card would take more than 45% of its width or 85% of its height (`data-cover`, viewer/cover.ts) opens its panel as the whole viewer: measured on the viewer, not the window. */
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .panel-frame {
+    inset: 0;
+    max-width: 100%;
+  }
+
+  /* A covering surface is the only thing in the viewer: what floats over the scene stands down until it closes. The list keeps its own row and playhead, which are its header and its edge. */
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .app-ground:is(:has(.panel-frame-open), :has(.strip-frame-open)) :is(.scene-title, .scene-gizmo, .widget-layer, .corner-extras-float),
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .app-ground:has(.panel-frame-open) .frame-rail {
+    display: none;
+  }
+
+  /* One surface fits, not two. The list becomes the window on the same terms
+     the panel does, and opening one closes the other — see `App.tsx`. */
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .strip-frame {
+    inset: 0;
+    max-width: 100%;
+  }
+
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .strip-pane {
+    width: 100%;
+    /* The window, as the panel is at this width. A card that hugged its
+       content would leave a hard square edge halfway down the screen with
+       the scene showing under it, which reads as a sheet that failed to
+       open rather than as a list. */
+    height: 100%;
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* The panel's floating buttons live over the scene. While the list is the
+     window they would be sitting on another sheet, over its header and its
+     own close button, so they stand down until the list is closed. */
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .app-ground:has(.strip-frame-open) .panel-toggle {
+    display: none;
+  }
+
+  /* The inverse composition follows the same rule. A caller, remembered
+     state, or automation handle can legitimately leave both surfaces open;
+     when the panel is the window, the list's floating controls must not sit
+     over its header just because their desktop layer is higher. They return
+     as soon as the panel closes, with the list state left intact. */
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .app-ground:has(.panel-frame-open) .strip-controls {
+    display: none;
+  }
+
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .strip-pane.glass {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .panel-pane {
+    width: 100%;
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
+    /* A sheet that fills the window has nothing behind it worth seeing
+       through, and an opaque ground keeps the text crisp. */
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .panel-pane.glass {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .panel-resizer {
+    display: none;
+  }
+
+  /* The sheet drops the card's glass edge, and the header takes it back, so
+     the close button stands on the closed panel's toggle. */
+  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .panel-header {
+    margin-top: var(--glass-edge-w);
+    margin-right: var(--glass-edge-w);
+  }
+
 
   /*
    * The save dialog: the one window in this application that is a window.

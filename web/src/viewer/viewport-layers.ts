@@ -127,6 +127,7 @@ export function layersLogic(ctx: ViewportContext) {
         rebuild,
       });
     ctx.tagsRef.current = layer.tags;
+    ctx.sceneRef.current?.farCavities(state.document, settings);
     // A track put on the card, or taken off it, holds none of the frames the
     // atoms have bound: every one is bound again, where the picture stands.
     const playback = ctx.playbackRef.current;

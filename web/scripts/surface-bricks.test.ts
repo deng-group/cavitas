@@ -1,7 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { surfaceBricks } from "../src/viewer/gpu/surface-bricks";
 
+/** Each brick's whole wrapped box read at once: the definition the separable reduction must reproduce byte for byte. */
+function boxBricks(data: Uint8Array, shape: readonly [number, number, number], curve: boolean) {
+  const [nx, ny, nz] = shape, B = 8;
+  const size = shape.map(n => Math.ceil(n / B)) as [number, number, number];
+  const channels = curve ? 4 : 1;
+  const low = new Uint8Array(size[0] * size[1] * size[2] * channels).fill(255), high = new Uint8Array(low.length);
+  for (let z = 0; z < size[2]; z++) for (let y = 0; y < size[1]; y++) for (let x = 0; x < size[0]; x++) {
+    const at = ((z * size[1] + y) * size[0] + x) * channels;
+    for (let k = z * B - 1; k < Math.min(nz, (z + 1) * B) + 1; k++)
+      for (let j = y * B - 1; j < Math.min(ny, (y + 1) * B) + 1; j++)
+        for (let i = x * B - 1; i < Math.min(nx, (x + 1) * B) + 1; i++) {
+          const source = ((((k + nz) % nz) * ny + (j + ny) % ny) * nx + (i + nx) % nx) * 4;
+          for (let c = 0; c < channels; c++) { low[at + c] = Math.min(low[at + c], data[source + c]); high[at + c] = Math.max(high[at + c], data[source + c]); }
+        }
+  }
+  return { size, low, high };
+}
+
 describe("conservative surface brick bounds", () => {
+  it("equals each brick's whole wrapped box, on whole, partial and single-sample axes", () => {
+    for (const shape of [[16, 8, 24], [19, 10, 9], [1, 17, 3], [66, 7, 9]] as const) {
+      const data = Uint8Array.from({ length: shape[0] * shape[1] * shape[2] * 4 }, (_, i) => (i * 2654435761) >>> 24);
+      for (const curve of [false, true]) expect(surfaceBricks(data, shape, curve)).toEqual(boxBricks(data, shape, curve));
+    }
+  });
   it("includes both sides of the filter footprint, also on partial bricks", () => {
     const shape = [19, 10, 9] as const;
     const data = new Uint8Array(shape[0] * shape[1] * shape[2] * 4);

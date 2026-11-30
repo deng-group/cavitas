@@ -270,14 +270,14 @@
       "python": "cut"
     },
     "periodicOpacity": {
-      "default": 0.5,
+      "default": 1,
       "scope": "live",
       "place": "scene",
       "type": "number",
       "python": "periodic_opacity"
     },
     "periodicGuestOpacity": {
-      "default": 0.2,
+      "default": 1,
       "scope": "live",
       "place": "scene",
       "type": "number",
@@ -815,6 +815,13 @@
       "type": "number",
       "python": "region_outline_opacity"
     },
+    "regionCrease": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "region_crease"
+    },
     "cavityBlend": {
       "default": false,
       "scope": "live",
@@ -1090,6 +1097,13 @@
       "type": "boolean",
       "python": "twist"
     },
+    "dragCellEdges": {
+      "default": true,
+      "scope": "live",
+      "place": "machine",
+      "type": "boolean",
+      "python": "drag_cell_edges"
+    },
     "axes": {
       "default": {
         "show": true,
@@ -1101,8 +1115,8 @@
           0,
           0
         ],
-        "size": 112,
-        "unit": "px",
+        "size": 0.12,
+        "unit": "view",
         "margin": 12,
         "ink": "none"
       },
@@ -1203,14 +1217,15 @@
           "maxItems": 3
         },
         "size": {
-          "default": 112,
+          "default": 0.12,
           "type": "number",
           "exclusiveMinimum": 0
         },
         "unit": {
-          "default": "px",
+          "default": "view",
           "type": "string",
           "enum": [
+            "view",
             "px",
             "box"
           ]
@@ -1234,6 +1249,13 @@
       "place": "scene",
       "type": "boolean",
       "python": "show_outline"
+    },
+    "ambientOcclusion": {
+      "default": false,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "ambient_occlusion"
     },
     "fog": {
       "default": 1,
@@ -1305,6 +1327,103 @@
       "type": "boolean",
       "python": "center_box"
     },
+    "widgets": {
+      "default": {
+        "active": "widgets",
+        "sets": [
+          {
+            "id": "widgets",
+            "name": "Widgets",
+            "widgets": []
+          }
+        ]
+      },
+      "scope": "live",
+      "place": "machine",
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "string"
+        },
+        "sets": {
+          "minItems": 1,
+          "maxItems": 24,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "widgets": {
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "object",
+                      "properties": {
+                        "corner": {
+                          "type": "string",
+                          "enum": [
+                            "top-left",
+                            "top-right",
+                            "bottom-left",
+                            "bottom-right"
+                          ]
+                        },
+                        "column": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "row": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "corner",
+                        "column",
+                        "row"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "widgets"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "active",
+        "sets"
+      ],
+      "additionalProperties": false,
+      "python": "widgets"
+    },
     "panelOpen": {
       "default": true,
       "scope": "opening",
@@ -1339,6 +1458,13 @@
       "place": "machine",
       "type": "boolean",
       "python": "show_chrome"
+    },
+    "chromeOnHover": {
+      "default": true,
+      "scope": "figure",
+      "place": "machine",
+      "type": "boolean",
+      "python": "chrome_on_hover"
     }
   },
   "additionalProperties": false

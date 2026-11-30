@@ -6,6 +6,7 @@ import { FLOOR } from "./budget";
 import { burialFor, worthFor } from "./buried";
 import { HIDDEN_PIXELS } from "./primitives";
 import { cornersOf, sendList } from "./instances";
+import { listsOf } from "./detail-geometry";
 
 import { addPhase, timed } from "../../lib/present-profile";
 import { probe as profile, recordPlan, recordPlanMiss, recordWork } from "../../lib/probe";
@@ -380,6 +381,7 @@ export function detailPlan(ctx: DetailContext) {
     const listing = performance.now();
     if (!listedLevels || listedLevels.length !== levels.length || !listedLevels.every((level, brick) => level === levels[brick])) {
       for (const set of ctx.sets) {
+        listsOf(set);
         const listed = set.bits!.write(levels, listedLevels, set.list.data);
         recordWork("listedRows", listed);
         sendList(set.list, listed);

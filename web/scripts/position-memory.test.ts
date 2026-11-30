@@ -118,13 +118,19 @@ describe.each([false, true])("packed frame ownership (disordered=%s)", (disorder
   });
 });
 
-it("retains full float storage for the legacy upload path", () => {
+it("makes a packed frame's floats on the upload path only when they are read, and keeps the array", () => {
   const positions = positionsFor(SITES, undefined, { ...layout, keepPacked: false });
   expect(valuesOf(positions.from).length).toBe(TEXELS * 4);
   const buffer = frame(3);
   positions.adopt(2, buffer);
-  expect(valuesOf(positions.to).length).toBe(TEXELS * 4);
+  expect(valuesOf(positions.to).length).toBe(4);
   expect([...positions.data[2].subarray(0, 3)]).toEqual(siteOf(buffer, 0));
+  const made = valuesOf(positions.to);
+  expect(made.length).toBe(TEXELS * 4);
+  const next = frame(4);
+  positions.adopt(2, next);
+  expect(valuesOf(positions.to)).toBe(made);
+  expect([...positions.data[2].subarray(0, 3)]).toEqual(siteOf(next, 0));
   positions.hold(new Float32Array(SITES * 3).fill(4));
   expect([...positions.data[1].subarray(0, 4)]).toEqual([4, 4, 4, 1]);
   positions.dispose();

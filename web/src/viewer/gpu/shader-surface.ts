@@ -1,11 +1,17 @@
-/** Shared first-hit engine. Programs supply surfaceConfig, surfaceInside and surfaceEmptyUntil. */
+/**
+ * Shared first-hit engine. Programs supply surfaceConfig, surfaceWithin (how far past its level a point is, zero or more inside) and surfaceEmptyUntil.
+ *
+ * A ray that meets nothing comes back with `met` false and is discarded by the entry point, which returns at once: by the language's rules `discard` only stops a fragment's writes, and whether the rest of the program still runs for it is the compiler's choice.
+ */
 export const SURFACE_TRAVERSAL = /* wgsl */ `
 struct SurfaceConfig { inverseView: mat4x4f, toFrac: mat4x4f, step: f32, low: vec3f, high: vec3f, cut: vec4f, cutOn: f32 };
 struct SurfaceHit {
   f: vec3f, dir: vec3f, origin: vec3f, o: vec3f, d: vec3f,
-  t: f32, far: f32, entry: bool, view: vec3f,
+  t: f32, far: f32, entry: bool, view: vec3f, met: bool,
 };
-fn traceSurface(position: vec4f) -> SurfaceHit {
+fn traceSurface(position: vec4f) -> SurfaceHit { return traceSurfaceFrom(position, 0.0); }
+// start: the view depth before which the ray is known to meet nothing (0: from the box). A start inside a body falls back to the box, so a wall is never mistaken for a cut face.
+fn traceSurfaceFrom(position: vec4f, start: f32) -> SurfaceHit {
   let config = surfaceConfig();
   let pixel = pictureOf(position);
   let ndc = vec2f(2.0 * pixel.x / frame.size.x - 1.0, 1.0 - 2.0 * pixel.y / frame.size.y);
@@ -24,15 +30,27 @@ fn traceSurface(position: vec4f) -> SurfaceHit {
   let high = max(t0, t1);
   var near = max(max(low.x, low.y), max(low.z, 0.0));
   var far = min(min(high.x, high.y), high.z);
+  var missed = SurfaceHit(o, dir, origin, o, d, 0.0, 0.0, false, vec3f(0.0), false);
   if(config.cutOn>0.5){
    let side=dot(config.cut.xyz,origin)-config.cut.w;let rate=dot(config.cut.xyz,dir);
-   if(abs(rate)<1e-12){if(side>0.0){discard;}}
+   if(abs(rate)<1e-12){if(side>0.0){return missed;}}
    else if(rate>0.0){far=min(far,-side/rate);}else{near=max(near,-side/rate);}
   }
-  if (far <= near) { discard; }
+  if (far <= near) { return missed; }
+  if (start > 0.0) {
+    let a = (group.modelView * vec4f(origin, 1.0)).z;
+    let b = (group.modelView * vec4f(dir, 0.0)).z;
+    if (b < -1e-9) {
+      let begin = (-start - a) / b;
+      if (begin > near && begin < far && surfaceWithin(o + d * begin) < 0.0) { near = begin; }
+    }
+  }
   var t = near;
   var before = t;
-  let entry = t == near && surfaceInside(o + d * t);
+  var past = surfaceWithin(o + d * t);
+  var pastBefore = past;
+  var beforeRead = true;
+  let entry = t == near && past >= 0.0;
   var hit = entry;
   let steps=i32(ceil((far-near)/config.step))+1;
   for (var i = 0; i < steps && !hit; i++) {
@@ -42,23 +60,30 @@ fn traceSurface(position: vec4f) -> SurfaceHit {
     for (var skipped = 0; skipped < jump; skipped++) { t += config.step; }
     i += jump;
     before = t;
+    pastBefore = past;
+    beforeRead = jump == 0;
     t += config.step;
     if (t > far) { break; }
-    hit = surfaceInside(o + d * t);
+    past = surfaceWithin(o + d * t);
+    hit = past >= 0.0;
   }
-  if (!hit) { discard; }
+  if (!hit) { return missed; }
   if (!entry) {
+    // The crossing between the last sample outside and the first inside. A field of flat pieces is a straight line along the ray within a piece, so the chord through the two samples lands on the crossing where they share one; two reads, each replacing the end on its own side, close on it where they do not. Six halvings read six times to come within a sixty-fourth of a step.
     var a = before;
     var b = t;
-    for (var k = 0; k < 6; k++) {
-      let m = 0.5 * (a + b);
-      if (surfaceInside(o + d * m)) { b = m; } else { a = m; }
+    // After a jump over empty space the sample before the hit was never read.
+    if (!beforeRead) { pastBefore = surfaceWithin(o + d * a); }
+    for (var k = 0; k < 2; k++) {
+      let m = a + (b - a) * clamp(pastBefore / (pastBefore - past), 0.0, 1.0);
+      let pastM = surfaceWithin(o + d * m);
+      if (pastM >= 0.0) { b = m; past = pastM; } else { a = m; pastBefore = pastM; }
     }
-    t = b;
+    t = a + (b - a) * clamp(pastBefore / (pastBefore - past), 0.0, 1.0);
   }
   let f = o + d * t;
   return SurfaceHit(f, dir, origin, o, d, t, far, entry,
-    (group.modelView * vec4f(origin + dir * t, 1.0)).xyz);
+    (group.modelView * vec4f(origin + dir * t, 1.0)).xyz, true);
 }
 `;
 
@@ -71,17 +96,24 @@ struct SurfaceOutput {
   @location(2) labels: vec2u,
 };
 @fragment fn produce(pixel: Pixel) -> SurfaceOutput {
-  let hit = surfaceSample(traceSurface(surfacePosition(pixel.position)));
+  let ray = traceSurface(surfacePosition(pixel.position));
+  if (!ray.met) { discard; return SurfaceOutput(vec4f(0.0), 0.0, vec2u(0u)); }
+  let hit = surfaceSample(ray);
   return SurfaceOutput(hit.colour, hit.distance, hit.labels);
 }
 struct FillOutput { @location(0) colour: vec4f, @location(1) distance: f32 };
 @fragment fn produceFill(pixel: Pixel) -> FillOutput {
-  let hit = surfaceSample(traceSurface(surfacePosition(pixel.position)));
+  let ray = traceSurface(surfacePosition(pixel.position));
+  if (!ray.met) { discard; return FillOutput(vec4f(0.0), 0.0); }
+  let hit = surfaceSample(ray);
   return FillOutput(hit.colour, hit.distance);
 }
 struct SurfacePresent { @location(0) colour: vec4f, @builtin(frag_depth) depth: f32 };
 @fragment fn present(pixel: Pixel) -> SurfacePresent {
-  let hit = surfaceSample(traceSurface(pixel.position));
+  let ray = traceSurface(pixel.position);
+  if (!ray.met) { discard; return SurfacePresent(vec4f(0.0), 1.0); }
+  let hit = surfaceSample(ray);
+  if (hit.distance == 0.0) { discard; return SurfacePresent(vec4f(0.0), 1.0); }
   return SurfacePresent(hit.colour, clamp(depthOf(vec3f(0.0, 0.0, -abs(hit.distance))), 0.0, 1.0));
 }
 `;
@@ -138,6 +170,8 @@ fn simplexInterval(o: vec3f, d: vec3f, t: f32, far: f32, shape: vec3f) -> Simple
 
 /** Hit-map outline consumer. Programs supply distance reads, pixel radius and fold tolerance. */
 export function surfaceOutlineCode(boundHitPixels = false): string { return /* wgsl */ `
+// The hit pixel the last outline was taken from: the pixel itself, or the neighbour across the silhouette.
+var<private> outlinePixel: vec2i;
 fn surfaceOutline(p: vec2i, size: vec2i) -> f32 {
  let centre=outlineDistance(p);
  ${boundHitPixels ? "let extent=select(12,i32(ceil(outlineRadius(centre))),centre>0.0);" : ""}
@@ -146,8 +180,8 @@ fn surfaceOutline(p: vec2i, size: vec2i) -> f32 {
   let other=outlineDistance(q);
   let distance=select(other,centre,centre>0.0);
   if(distance<=0.0 || f32(x*x+y*y)>pow(outlineRadius(distance),2.0)){continue;}
-  if((centre==0.0)!=(other==0.0) && outlineVisible(p,distance)){return distance;}
-  if(centre>0.0 && other>centre+outlineFold(centre) && outlineVisible(p,centre)){return centre;}
+  if((centre==0.0)!=(other==0.0) && outlineVisible(p,distance)){outlinePixel=select(q,p,centre>0.0);return distance;}
+  if(centre>0.0 && other>centre+outlineFold(centre) && outlineVisible(p,centre)){outlinePixel=p;return centre;}
  }}
  return 0.0;
 }

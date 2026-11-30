@@ -8,6 +8,10 @@
 - Literature axes (crystal a b c) by default, flexible for a custom viewpoint.
   *(user, 2026-09-30: "Use traditional literature axis if thats crystal abc and
   sometimes we use a custome viewpoint thus make it flexble")*
+- The on-screen display is a bit too big: its size is a share of the view rather than a fixed number of pixels,
+  and it disappears when there is too little room. *(user, 2026-11-20: "the current 3 axis size is a bit too big and
+  should adopt a dynamic size (ie take ratio instead of absolute dimention, and disappear when the psace is too small,
+  for example)")*
 - A picture of the axis display alone, for a given cell and camera, with no
   atoms, bonds, unit cell or cavities, so one shared axes key can sit beside
   several figures on a slide whose own stills leave the display out. *(user,
@@ -26,9 +30,17 @@
 - `at`: a picture corner (`"bottom-left"`), a box corner (`"box top-right"`:
   outside the box's left or right edge, level with its top or bottom), or
   three fractional coordinates (the square is centred on that point).
-- `size`: the display's square in pixels (112 by default), or `"25%"` of the
-  lattice box's diagonal on screen. `margin`: pixels from the square to the
-  picture's edge or to the box.
+- `size`: by default (`"auto"`, `unit: "view"`) 12 % of the scene's shorter
+  side, held between 72 and 96 px, and not drawn at all on a scene shorter than
+  320 px, where it would cover the structure it explains; `"20vmin"` for another
+  share; a number of pixels; or `"25%"` of the lattice box's diagonal on screen.
+  The 72 px floor keeps the rings' grab band wide enough to take, and the axis
+  letters stay 12 CSS px at every size. A saved picture draws a share of the view
+  at 112 px, as every still drew it before, so a figure made again comes out as
+  it did whatever window it was made from; pixels and a share of the box are
+  drawn as given. A device that remembered the old default, 112 px, reads it as
+  today's default. `margin`: pixels from the square to the picture's edge or to
+  the box.
 - `labels`: `"abc"` (default, the lattice vectors), `"xyz"`, or three
   `(label, (u, v, w))` fractional directions. The triad always follows the
   camera; clicking an arm looks down it (`lookAlongDirection`), and `xyz`
@@ -79,7 +91,7 @@
   display keeps the sub-pixel place it has in the still, and that follows the
   framing of what is drawn. *(from code, 2026-10-30)*
 - The panel's Scene tab has an Axes fold: Show, Labels, Place, Corner or Point,
-  Size in px or % of box, Margin.
+  Size in % of view, px or % of box, Margin.
 
 ## Status
 

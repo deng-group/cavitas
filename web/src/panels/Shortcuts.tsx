@@ -44,6 +44,7 @@ function trackpad(settings: Settings): [string, string][] {
 const KEYS: [string, string][] = [
   ["P", "Panel"],
   ["L", "List of structures"],
+  ["W", "Edit the widgets"],
   ["← →", "Step the list"],
   ["Space", "Play or pause the frames"],
   ["F", "Fit all cells"],

@@ -62,9 +62,9 @@ export interface Tag {
    * The cue owns a badge's opacity and rewrites it every frame, so a badge
    * whose marker was still fading in would be the two halves of one object
    * disagreeing about what time it is. It is a function rather than a number
-   * because the badge outlives any one frame of the fade.
+   * because the badge outlives any one frame of the fade. `now` is the draw's clock, read once for every badge.
    */
-  arrival?: () => number;
+  arrival?: (now: number) => number;
   place(x: number, y: number, z: number): void;
   fade(alpha: number): void;
 }

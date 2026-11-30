@@ -344,3 +344,28 @@ def test_a_played_frame_draws_the_hull_of_that_frame(chromium, tmp_path) -> None
     assert hull.sum() > 1000
     assert differs(played, built) == 0
     assert differs(played, reference) > hull.sum() // 10
+
+
+def test_hulls_solved_a_block_at_a_time_are_those_solved_at_once(monkeypatch) -> None:
+    """Every column of the Python solver, value and type, is the same whatever block size it gathers hulls in."""
+    from cavitas.studio import polyhedra as polyhedra_module
+
+    generator = np.random.default_rng(11)
+    octahedron = np.vstack([np.eye(3), -np.eye(3)]) * 2.0
+    sets = [octahedron + generator.normal(0, 0.1, octahedron.shape) for _ in range(9)]
+    sets[3] = np.column_stack([generator.normal(size=(6, 2)), np.zeros(6)])
+    sets[5] = sets[5][:3]
+    points = np.vstack(sets) + generator.normal(0, 5.0, 3)
+    starts = np.cumsum([0, *map(len, sets)])
+    site = np.arange(len(points), dtype=np.int64)
+    hop = generator.integers(-1, 2, (len(points), 3)).astype(np.int64)
+    lattice = np.diag([11.0, 12.0, 13.0])
+    monkeypatch.setattr(polyhedra_module, "SOLVE_BLOCK", 10**6)
+    whole = polyhedra_module._solids(points, lattice, starts, site, hop, 4)
+    for block in (1, 2, 4):
+        monkeypatch.setattr(polyhedra_module, "SOLVE_BLOCK", block)
+        for mine, theirs in zip(polyhedra_module._solids(points, lattice, starts, site, hop, 4), whole):
+            assert mine.dtype == theirs.dtype
+            assert np.array_equal(mine, theirs)
+    # Every set but the three-point one encloses a volume (the hops lift the flat set off its plane).
+    assert len(whole[0]) == 8

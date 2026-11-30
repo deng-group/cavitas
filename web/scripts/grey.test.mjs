@@ -60,6 +60,9 @@ for (const scale of [1, 2]) {
     viewport: { width: 1000, height: 600 },
     deviceScaleFactor: scale,
   });
+  await page.addInitScript(() => {
+    window.__CAVITAS_RENDERER__ = "webgl";
+  });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(pathToFileURL(host).href);

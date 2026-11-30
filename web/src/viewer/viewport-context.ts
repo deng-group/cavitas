@@ -55,7 +55,6 @@ export interface ViewportContext {
   homeRef: RefObject<CameraHome | null>;
   cameraRef: RefObject<number>;
   wasPlayingRef: RefObject<boolean>;
-  drawRef: RefObject<number>;
   playbackRef: RefObject<Playback | null>;
   cameFromRef: RefObject<number>;
   shownRef: RefObject<{ document: SceneDocument; positions: SitePoints; cursor: number; } | null>;

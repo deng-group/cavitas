@@ -306,7 +306,8 @@ def _as_source(values: np.ndarray, source: np.ndarray) -> np.ndarray | None:
 def pack_context(context: Mapping[str, Any], sites: int, columns: Mapping[str, np.ndarray], *, display: bool = False) -> dict[str, Any]:
     out = {**context, "columns": COLUMNS_VERSION, "count": sites}
     if "tracks" in context:
-        if any(not 0 <= track < sites for track in context["tracks"]):
+        tracks = np.asarray(context["tracks"])
+        if tracks.size and (tracks.min() < 0 or tracks.max() >= sites):
             raise ValueError("a periodic context tracks a site the document does not have")
         out["tracks"] = _block(context["tracks"], "u32", (sites,))
     boxes = dict(columns)

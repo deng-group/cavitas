@@ -32,13 +32,10 @@ from .page import Page
 from .transport import LoopbackTransport, WidgetTransport, _validate
 from .web import View, _new_instance_id, _SCENE_MARKER, bundle_html
 
-#: What a camera link can carry, in the order the page draws them.
-CAMERA_CHANNELS = ("rotation", "pan", "zoom")
-
-#: What ``link=`` may name: the camera's channels and the playhead. A ``Split`` page has only the one
-#: playhead-linked set, so its panes always share the playhead; ``"playhead"`` is accepted so one spelling of
-#: ``link`` means the same here and in the app's Workspace (``spec/desktop/workspace.md``).
-LINKS = (*CAMERA_CHANNELS, "playhead")
+# What ``link=`` may name: the camera's channels and the playhead, spelled as for a link group. A ``Split`` page
+# has only the one playhead-linked set, so its panes always share the playhead; ``"playhead"`` is accepted so one
+# spelling of ``link`` means the same here, in a link group and in the app's Workspace (``spec/desktop/workspace.md``).
+from .link_group import CAMERA_CHANNELS, LINKS  # noqa: E402
 
 #: How a series of frames is spread across the panes (``spec/split/playhead.md``).
 DISTRIBUTIONS = ("leading", "normalize")

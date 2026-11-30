@@ -66,6 +66,15 @@ describe("a followed cavity between two frames", () => {
     expect(at(lasting, 9, 9, 0).get("A1")!.radius).toBeGreaterThan(3.9);
   });
 
+  it("follows a cavity the region tracker carried with no source as one lineage, at full strength through every step", () => {
+    const frames = Array.from({ length: 6 }, (_, frame) => [tracked("A1", 5 + 0.1 * frame, 2, "carried", [])]);
+    const scene = band(frames);
+    expect(new CavityBand(scene).timeline().lineages).toEqual(["A1"]);
+    const step = at(scene, 2, 3, 0.5);
+    expect([...step.keys()]).toEqual(["A1"]);
+    expect(step.get("A1")!.strength).toBe(1);
+  });
+
   it("draws a cavity drifting across a face as two instances, each present only where it reaches into the cell", () => {
     const xs = [9.5, 9.8, 10.2, 10.6];
     const scene = band(xs.map((x) => [tracked("A1", x % 10, 0.3)]));

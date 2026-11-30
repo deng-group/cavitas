@@ -1,6 +1,7 @@
 import type { PointSet, RotationPivot, Vec3 } from "../types";
 
 import { NOTCH, type WheelBindings } from "./wheel";
+import type { EdgeDrag } from "./edge-repeat";
 
 /**
  * Every way the scene can be moved: mouse, trackpad, touch screen and pen.
@@ -98,6 +99,10 @@ export interface ControlHandlers {
    * started, in world coordinates on the plane of the screen, or null to turn.
    */
   moveBox?(): BoxDrag | null;
+  /** Whether a press at this point lands on an outer edge of the lattice box: the drag that repeats the cell, or null. */
+  gripEdge?(clientX: number, clientY: number, touch: boolean): EdgeDrag | null;
+  /** Whether the pointer, with no button down, rests on an edge `gripEdge` would take. */
+  overEdge?(clientX: number, clientY: number): boolean;
   /** Whether a click picks an atom: only while the Selection tab is open. */
   picking(): boolean;
   /** A click, while `picking`: where it landed, and whether it adds to what is picked. */
@@ -150,6 +155,7 @@ export type Gesture =
   | { kind: "turn"; pointer: number; startX: number; startY: number; view: number[]; pivot: Pivot | null }
   | { kind: "pan"; pointer: number; x: number; y: number }
   | { kind: "box"; pointer: number; startX: number; startY: number; snap: boolean; drag: BoxDrag }
+  | { kind: "repeat"; pointer: number; startX: number; startY: number; drag: EdgeDrag }
   | { kind: "fingers"; x: number; y: number; spread: number; angle: number | null; twist: number; rolling: boolean }
   | null;
 

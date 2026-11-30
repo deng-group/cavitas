@@ -55,10 +55,10 @@ consumers. Channels' producer is ~40–42 ms, so removing only presentation over
 These intervals overlap on Metal and must not be added as if serial. Test a single-sample producer also for fill
 only (8 B/px colour/depth scratch), remove duplicate endpoint field/label/palette reads, specialize invariant
 channel/curve/endpoint policies in the shared program, and avoid near-gradient work on a flat cut face. Preserve
-one march and the reference far-side appearance. Periodic tetrahedral sampling is a deliberate cost: four vertex
-loads per masked scalar evaluation. With every nonzero field vertex visible, evaluate the same tetrahedron
+one march and the reference far-side appearance. Periodic tetrahedral sampling is a deliberate cost. Evaluate each tetrahedron
 with two filtered axial-edge samples (two barycentric pairs), rather than four vertex loads. Zero-label scalar
-vertices are zeroed once during field packing, so this fast path is algebraically identical; it does not gate
+vertices are zeroed once during field packing, and a hidden region's when its frame's field is made for drawing
+(`cavities.md`, `drawnField`), so the two reads are algebraically identical to the four loads; this does not gate
 a continuous field with a discontinuous nearest-cell visibility test. Measure the total rather than assuming it free.
 
 The Mac runner must warm the complete repeated pose cycle, keep identical poses in each arm, interleave short
@@ -137,9 +137,9 @@ and lifetime. The canvas/capture's resolved RGBA8 is 20,736,000 B and is not cou
 
 Work per frame is one producer per pixel of the projected block, independent of its fill/edge consumers:
 `O(covered pixels * ray samples)`, with empty interval volume reads skipped. Normal stills use endpoint and
-channels/region pipeline constants. Fully visible scalar fields use two filtered axial-edge samples per tetrahedral
-evaluation; masked fields use four scalar/label loads and visibility bitsets instead of palette reads at every
-step. The label vote reads four vertices once at the hit; channels compile it out. Flat entry sections skip their
+channels/region pipeline constants. Every scalar field uses two filtered axial-edge samples per tetrahedral
+evaluation, placed without sorting the offsets (`cavities.md`); a frame with a hidden region is read from its own
+field, made with that region left out, so no step tests what is drawn. The label vote reads four vertices once at the hit; channels compile it out. Flat entry sections skip their
 unused gradient. After production, fill is `O(covered pixels)`; outlined frames add a cooperative 16x16 edge pass
 with halo (at most 16 KiB workgroup storage) and a line composite. Consumers never sample a volume or repeat its
 march. The far-side shading search is part of production, as before. Actual M1 time requires the paired benchmark.

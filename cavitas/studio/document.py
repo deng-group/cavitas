@@ -27,7 +27,7 @@ import numpy as np
 from .cavity_layer import occupied_indices as _occupied_indices
 from .contacts import element_radii
 from ..bondcheck import check_perceived_bonds
-from .declined import DECLINED_ENVELOPE, declined_contacts, declined_reach
+from .declined import DECLINED_ENVELOPE, declined_contacts, declined_reach, within_envelope
 from .legend import cavity_group_name, cavity_colors, family_colors
 from .molecules import molecule_geometry, stored_geometry
 from .polyhedra import coordination_polyhedra, is_centre_element, validate_elements as _validate_polyhedra_elements
@@ -236,7 +236,12 @@ def build_scene_document(
     # pair's envelope, once each: the whole sphere both ways is 29 GB at ten million sites.
     contacts = native_contacts(structure, bonding, symbols, DECLINED_ENVELOPE, codes) if large and reach > 0 else None
     perceived, near_misses = contacts if contacts is not None else (None, None)
-    neighbours = neighbour_list(structure, reach) if reach > 0 and contacts is None else None
+    # Without the native search, the list is cut as it is made to the pairs inside their own pair's envelope, the only
+    # rows the bonds and the declined contacts read: the whole sphere both ways was 1.1 GB of a million-site build's peak.
+    neighbours = (
+        neighbour_list(structure, reach, keep=within_envelope(bonding, symbols, codes))
+        if reach > 0 and contacts is None else None
+    )
 
     guest_controls = list(guest_controls)
     topology = None

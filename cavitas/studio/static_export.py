@@ -20,6 +20,8 @@ PLAYER = Path(__file__).with_name("assets") / "cavitas-static.html"
 # Measured renderer memory gate: spec/library/static-export.md and its raw report.
 INLINE_MAX_BYTES = 16 * 2**20
 DATA_MARKER = "<!--cavitas-static-data-->"
+SCRIPT_OPEN = b'<script type="module" crossorigin>'
+STYLE_OPEN = b'<style rel="stylesheet" crossorigin>'
 
 
 def _digest(path: Path) -> str:
@@ -40,11 +42,37 @@ def _expanded(path: Path) -> int:
     return max(total, path.stat().st_size)
 
 
-def export_page(page: Any, path: str | Path) -> Path:
-    """Write a new folder, or a self-contained file for a `.html` path, atomically."""
+def _shared(player: bytes, folder: Path, destination: Path) -> bytes:
+    """Write the player's script and style into `folder` once, named by the player's digest, and return the page that loads them from there."""
+    script_at = player.index(SCRIPT_OPEN) + len(SCRIPT_OPEN)
+    style_at = player.index(STYLE_OPEN) + len(STYLE_OPEN)
+    script_end = player.rindex(b"</script>", script_at, style_at)
+    style_end = player.index(b"</style>", style_at)
+    name = "cavitas-player-" + hashlib.sha256(player).hexdigest()[:16]
+    parts = {".js": player[script_at:script_end], ".css": player[style_at:style_end]}
+    for suffix, content in parts.items():
+        target = folder / (name + suffix)
+        if target.is_file() and target.read_bytes() == content:
+            continue
+        partial = folder / f".{name}{suffix}.{os.getpid()}"
+        partial.write_bytes(content)
+        os.replace(partial, target)
+    relative = Path(os.path.relpath(folder.resolve(), destination.resolve().parent / destination.name)).as_posix() + "/" + name
+    script = b'<script type="module" crossorigin src="' + relative.encode() + b'.js"></script>'
+    style = b'<link rel="stylesheet" crossorigin href="' + relative.encode() + b'.css">'
+    page = player[:script_at - len(SCRIPT_OPEN)] + script + player[script_end + len(b"</script>"):style_at - len(STYLE_OPEN)]
+    return page + style + player[style_end + len(b"</style>"):]
+
+
+def export_page(page: Any, path: str | Path, player_folder: str | Path | None = None) -> Path:
+    """Write a new folder, or a self-contained file for a `.html` path, atomically. `player_folder` names a folder the player is shared from (`_shared`)."""
     destination = Path(path)
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"Export destination {destination} already exists. Choose a new path to keep that export.")
+    if player_folder is not None and destination.suffix.lower() == ".html":
+        raise ValueError(f"A shared player is for a folder export; {destination.name} is one self-contained file. Export to a folder path, or leave out player=.")
+    if player_folder is not None and not Path(player_folder).is_dir():
+        raise FileNotFoundError(f"The player folder {player_folder} does not exist. Create it first; every export that names it shares one player.")
     payload, resources, kind, count = prepare(page)
     try:
         player = PLAYER.read_bytes()
@@ -88,6 +116,6 @@ def export_page(page: Any, path: str | Path) -> Path:
             result.write_bytes(player.replace(DATA_MARKER.encode(), data.encode()))
             os.rename(result, destination)
         else:
-            (stage / "index.html").write_bytes(player)
+            (stage / "index.html").write_bytes(player if player_folder is None else _shared(player, Path(player_folder), destination))
             os.rename(stage, destination)
     return destination

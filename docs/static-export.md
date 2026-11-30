@@ -50,6 +50,25 @@ digest, scene kind, frame count, total bytes and each resource's SHA-256. Keep
 the whole folder together when sharing it. The player is the viewer library;
 exported files contain its code and worker, with no CDN dependencies.
 
+## Many exports from one server
+
+A host that serves many folder exports, such as a board of cards, can share one
+copy of the player between them:
+
+```python
+from pathlib import Path
+
+Path("views/player").mkdir(parents=True, exist_ok=True)
+view.export("views/formate", player="views/player")
+other.export("views/acetate", player="views/player")
+```
+
+The player's script and style are written to `views/player` once, named by
+their digest, and each export's `index.html` loads them by a relative path, so
+the browser fetches them once for every card. Serve that folder with a long
+cache lifetime: a new player gets a new name. This form needs HTTP(S); a
+`file://` page cannot load a module script from a file.
+
 ## Driving an exported page
 
 An exported page carries the same automation handle a notebook's viewer does, on `window.cavitas` once the scene has

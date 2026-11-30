@@ -141,3 +141,5 @@
   `viewer/Axes.tsx`), so it is in the same frame as its scene, and the rings
   and far ends it fades out are no longer redrawn while unseen
   (`GizmoFace.tsx`). A pane no longer lays out a triad nobody sees.
+  *(2026-11-29)* At rest that commit renders nothing: the triad's numbers are written onto its elements
+  (`viewer/gizmo-figure.ts` `triadPainter`, `rendering/md60.md`); a hover, a drag or a new paint order renders.

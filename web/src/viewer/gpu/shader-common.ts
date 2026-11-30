@@ -1,3 +1,5 @@
+import { ATOM_TEXEL } from "./copy-rows";
+import { ENGINE_ROWS } from "./row-store-wgsl";
 /** Camera arithmetic, uniform layout and packed position reads shared by WebGPU passes. */
 /** The frame, shared by every draw: the camera and the canvas. */
 export const FRAME_BYTES = 256;
@@ -18,6 +20,9 @@ struct Frame {
   projection: mat4x4f,
   pixel: vec2f, size: vec2f,
   origin: vec2f, extent: vec2f,
+  // A point of the home cell's mesh space to its fractional coordinates, and the share of the canvas a moving frame
+  // is drawn at (1 for the whole): farCopy. Then the samples a pixel the frame is drawn at.
+  farInverse: mat3x3f, share: f32, samples: f32,
 };
 struct Group {
   modelView: mat4x4f,
@@ -34,6 +39,11 @@ struct Group {
   inFront: f32, packing: u32, partsCut: f32,
   // gpu/splat.ts: the largest radius in device pixels an atom is splatted at (0: none), and its rows' ids there.
   splatBelow: f32, splatBase: u32, splatEnd: u32,
+  // Bit 1: rows drawn lighter where they are far copies (farCopy). Bit 2: shapes not stored, computed by the draw.
+  // Bit 4: cavity markers.
+  flags: u32,
+  // Copies a base atom row has where the group's rows are kept compact (gpu/copy-rows.ts), else 0.
+  copies: u32,
 };
 `;
 
@@ -55,6 +65,11 @@ fn depthOf(view: vec3f) -> f32 {
 // A stick's quad reaches this far past its radius, in pixels: the least that covers every sample of a pixel whose
 // centre the stick can shade, wherever in the pixel the samples sit.
 const MARGIN = 0.71;
+// At one sample a pixel is covered where its centre lies in the quad, and the quad without a margin already holds every
+// centre the stick or sphere can shade: what is left is rounding (vertices snap to 1/256 pixel or finer), so a twentieth
+// of a pixel (doc/07 item 7, 2026-11-29). Four samples keep MARGIN.
+const MARGIN_ONE_SAMPLE = 0.05;
+fn quadMargin() -> f32 { return select(MARGIN, MARGIN_ONE_SAMPLE, frame.samples == 1.0); }
 // The centre of a fragment's pixel in the picture's pixels, y down.
 fn pictureOf(position: vec4f) -> vec2f { return floor(position.xy) + frame.origin + 0.5; }
 // A clip position in the picture moved onto the tile drawn: the same position for the whole picture.
@@ -114,6 +129,13 @@ struct StickShape {
 const ATOM_SHAPE = 1u;
 const STICK_SHAPE = 4u;
 const ABSENT = -1.0;
+// While a moving frame is drawn at a share of the canvas, a far copy (beyond the home cell's neighbours) of a mesh
+// that allows it is drawn lighter: its bonds and markers not at all, its atoms only from 1.5 drawn pixels of radius.
+fn farCopy(p: vec3f) -> bool {
+  if (frame.share >= 1.0 || (group.flags & 1u) == 0u) { return false; }
+  let f = frame.farInverse * p;
+  return any(f < vec3f(-1.0)) || any(f >= vec3f(2.0));
+}
 // An atom's stored radius as drawn: widened by grow, or 0 for an absent atom.
 fn drawnRadius(stored: f32) -> f32 { return select(0.0, stored + group.grow, stored >= 0.0); }
 `;
@@ -124,7 +146,23 @@ export const BASE = FRAME_GROUP + /* wgsl */ `
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> group: Group;
 @group(0) @binding(2) var<storage, read> rows: array<vec4f>;
-` + VIEW;
+` + VIEW + ENGINE_ROWS + ATOM_TEXEL;
+
+/** A site's place and presence, from `siteSample`. */
+const SITE_READS = /* wgsl */ `
+// Nothing moved and wholly present for a mesh whose rows name no site (a cavity marker placed by its own row).
+fn siteAt(index: f32) -> vec4f {
+  if (group.useSites < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  return siteSample(index);
+}
+fn presenceOf(site: vec4f) -> f32 { return clamp(site.w, 0.0, 1.0); }
+// An atom's or a badge's presence as it fades: eased where the material eases it.
+fn shownPresenceOf(site: vec4f) -> f32 {
+  let present = presenceOf(site);
+  if (group.easedPresence > 0.5) { return present * present * (3.0 - 2.0 * present); }
+  return present;
+}
+`;
 
 /** The four position frames from binding `first` on, and a site's place and presence read from them. */
 export const positionsAt = (first: number): string => /* wgsl */ `
@@ -147,17 +185,14 @@ fn siteSample(index: f32) -> vec4f {
   if (group.weights.w != 0.0) { sum += group.weights.w * positionsAfter[at]; }
   return sum;
 }
-// Nothing moved and wholly present for a mesh whose rows name no site (a cavity marker placed by its own row).
-fn siteAt(index: f32) -> vec4f {
-  if (group.useSites < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
-  return siteSample(index);
-}
-fn presenceOf(site: vec4f) -> f32 { return clamp(site.w, 0.0, 1.0); }
-// An atom's or a badge's presence as it fades: eased where the material eases it.
-fn shownPresenceOf(site: vec4f) -> f32 {
-  let present = presenceOf(site);
-  if (group.easedPresence > 0.5) { return present * present * (3.0 - 2.0 * present); }
-  return present;
-}
-`;
+` + SITE_READS;
+
+/**
+ * One position buffer at binding `binding`, read as it is: the shared positions stage's blend (`gpu/positions-stage.ts`)
+ * or a still frame, which is what `siteSample` returns for a group whose uniforms say neither tween nor curve.
+ */
+export const positionsOne = (binding: number): string => /* wgsl */ `
+@group(0) @binding(${binding}) var<storage, read> positionsFrom: array<vec4f>;
+fn siteSample(index: f32) -> vec4f { return positionsFrom[u32(index + 0.5)]; }
+` + SITE_READS;
 

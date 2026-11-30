@@ -9,8 +9,11 @@ cavitas.View(structure, repeat={"a": {"count": 3, "mode": "both"}, "c": {"count"
 Each axis takes a `count` and a `mode`: `"both"` grows outwards from the cell
 under study, which stays in the middle; `"positive"` and `"negative"` grow to
 one side, for a surface or an interface. The panel: **Structure** tab,
-**Repeat** fold. The cell under study is drawn at full strength and the others
-fade to `periodic_opacity`.
+**Repeat** fold. In the viewer, the outer edges of the cell box can be pulled out
+to add cells on that side and pushed in to take them back (Settings ›
+Interaction › Drag cell edges, `drag_cell_edges`, on by default). Every cell is
+drawn at full strength by default; `periodic_opacity` below 1 fades the cells
+around the one under study.
 
 ## The lattice box: a window over the crystal
 

@@ -1,6 +1,6 @@
 /** Stable top-level intervals plus optional diagnostic points subintervals. */
 export const PASSES = ["points", "shapes", "splat", "resolve", "seeds", "pyramid", "cull", "drawn",
-  "points-classify", "points-splat", "points-sticks", "region-surface", "region-fill", "region-edge", "region-edge-compute", "density-depth", "density-underlay", "density-surface", "density-overlay"] as const;
+  "points-classify", "points-splat", "points-sticks", "region-surface", "region-fill", "region-edge", "region-edge-compute", "density-depth", "density-underlay", "density-surface", "density-overlay", "region-march", "layer-seeds", "layer-pyramid", "layer-cull", "layer", "far-volume", "positions", "ao", "effects", "seed-shapes", "fresh-shapes", "translucent", "present", "hulls"] as const;
 export type PassName = (typeof PASSES)[number];
 export type PointStamps = Record<"classify" | "splat" | "sticks", GPUComputePassTimestampWrites>;
 

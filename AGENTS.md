@@ -72,6 +72,9 @@ picked = cavitas.View(
 
 `picked.move_box(...)` and `picked.move_cut(...)` move the box and the cut plane of a view already on screen. Any
 setting of the panel is a keyword: `camera_projection="orthographic"`, `background_color="#ffffff"`, `repeat=...`.
+`widgets=["cavity_mode", "fog", "show_cavities"]` keeps those settings on the scene as buttons of their own (a set
+named "This view"; `widgets={"Cavities": [...], "Light": [...]}` names several), and `view.agent.state()["widgets"]`
+says which the scene draws and which it folded for want of room.
 
 A frame card names a file, its digest, a frame, picked atoms and a camera. An agent can write one and open it:
 

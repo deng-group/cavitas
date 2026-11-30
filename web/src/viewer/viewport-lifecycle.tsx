@@ -40,6 +40,7 @@ import { drawnMarkers } from "./shapes";
 import { carriesText, drawOverlay, overlayOf, planShownText, type ShownText } from "./live-text";
 import { axesOverlay, boxMiddle, cellBounds } from "./axes-picture";
 import { outlineColor, outlineWidth } from "./outline";
+import { timed } from "../lib/present-profile";
 
 import { rotate } from "./pivot";
 
@@ -57,7 +58,8 @@ import { applyFog } from "./gl/imposters";
 import type { MarkFields, SceneDocument, Vec3 } from "../types";
 
 import type { ViewportContext } from "./viewport-context";
-import { stepFog, MEASURED_BY_BRICKS, boxMover, drawnAtoms, channelsOf } from "./viewport-helpers";
+import { stepFog, MEASURED_BY_BRICKS, boxMover, drawnAtoms, channelsOf, edgeGrip, edgeUnder } from "./viewport-helpers";
+import { EDGE_REACH_PX, EDGE_TOUCH_REACH_PX } from "./edge-repeat";
 import { currentPlayback } from "./playback";
 import { watchEngineLayers } from "./layers-adapter";
 import { layersFor } from "../state/layers";
@@ -119,32 +121,25 @@ export function useViewportLifecycle(ctx: ViewportContext) {
           : [],
       });
     };
-    /** Stand the camera for `view` as the draw does (`spec/rendering/zoom.md`), and say how deep the drawn atoms reach. */
-    const standFor = (view: number[]) => {
+    /**
+     * Stand the camera for `view` as the draw does (`spec/rendering/zoom.md`), and say how deep the drawn atoms reach.
+     * A large scene's frame on screen is measured from its brick boxes alone, an exact draw from its atoms
+     * (`spec/rendering/md60.md`).
+     */
+    const standFor = (view: number[], exact = true) => {
       const state = useScene.of(ctx.runtime).getState();
       const detail = ctx.sceneRef.current?.detail;
       // A large scene is measured from its bricks, which is what spares the
       // playback a pose on every display frame; a small one from its atoms.
-      const bricks = detail && detail.atoms > MEASURED_BY_BRICKS ? detail.depthRange : null;
-      const measured = rangeOf(view, bricks ?? ctx.worldPoints);
+      const bricks = detail && detail.atoms > MEASURED_BY_BRICKS ? (exact ? detail.depthRange : detail.boxRange) : null;
+      const measured = timed(bricks ? "stand-bricks" : "stand-points", () => rangeOf(view, bricks ?? ctx.worldPoints));
       const reached = bricks || !(ctx.aroundRef.current.value > 0) ? measured : rangeOf(view, ctx.reachPoints);
       const groups = ctx.sceneRef.current?.groups ?? [];
-      viewer.reach(frontOf(reached, largestRadius(groups, state.settings, state.document)));
+      timed("stand-reach", () => viewer.reach(frontOf(reached, largestRadius(groups, state.settings, state.document))));
       return { state, measured, groups };
     };
-    const releaseHook = viewer.beforeDraw((view) => {
-      engineLayers.draw();
-      ctx.dashesRef.current?.sync();
-      ctx.hullRef.current?.order?.(viewer.three);
-      const { state, measured, groups } = standFor(view);
-      const band = bandFor(view, state.settings.fog, measured, viewer.CAMERA_Z, viewer.camera.standoff);
-      const ground = channelsOf(state.settings.background);
-      // Atoms on their way out stand in a layer of their own, hazed and traced
-      // as the scene is: fog left at its white default faded them to white.
-      const drawnScenes = [ctx.sceneRef.current, ...ctx.fadesRef.current.leaving.map(({ layer }) => layer)];
-      for (const scene of drawnScenes) scene?.fog(band, state.settings.background, state.settings.fog);
-      for (const layer of ctx.standingLayers()) applyFog(layer.materials, band, ground);
-      const tags = ctx.tagsRef.current;
+    /** The text overlay planned and painted for this draw, when the document or a layer carries text. */
+    const paintText = (state: ReturnType<ReturnType<typeof useScene.of>["getState"]>, groups: ReturnType<typeof standFor>["groups"]): void => {
       const shown = marked(state.document);
       textOverlay = overlayOf(host, textOverlay, carriesText(shown) || engineLayers.hasDecoration());
       if (textOverlay) {
@@ -166,26 +161,45 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         const key = engineLayers.legend(); if (key) key.draw(painter, 12 * pixels, (host.clientHeight - key.height - 12) * pixels, pixels);
         shownText = [...shownText, ...extra.texts];
       }
-      // Where a badge stands off its marker, how large it is and how hazed are
-      // worked out on the card (gl/labels.ts); only its fading in is said here.
-      for (const tag of tags) tag.fade(tag.arrival?.() ?? 1);
-      ctx.cavityRef.current?.layout(viewer.three, viewer.height());
-      for (const scene of drawnScenes) scene?.outline(
-        state.settings.showOutline,
-        outlineColor(state.settings.background),
-        outlineWidth(viewer.perPixel()),
-      );
+    };
+    const releaseHook = viewer.beforeDraw((view, exact) => {
+      timed("hook-layers", () => {
+        engineLayers.draw();
+        ctx.dashesRef.current?.sync();
+        ctx.hullRef.current?.order?.(viewer.three);
+      });
+      const { state, measured, groups } = timed("hook-stand", () => standFor(view, exact));
+      // Atoms on their way out stand in a layer of their own, hazed and traced
+      // as the scene is: fog left at its white default faded them to white.
+      const drawnScenes = [ctx.sceneRef.current, ...ctx.fadesRef.current.leaving.map(({ layer }) => layer)];
+      timed("hook-fog", () => {
+        const band = bandFor(view, state.settings.fog, measured, viewer.CAMERA_Z, viewer.camera.standoff);
+        const ground = channelsOf(state.settings.background);
+        for (const scene of drawnScenes) scene?.fog(band, state.settings.background, state.settings.fog);
+        for (const layer of ctx.standingLayers()) applyFog(layer.materials, band, ground);
+      });
+      timed("hook-text", () => paintText(state, groups));
+      timed("hook-badges", () => {
+        // Where a badge stands off its marker, how large it is and how hazed are
+        // worked out on the card (gl/labels.ts); only its fading in is said here.
+        const now = performance.now();
+        for (const tag of ctx.tagsRef.current) tag.fade(tag.arrival?.(now) ?? 1);
+        ctx.cavityRef.current?.layout(viewer.three, viewer.height());
+      });
+      timed("hook-outline", () => {
+        for (const scene of drawnScenes) scene?.outline(state.settings.showOutline, outlineColor(state.settings.background), outlineWidth(viewer.perPixel()));
+        // Read by WebGPU's effects stage (`gpu/screen-effects-view.ts`); WebGL draws no occlusion.
+        viewer.three.userData.screenEffects = { ambientOcclusion: state.settings.ambientOcclusion };
+      });
       // The contour is here because its width is capped in pixels and so
       // depends on the camera about to draw. The guest edge is not: its width
       // is a stated distance in angstrom, so it is written from an effect when
       // somebody moves it, and only re-asserted here because the two share a
       // material and the call above has just overwritten it.
-      for (const scene of drawnScenes) scene?.guestEdge(
-        state.settings.showGuestEdge,
-        state.settings.guestEdgeThrough,
-        state.settings.guestEdgeColor,
-        state.settings.guestEdgeWidth,
-      );
+      timed("hook-edge", () => {
+        for (const scene of drawnScenes) scene?.guestEdge(state.settings.showGuestEdge, state.settings.guestEdgeThrough,
+          state.settings.guestEdgeColor, state.settings.guestEdgeWidth);
+      });
     });
 
     const scrollHint = attachScrollHint(host);
@@ -202,6 +216,8 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       rotateAbout: () => useScene.of(ctx.runtime).getState().settings.rotateAbout,
       twist: () => useScene.of(ctx.runtime).getState().settings.twist,
       moveBox: () => boxMover(ctx.runtime) ?? cutTurner(ctx.runtime, viewer.getView(), ctx.cellsRef.current),
+      gripEdge: (x, y, touch) => edgeGrip(ctx.runtime, viewer, x, y, touch ? EDGE_TOUCH_REACH_PX : EDGE_REACH_PX),
+      overEdge: (x, y) => edgeUnder(ctx.runtime, viewer, x, y, EDGE_REACH_PX) !== null,
       picking: () => {
         const state = useScene.of(ctx.runtime).getState();
         return state.tab === "selection" && state.settings.panelOpen;
@@ -378,10 +394,8 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     ctx.setReady(true);
 
     return () => {
-      window.cancelAnimationFrame(ctx.drawRef.current);
       window.cancelAnimationFrame(ctx.cameraRef.current);
       window.cancelAnimationFrame(ctx.markerRef.current);
-      ctx.drawRef.current = 0;
       ctx.cameraRef.current = 0;
       stopWatchingContext();
       detach();

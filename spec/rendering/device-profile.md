@@ -51,6 +51,13 @@ Built.
 
 - The generated scenes were made bigger, from 2²¹ to 2²³ points. *(user, 2026-10-27: "Bigger test
   scene, rerun")*
+- *(2026-11-29)* A profile may also carry `effects`, what the shared effects stage may spend (`aoSlices`, `aoSteps`,
+  each 1 to 8; `gpu/screen-effects-view.ts` `effectsBudgetOf`, `md60.md`). No test writes it yet, so every device
+  draws the default of two slices of four steps a side; the occlusion's cost is bounded by that and by its largest
+  reach of 48 pixels, not by the scene.
+- *(2026-11-29)* A profile may also carry `splat`, the radius in device pixels at or under which the engine's size bin
+  draws a moving frame's atoms by compute (`pixels`, 0 to 4, 0 turning it off; `gpu/splat-engine.ts` `engineSplatPixelsOf`,
+  `md60.md`). Absent, the default is 1.5. It changes speed only: the size bin draws the picture its quads draw.
 
 ## Where it lives
 

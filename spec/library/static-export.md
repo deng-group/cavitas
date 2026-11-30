@@ -19,6 +19,20 @@ kernel's resource bytes, with no second rendering implementation. *(user,
   path. A path ending in `.html` selects one self-contained file; every other
   path selects a folder. `cavitas static SCENE.cavitas.json DESTINATION` does
   the same for a saved scene. There are no format, transport or sizing flags.
+- `export(path, player=FOLDER)` writes a folder export whose `index.html`
+  loads the player's script and style from `FOLDER`, an existing folder, by a
+  relative path. They are written there once, named by the first 16 hex digits
+  of the player's digest (`cavitas-player-<digest>.js` and `.css`), and every
+  export that names the folder shares them, so a browser that opens many
+  exports from one HTTP server fetches the player once and a host can serve
+  those files as immutable. Before, every card of a board carried its own
+  2.4 MB copy and each new card missed the cache. The rest of the folder, the
+  manifest and `playerSha256` are as without it. It is for exports served over
+  HTTP: a browser opening `file://` refuses a module script from a file. A
+  `.html` path with `player=` is refused, since that form is one file, and so
+  is a folder that does not exist. *(user, 2026-11-23: "faster loading of views
+  in arca yes")*
+- An export in a frame answers its parent's `{board: "snapshot"}` message with `{board: "snapshot", png}`: the viewer's still laid where its canvas sits on the page's background, at the window's size and at most twice its pixel density. Where WebGPU drew the frame, the still is that frame drawn again into a texture freed after; elsewhere it is the WebGL still, drawn and read in one task (a WebGL still of a WebGPU frame would upload the whole scene a second time and keep it on the card). Once its viewer is ready, the export posts `{board: "snapshots"}` to its parent, saying it answers. A board (tabula) asks as it puts a frame to sleep behind a poster, and copies no canvas of a frame that has said it answers. Before, the board copied the frame's canvases itself every second, read nothing from the WebGPU canvas and a white sheet from the canvas the page's shared WebGL context copies into, so the sleeping card went blank, and the copies of sixty live viewers grew the card's memory by about 100 MB a second. *(user, 2026-11-27: "some card can still go blank", page "Every NEB on the collaboration hosts"; "its also kind of taking too much memory")*
 - A folder contains `index.html`, `manifest.json`, `document.json` and the
   resource tree. A lone scene uses `scene/piece/page`, `chunk/index/group`,
   `frame/index/group`, `shifts/level/block`, `gaps/block/0`, `whole/frame/0`

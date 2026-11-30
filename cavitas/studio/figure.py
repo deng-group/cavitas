@@ -26,6 +26,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
+from .widgets import widgets_setting
+
 MM_PER_INCH = 25.4
 
 #: The canvas a still is drawn on when no size is given, in CSS pixels.
@@ -50,7 +52,10 @@ def axes_setting(value: Any) -> dict[str, Any]:
     ``False`` hides the display and ``True`` shows it as it is. A corner name
     puts it in that corner of the picture, ``"box <corner>"`` in that corner of
     the lattice box, and three numbers at that fractional point of the cell.
-    A dict takes ``at``, ``size`` (pixels, or ``"25%"`` of the box), ``margin``
+    A dict takes ``at``, ``size`` (``"auto"``, the default: on screen 12 % of the
+    scene's shorter side, held between 72 and 96 pixels and left out on a scene
+    shorter than 320, and 112 pixels in a saved picture; ``"20vmin"`` for another
+    share; pixels; or ``"25%"`` of the box), ``margin``
     (pixels) and ``labels`` (``"abc"``, ``"xyz"``, or ``[(label, (u, v, w)), ...]``)
     and leaves the rest as they are.
     """
@@ -99,11 +104,18 @@ def _placement(at: Any) -> dict[str, Any]:
 
 
 def _size(size: Any) -> dict[str, Any]:
+    if size == "auto":
+        return {"size": 0.12, "unit": "view"}
+    if isinstance(size, str) and re.fullmatch(r"\d+(\.\d+)?vmin", size.strip()):
+        return {"size": float(size.strip()[:-4]) / 100, "unit": "view"}
     if isinstance(size, str) and re.fullmatch(r"\d+(\.\d+)?%", size.strip()):
         return {"size": float(size.strip()[:-1]) / 100, "unit": "box"}
     if isinstance(size, (int, float)) and not isinstance(size, bool) and size > 0:
         return {"size": float(size), "unit": "px"}
-    raise ValueError(f"axes size= must be pixels such as 112 or a share of the box such as '25%'; not {size!r}")
+    raise ValueError(
+        f"axes size= must be 'auto', a share of the picture's shorter side such as '12vmin', pixels such as 112, "
+        f"or a share of the box such as '25%'; not {size!r}"
+    )
 
 
 def _labels(labels: Any) -> Any:
@@ -135,6 +147,8 @@ def expand_figure(options: dict[str, Any]) -> None:
     theme = options.pop("theme", None)
     if "axes" in options:
         options["axes"] = axes_setting(options["axes"])
+    if "widgets" in options:
+        options["widgets"] = widgets_setting(options["widgets"])
     if theme is not None:
         for name, value in theme_settings(theme).items():
             if name == "axes":

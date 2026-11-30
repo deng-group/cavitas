@@ -20,6 +20,12 @@ def test_the_long_form_names_a_box_corner_a_share_and_a_margin():
     assert axes_setting({"at": (0, 0, 0), "size": 90})["point"] == [0.0, 0.0, 0.0]
 
 
+def test_the_size_is_a_share_of_the_picture_unless_pixels_or_the_box_are_named():
+    assert axes_setting({"size": "auto"}) == {"show": True, "size": 0.12, "unit": "view"}
+    assert axes_setting({"size": "20vmin"}) == {"show": True, "size": 0.2, "unit": "view"}
+    assert axes_setting({"size": 224}) == {"show": True, "size": 224.0, "unit": "px"}
+
+
 def test_three_named_directions_are_custom_labels():
     labels = axes_setting({"labels": [("[110]", (1, 1, 0)), ("[001]", (0, 0, 1)), ("[100]", (1, 0, 0))]})["labels"]
     assert labels[0] == {"label": "[110]", "vector": [1.0, 1.0, 0.0]}
@@ -104,3 +110,17 @@ def test_a_dark_still_keeps_its_ground_unless_asked():
     assert transparent_for({"theme": "print"}, None) is True
     assert transparent_for({"theme": "dark"}, True) is True
     assert transparent_for({}, None) is True
+
+
+def test_widgets_names_settings_by_keyword_and_refuses_the_rest():
+    from cavitas.studio.widgets import widgets_setting
+
+    assert widgets_setting(["fog", "cavity_mode", "showCavities"]) == {
+        "active": "this-view",
+        "sets": [{"id": "this-view", "name": "This view", "widgets": [{"key": "fog"}, {"key": "cavityMode"}, {"key": "showCavities"}]}],
+    }
+    assert [entry["name"] for entry in widgets_setting({"Cavities": ["cavity_mode"], "Light": ["fog"]})["sets"]] == ["Cavities", "Light"]
+    with pytest.raises(ValueError, match="nearest are fog"):
+        widgets_setting(["fgo"])
+    with pytest.raises(ValueError, match="hides or moves"):
+        widgets_setting(["show_chrome"])

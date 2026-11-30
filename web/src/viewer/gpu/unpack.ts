@@ -32,57 +32,87 @@ fn unpack(@builtin(global_invocation_id) id: vec3u) {
   positions[site] = vec4f(tiles[tile].xyz + q * (tiles[tile + 1u].xyz / 65535.0), 1.0);
 }`;
 
-export function unpackerFor(device: GPUDevice): Unpacker {
+/** A packed frame's texels and tiles on the card, written there for one frame at a time. */
+export interface PackedScratch { texels: GPUBuffer; tiles: GPUBuffer }
+
+/**
+ * The decode pass and what it reads, shared by every upload of one device (`unpackerFor`, `gpu/stage-upload.ts`).
+ * Usage: `decoder.scratchOf(map, packed)` for buffers to write a frame into, then `decoder.decode(packed, held, into)`.
+ */
+export interface Decoder {
+  /** The scratch `map` keeps for `packed.key`, made or grown to hold its frame; scratch of disposed keys given back first. */
+  scratchOf(map: Map<Packed["key"], PackedScratch>, packed: Packed): PackedScratch;
+  /** Decode the frame written into `held` into `into`, four floats a site, in a submission of its own. */
+  decode(packed: Packed, held: PackedScratch, into: GPUBuffer): void;
+}
+
+const sized = (bytes: number) => Math.max(16, Math.ceil(bytes / 4) * 4);
+
+/** The decoder of `device`: one pipeline, and each run's per-site integers as storage buffers made once. */
+export function decoderFor(device: GPUDevice): Decoder {
   const U = GPUBufferUsage;
   const module = device.createShaderModule({ code: SHADER });
   const pipeline = device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "unpack" } });
   const tileBuffers = new WeakMap<Int32Array, GPUBuffer>();
-  /** Per staging (`Packed.key`): its packed texels and its tiles, written again for each frame. */
-  const scratch = new Map<Packed["key"], { texels: GPUBuffer; tiles: GPUBuffer }>();
-  const sized = (bytes: number) => Math.max(16, Math.ceil(bytes / 4) * 4);
-  return (packed, into, _texels, floats) => {
-    for (const [key, held] of scratch) {
-      if (!key.disposed) continue;
-      held.texels.destroy();
-      held.tiles.destroy();
-      scratch.delete(key);
+  const siteBuffer = (values: Int32Array) => {
+    let buffer = tileBuffers.get(values);
+    if (!buffer) {
+      buffer = device.createBuffer({ size: sized(values.byteLength), usage: U.STORAGE | U.COPY_DST });
+      device.queue.writeBuffer(buffer, 0, values as Int32Array<ArrayBuffer>);
+      tileBuffers.set(values, buffer);
     }
-    /** A run's per-site integers as a storage buffer, made once. */
-    const siteBuffer = (values: Int32Array) => {
-      let buffer = tileBuffers.get(values);
-      if (!buffer) {
-        buffer = device.createBuffer({ size: sized(values.byteLength), usage: U.STORAGE | U.COPY_DST });
-        device.queue.writeBuffer(buffer, 0, values as Int32Array<ArrayBuffer>);
-        tileBuffers.set(values, buffer);
+    return buffer;
+  };
+  return {
+    scratchOf(map, packed) {
+      for (const [key, held] of map) {
+        if (!key.disposed) continue;
+        held.texels.destroy();
+        held.tiles.destroy();
+        map.delete(key);
       }
-      return buffer;
-    };
-    const sites = siteBuffer(packed.layout.tileOf);
-    const order = siteBuffer(packed.layout.groupSites);
-    let held = scratch.get(packed.key);
-    if (!held || held.texels.size < sized(packed.texels.byteLength) || held.tiles.size < sized(packed.tiles.byteLength)) {
-      held?.texels.destroy();
-      held?.tiles.destroy();
-      held = {
-        texels: device.createBuffer({ size: sized(packed.texels.byteLength), usage: U.STORAGE | U.COPY_DST }),
-        tiles: device.createBuffer({ size: sized(packed.tiles.byteLength), usage: U.STORAGE | U.COPY_DST }),
-      };
-      scratch.set(packed.key, held);
-    }
+      let held = map.get(packed.key);
+      if (!held || held.texels.size < sized(packed.texels.byteLength) || held.tiles.size < sized(packed.tiles.byteLength)) {
+        held?.texels.destroy();
+        held?.tiles.destroy();
+        held = {
+          texels: device.createBuffer({ size: sized(packed.texels.byteLength), usage: U.STORAGE | U.COPY_DST }),
+          tiles: device.createBuffer({ size: sized(packed.tiles.byteLength), usage: U.STORAGE | U.COPY_DST }),
+        };
+        map.set(packed.key, held);
+      }
+      return held;
+    },
+    decode(packed, held, into) {
+      const encoder = device.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [held.texels, siteBuffer(packed.layout.tileOf), held.tiles, into, siteBuffer(packed.layout.groupSites)]
+          .map((buffer, binding) => ({ binding, resource: { buffer } })),
+      }));
+      const groups = Math.ceil(packed.layout.groupSites.length / 64);
+      pass.dispatchWorkgroups(Math.min(groups, 65535), Math.ceil(groups / 65535));
+      pass.end();
+      device.queue.submit([encoder.finish()]);
+    },
+  };
+}
+
+/** The unpacker of `device`, decoding through `decoder`: each frame's texels and tiles written whole, then decoded. */
+export function unpackerFor(device: GPUDevice, decoder: Decoder = decoderFor(device)): Unpacker {
+  const U = GPUBufferUsage;
+  /** Per staging (`Packed.key`): its packed texels and its tiles, written again for each frame. */
+  const scratch = new Map<Packed["key"], PackedScratch>();
+  return (packed, into, texels, floats) => {
+    const held = decoder.scratchOf(scratch, packed);
     device.queue.writeBuffer(held.texels, 0, packed.texels as Uint16Array<ArrayBuffer>);
     device.queue.writeBuffer(held.tiles, 0, packed.tiles as Float32Array<ArrayBuffer>);
-    const encoder = device.createCommandEncoder();
-    const pass = encoder.beginComputePass();
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [held.texels, sites, held.tiles, into, order].map((buffer, binding) => ({ binding, resource: { buffer } })),
-    }));
-    const groups = Math.ceil(packed.layout.groupSites.length / 64);
-    pass.dispatchWorkgroups(Math.min(groups, 65535), Math.ceil(groups / 65535));
-    pass.end();
-    device.queue.submit([encoder.finish()]);
+    decoder.decode(packed, held, into);
     if (checksDecode) {
+      // A texture holding no floats on the page (`gl/positions.ts` `shaped`) is checked against floats made here.
+      if (floats.length < texels * 4) floats = new Float32Array(texels * 4);
       const back = device.createBuffer({ size: into.size, usage: U.MAP_READ | U.COPY_DST });
       const copy = device.createCommandEncoder();
       copy.copyBufferToBuffer(into, 0, back, 0, into.size);

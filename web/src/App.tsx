@@ -15,6 +15,7 @@ import { hasSelection, useSelection } from "./state/selection";
 import { roomForSurfaces } from "./state/defaults";
 import { adaptiveChrome } from "./lib/color";
 import { followFullscreen, immersiveClasses, useImmersive } from "./state/immersive";
+import { isCovering } from "./viewer/cover";
 import { inPane, paneBootstrap } from "./shell/protocol";
 import { useShell } from "./shell/store";
 import { settleCut } from "./viewer/cut-turn";
@@ -42,6 +43,8 @@ export function App() {
   const background = useScene((state) => state.settings.background);
   const chrome = useMemo(() => adaptiveChrome(background), [background]);
   const immersive = useImmersive((state) => immersiveClasses(state));
+  // A split's panes answer to their page's own quiet mode, which brings every pane's controls back together.
+  const hoverChrome = useScene((state) => state.settings.chromeOnHover && state.settings.showChrome) && !inPane(runtime);
   // Mounted here rather than on the cavity tab: a scene is searched as it opens
   // whether or not anybody is looking at the tab that would say so.
   useAutoCavities();
@@ -137,22 +140,32 @@ export function App() {
       const pane = paneBootstrap(runtime);
       if (pane && (useShell.getState().active !== pane.index || PAGE_KEYS.has(event.key))) return;
       const state = useScene.of(runtime).getState();
-      // Below 40rem there is room for one surface, not two, so opening either
-      // closes the other. The list opens first at that width: a set somebody
-      // handed you is what you arrived for.
-      const narrow = !inPane(runtime) && window.matchMedia("(width < 40rem)").matches;
+      // Where a surface covers the viewer there is room for one, not two, so opening either closes the other.
+      const cover = !inPane(runtime) && isCovering(runtime);
       switch (event.key) {
         case "p": {
           const open = !state.settings.panelOpen;
           state.patch({ panelOpen: open });
-          if (open && narrow) useSelection.of(runtime).getState().setOpen(false);
+          if (open && cover) useSelection.of(runtime).getState().setOpen(false);
+          break;
+        }
+        case "w": {
+          // The scene's widgets, edited: the panel and the list shut and come back as they were (`spec/panel/widgets.md`).
+          if (inPane(runtime) || !state.settings.showChrome) return;
+          if (state.widgetEdit) {
+            if (state.doneWidgets(true).strip) useSelection.of(runtime).getState().setOpen(true);
+          } else {
+            const strip = useSelection.of(runtime).getState();
+            state.editWidgets(strip.open);
+            strip.setOpen(false);
+          }
           break;
         }
         case "l": {
           if (!hasSelection(runtime)) return;
           const open = !useSelection.of(runtime).getState().open;
           useSelection.of(runtime).getState().setOpen(open);
-          if (open && narrow) state.patch({ panelOpen: false });
+          if (open && cover) state.patch({ panelOpen: false });
           break;
         }
         case "ArrowLeft":
@@ -225,7 +238,7 @@ export function App() {
 
   return (
     <div
-      className={`app-ground relative h-full w-full overflow-hidden bg-canvas ${immersive}`}
+      className={`app-ground relative h-full w-full overflow-hidden bg-canvas ${immersive} ${hoverChrome ? "hover-chrome" : ""}`}
     >
       <Viewport />
       <TitleField />

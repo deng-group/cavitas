@@ -79,7 +79,7 @@
       "kind": "setting",
       "key": "periodicOpacity",
       "annotation": "float",
-      "default": 0.5,
+      "default": 1,
       "scope": "live",
       "app": "Structure",
       "group": "structure.neighbours",
@@ -91,7 +91,7 @@
       "kind": "setting",
       "key": "periodicGuestOpacity",
       "annotation": "float",
-      "default": 0.2,
+      "default": 1,
       "scope": "live",
       "app": "Structure",
       "group": "structure.neighbours",
@@ -732,6 +732,18 @@
       "help": "Opacity of the outline, independent of the fill"
     },
     {
+      "python": "region_crease",
+      "kind": "setting",
+      "key": "regionCrease",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Cavities",
+      "group": "cavities.markers",
+      "label": "Crease lines",
+      "help": "Also line a wall where it turns sharply, as at the rim of an opening"
+    },
+    {
       "python": "cavity_blend",
       "kind": "setting",
       "key": "cavityBlend",
@@ -1078,6 +1090,18 @@
       "help": "What a drag turns the scene around"
     },
     {
+      "python": "drag_cell_edges",
+      "kind": "setting",
+      "key": "dragCellEdges",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Settings › Interaction",
+      "group": "interaction.drag",
+      "label": "Drag cell edges",
+      "help": "Pull an outer edge of the cell box out to repeat the cell that way; push it in to take one back"
+    },
+    {
       "python": "twist",
       "kind": "setting",
       "key": "twist",
@@ -1104,8 +1128,8 @@
           0,
           0
         ],
-        "size": 112,
-        "unit": "px",
+        "size": 0.12,
+        "unit": "view",
         "margin": 12,
         "ink": "none"
       },
@@ -1125,6 +1149,18 @@
       "group": "scene.canvas",
       "label": "Outline",
       "help": "Draw a contour around each atom, so overlapping spheres stay apart"
+    },
+    {
+      "python": "ambient_occlusion",
+      "kind": "setting",
+      "key": "ambientOcclusion",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Ambient occlusion",
+      "help": "Darken the creases and contacts where surfaces hide light from one another"
     },
     {
       "python": "fog",
@@ -1228,6 +1264,26 @@
       "help": "Widen a cropped picture so the lattice box stands in its middle."
     },
     {
+      "python": "widgets",
+      "kind": "setting",
+      "key": "widgets",
+      "annotation": "Mapping[str, Any]",
+      "default": {
+        "active": "widgets",
+        "sets": [
+          {
+            "id": "widgets",
+            "name": "Widgets",
+            "widgets": []
+          }
+        ]
+      },
+      "scope": "live",
+      "app": "Settings › Widgets",
+      "label": "Widgets",
+      "help": "The settings that stand on the scene as controls of their own, in order."
+    },
+    {
       "python": "panel_open",
       "kind": "setting",
       "key": "panelOpen",
@@ -1283,6 +1339,18 @@
       "app": "Scene",
       "label": "Show chrome",
       "help": "Show the viewer controls over the picture."
+    },
+    {
+      "python": "chrome_on_hover",
+      "kind": "setting",
+      "key": "chromeOnHover",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Controls on hover",
+      "help": "Fade the viewer's buttons out until the pointer is over the picture."
     },
     {
       "python": "theme",

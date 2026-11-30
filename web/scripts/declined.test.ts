@@ -115,7 +115,7 @@ check(
 );
 
 /** The same contact once per drawn cell, exactly as a bond between cells is. */
-const repeated = frame({}, { a: { count: 2, mode: "positive" }, b: one, c: one });
+const repeated = frame({ periodicOpacity: 0.5 }, { a: { count: 2, mode: "positive" }, b: one, c: one });
 check(
   "the contact is dashed in every cell that draws both its atoms",
   repeated.length === 2 * dashes.length,

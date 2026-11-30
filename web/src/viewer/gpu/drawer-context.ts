@@ -1,8 +1,13 @@
+import type { NearList, NearLists } from "./near-rows";
+import type { FarVolume } from "./far-volume";
+import type { FarCells } from "../far-cells-mesh";
 import type { DensitySurfaces } from "./density";
 import type { Regions } from "./regions";
 import type { TextureEventMap, NormalBufferAttributes, BufferGeometryEventMap } from "three";
 import type { Splatter } from "./splat";
+import type { EngineSplatter } from "./splat-engine";
 import type { Unpacker } from "./unpack";
+import type { StagedUploads } from "./stage-upload";
 import { htmlBoot } from "../../state/html-boot";
 
 import { Matrix4, type BufferGeometry, type DataTexture, type ShaderMaterial, type Texture } from "three";
@@ -10,13 +15,20 @@ import { Matrix4, type BufferGeometry, type DataTexture, type ShaderMaterial, ty
 import { type PointMeasurement, type PointsDrawer } from "../points/frame";
 import type { PointsShown } from "../points/scene";
 import type { PASSES, PassName } from "./pass-timing";
+import type { BindCache } from "./bind-cache";
+import type { PositionsStage } from "./positions-stage";
+import type { RowStore } from "./row-store";
+import type { BlockCuller, BlockListing } from "./cull-blocks";
+import type { EffectsStage } from "./screen-effects";
+import type { HullDraws } from "./hull-cull";
+import type { ScreenEffects } from "./screen-effects-view";
 
 /**
  * One mesh WebGPU draws: its kind, its material, its rows (or, for a surface or a line set, its geometry), how many
  * rows or vertices, and where it stands to the camera.
  */
 export interface Item {
-  readonly kind: "atoms" | "bonds" | "badges" | "surfaces" | "lines" | "points" | "regions" | "region-edge" | "density";
+  readonly kind: "atoms" | "bonds" | "badges" | "arrows" | "surfaces" | "lines" | "points" | "regions" | "region-edge" | "density" | "coverage" | "far-volume";
   readonly material: ShaderMaterial;
   readonly rows: DataTexture | null;
   readonly geometry: BufferGeometry | null;
@@ -26,6 +38,27 @@ export interface Item {
   readonly modelView: Matrix4;
   /** An opaque group's atoms or bonds, whose rows culling may leave out. */
   readonly culled: boolean;
+  /** A cavity marker's see-through fill, border or mask, drawn at its centre plane's depth so hidden pixels are rejected before they are shaded (an atom cuts it along that plane, not along the sphere). */
+  readonly flat?: boolean;
+  /** A translucent group of periodic copies drawn as one layer: its depth first, then its nearest surface blended at its opacity. */
+  readonly layered?: boolean;
+  /**
+   * Atoms or bonds drawn whole every frame (not culled, not one layer, not a marker): their shapes are not stored but
+   * computed by the draw from the rows and positions, which holds no shape on the card for them.
+   */
+  readonly computedShapes?: boolean;
+  /** A group of periodic copies (every group but the central one), whose atom rows may be kept compact on the card. */
+  readonly copies?: boolean;
+  /** A coverage mesh's first vertex this frame: the start of the tail of its list under the size rule (`gpu/coverage.ts`). */
+  readonly firstVertex?: number;
+  /** A cavity marker's shell. */
+  readonly marker?: boolean;
+  /** Periodic copies' bonds, or a large repeat's markers, drawn lighter beyond the home cell's neighbours while a moving frame is drawn smaller (`farCopy`). */
+  readonly farLod?: boolean;
+  /** A far-volume item's baked cell and block (`viewer/far-cells-mesh.ts`). */
+  readonly farCells?: FarCells;
+  /** A hull mesh's vertex range for each drawn cell (`shape-hulls.ts`), for a frame that draws only the cells near home. */
+  readonly cellRanges?: readonly { index: readonly number[]; start: number; count: number }[];
   /** An edged part's widened silhouette, drawn only into the parts depth (`gl/parts-depth.ts`). */
   readonly partsWriter: boolean;
   /** A points scene's atoms and sticks, drawn from its columns on the card (`viewer/points/`). */
@@ -47,6 +80,25 @@ export interface FrameView {
    * in the whole picture. The whole picture when absent.
    */
   readonly tile?: { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
+  /**
+   * The share of the canvas's width and height a moving frame is drawn at (`gl/governor.ts`); 1 or absent for the
+   * whole. The size rule is judged in the canvas's own pixels whatever the share.
+   */
+  readonly share?: number;
+  /**
+   * The size of the canvas the frame lands on (the WebGL canvas's), which a frame drawn at a `share` under 1 is
+   * stretched over (`gpu/drawer-present.ts`); the drawn size when absent.
+   */
+  readonly surface?: { readonly width: number; readonly height: number };
+  /** The lattice vectors, rows, that place the home cell for the far copies drawn lighter while `share` is under 1. */
+  readonly farLattice?: readonly (readonly number[])[];
+  /**
+   * A frame on screen that may be built over several (`gpu/density.ts`, the density's march in bands of rows); a
+   * picture, an export or a check is built whole.
+   */
+  readonly progressive?: boolean;
+  /** The outline and ambient occlusion the shared effects stage draws over the opaque picture (`gpu/screen-effects.ts`). */
+  readonly effects?: ScreenEffects;
 }
 
 /** The size a frame is drawn at: its tile's, or the picture's. */
@@ -67,7 +119,20 @@ export const STENCIL_OPERATIONS: Record<number, GPUStencilOperation> = {
  * the reference the points path, which draws small atoms at one sample, is compared with like for like
  * (`scripts/points-pictures.mjs`). For checks only.
  */
-export const SAMPLES = htmlBoot("__CAVITAS_SAMPLES__") === 1 ? 1 : 4;
+const BOOT_SAMPLES = htmlBoot("__CAVITAS_SAMPLES__") === 1 ? 1 : 4;
+export let SAMPLES = BOOT_SAMPLES;
+/**
+ * A frame the governor draws smaller (`gl/governor.ts`) is drawn at one sample a pixel, and culled as a whole frame is
+ * (a one-sample depth pyramid); `window.__CAVITAS_MOVING_SAMPLES__ = 4`, read once at boot, keeps four. A frame with a points scene or splats keeps its samples: their
+ * pipelines are made once for them.
+ */
+const MOVING_ONE_SAMPLE = htmlBoot("__CAVITAS_MOVING_SAMPLES__") !== 4;
+
+/** Set the samples the frame about to be encoded draws at: one while it is drawn smaller, where allowed; the boot's otherwise. */
+export function samplesFor(smaller: boolean, allowed: boolean): number {
+  SAMPLES = smaller && allowed && MOVING_ONE_SAMPLE ? 1 : BOOT_SAMPLES;
+  return SAMPLES;
+}
 
 /** three's depth functions, by their constant (`NeverDepth` 0 … `NotEqualDepth` 7). */
 export const DEPTH_FUNCTIONS: readonly GPUCompareFunction[] = ["never", "always", "less", "less-equal", "equal", "greater-equal", "greater", "not-equal"];
@@ -91,6 +156,8 @@ export interface Kept {
   args: [GPUBuffer, GPUBuffer];
   freshArgs: GPUBuffer;
   cull: [GPUBuffer, GPUBuffer];
+  /** The block-first test's listing (`gpu/cull-blocks.ts`), made the first time the group is culled block first. */
+  listing?: BlockListing;
 }
 
 /** A timed frame: its GPU milliseconds in all, and per pass where the adapter stamps passes. */
@@ -103,7 +170,7 @@ export interface Timing {
   /** Bytes of rows and positions sent to the card for the frame. */
   uploaded: number;
   /** Per kind of culled row: how many there are, how many the frame kept, and how many of those last frame had not. */
-  rows: Record<string, { total: number; kept: number; fresh: number }>;
+  rows: Record<string, { total: number; kept: number; fresh: number; listed?: number }>;
   /** Rows the splat pass drew (`gpu/splat.ts`), drawn by no quad. */
   splatted: number;
   /** Pixels whose samples the splat gave to more than one atom, resolved sample by sample. */
@@ -119,6 +186,8 @@ export interface Drawer {
    * adapter has one, else by the wall clock from submission to completion (no passes then).
    */
   draw(items: readonly Item[], view: FrameView, whole?: boolean, timed?: (timing: Timing) => void): void;
+  /** Milliseconds from the last finished frame's submission to the card finishing it, work queued before it included; null before one finishes. */
+  readonly finishedIn: number | null;
   /**
    * The last frame drawn again into a texture of its own and read back, RGBA rows top first: culled from the same
    * seeds it was drawn from, so the very frame the canvas shows, or every row with `whole`.
@@ -131,6 +200,11 @@ export interface Drawer {
   letGo(rows: Iterable<Texture>, alive: ReadonlySet<Texture>): void;
   /** Starts any mirrored rows these items need and returns whether every one is on the card yet. */
   mirrorsReady(items: readonly Item[]): boolean;
+  /**
+   * Send rows `first` to `first + count` of a staged position frame to the card ahead of its swap (`gpu/stage-upload.ts`);
+   * false where it is sent whole when drawn instead.
+   */
+  stageSlice(texture: DataTexture, first: number, count: number): boolean;
   /** Whether any of `textures` has its rows held only on the card. */
   holding(textures: ReadonlySet<Texture>): boolean;
   /** Every texture let go given its data back, read off the card; then none is held only there. */
@@ -153,16 +227,24 @@ export interface Drawer {
    * Per item, by its material: each row's shape, the item's kind and size for the shape pass, and what culling kept.
    * By material and not by rows, as a contour or a mark draws its solids' rows widened.
    */
-  export interface Held { count: number; shapes: GPUBuffer; bounds: GPUBuffer; batch: GPUBuffer; kept: Kept | null; shapedFor: string }
+  /** `stored`: whether the shape pass writes its shapes and block boxes, or they are computed where read. */
+  export interface Held { count: number; shapes: GPUBuffer; bounds: GPUBuffer; batch: GPUBuffer; kept: Kept | null; shapedFor: string; stored: boolean }
 
   export interface Targets {
+    /** The targets' size: the canvas's where the frame may be drawn into a rectangle of them, else the drawn size. */
     width: number;
     height: number;
+    /** The rectangle drawn into them this frame, from the top left, which the pyramid's levels cover. */
+    drawnWidth: number;
+    drawnHeight: number;
+    /** When a frame last drew with them, in the page's milliseconds. */
+    usedAt: number;
     colour: GPUTexture;
     depth: GPUTexture;
     depthFormat: GPUTextureFormat;
     culling: boolean;
     transient: boolean;
+    samples: number;
     /** The edged parts' depth for `edge_through="parts"`, one sample a pixel; made only for a frame with such parts. */
     parts: GPUTexture | null;
     pyramid: GPUBuffer;
@@ -175,15 +257,26 @@ export interface Drawer {
   export type Uniforms = Record<string, { value: unknown }>;
 export interface DrawerContext {
   regions: Regions;
+  /** The shared effects stage: outline and ambient occlusion from the opaque depth (`gpu/screen-effects.ts`). */
+  effects: EffectsStage;
+  /** Compact hulls' indices, their culling and their draws (`gpu/hull-cull.ts`). */
+  hulls: HullDraws;
   density: DensitySurfaces | null;
+  farVolume: FarVolume | null;
+  /** The copies' rows near home, drawn alone while the far volume stands in (`gpu/near-rows.ts`). */
+  nearLists?: NearLists;
   canvas: HTMLCanvasElement;
   redraw: () => void;
+  /** Set while a frame is asked for only to draw the next band of a resting density over the scene it kept (`gpu/density.ts`). */
+  bandOnly?: boolean;
   adapter: any;
   stamped: any;
   exactStencil: any;
   STENCILLED: GPUTextureFormat;
   depthFormatOf: (items: readonly Item[]) => GPUTextureFormat;
   device: any;
+  /** Give the device back: a shared one is destroyed with its last user. */
+  release: () => void;
   error: string | null;
   context: GPUCanvasContext;
   format: any;
@@ -202,7 +295,17 @@ export interface DrawerContext {
   cullLayout: any;
   surfaceLayout: any;
   badgeLayout: any;
+  arrowLayout: any;
   pyramidLayout: any;
+  pyramidLayoutSingle: GPUBindGroupLayout;
+  firstLevelSingle: GPUComputePipeline;
+  nextLevelSingle: GPUComputePipeline;
+  pairLayout: GPUBindGroupLayout;
+  coverLayout: GPUBindGroupLayout;
+  coverPipelineFor: (depthFormat: GPUTextureFormat) => GPURenderPipeline;
+  pairPipelineFor: (depthFormat: GPUTextureFormat) => GPURenderPipeline;
+  /** Whether a marker pair can be drawn from a list of rows (binding 11). */
+  pairListed: boolean;
   moduleOf: (code: string) => Promise<GPUShaderModule>;
   sphere: any;
   sphereFull: any;
@@ -218,7 +321,8 @@ export interface DrawerContext {
   badgePipelineLayout: any;
   surfacePipelineLayout: any;
   pipelines: Map<string, GPURenderPipeline>;
-  pipelineFor: (item: Item, depthFormat: GPUTextureFormat) => GPURenderPipeline;
+  /** `planar`: a surface or line set drawn without fragment depth (`planarDepthOf` in `gpu/drawer-encode-steps.ts`). */
+  pipelineFor: (item: Item, depthFormat: GPUTextureFormat, layer?: "depth" | "colour", planar?: boolean) => GPURenderPipeline;
   writers: Map<string, GPURenderPipeline>;
   writerFor: (item: Item) => GPURenderPipeline;
   compute: (layout: GPUBindGroupLayout, module: GPUShaderModule, entryPoint: string) => any;
@@ -239,8 +343,12 @@ export interface DrawerContext {
   noList: any;
   noPositions: any;
   noParts: any;
-  mirrored: Map<Texture<unknown, TextureEventMap>, { buffer: GPUBuffer; version: number; written: number; }>;
+  mirrored: Map<Texture<unknown, TextureEventMap>, { buffer: GPUBuffer; version: number; written: number; copies?: number; }>;
+  /** Copies a base row has in a texture's compact buffer (`gpu/copy-rows.ts`), or 0 where it went as it is. */
+  copiesIn: (texture: Texture | null | undefined) => number;
   unpack: Unpacker;
+  /** Staged position frames sent a slice a present ahead of their swap (`gpu/stage-upload.ts`). */
+  stagedUpload: StagedUploads;
   spare: GPUBuffer[];
   writtenOf: (texture: Texture) => number;
   released: Map<Texture<unknown, TextureEventMap>, number>;
@@ -253,7 +361,8 @@ export interface DrawerContext {
   atlasSampler: any;
   atlasOf: (source: Texture) => GPUTexture;
   packed: Map<BufferGeometry<NormalBufferAttributes, BufferGeometryEventMap>, { buffer: GPUBuffer; versions: string; }>;
-  packingOf: (geometry: BufferGeometry, kind: Item["kind"]) => number;
+  /** A surface's or a line set's `Group.packing` (`gpu/hull-corners.ts`); 4 only for a followed hull read from `useSites`. */
+  packingOf: (geometry: BufferGeometry, kind: Item["kind"], useSites?: boolean) => number;
   vertexNames: string[][];
   vertexBuffer: (item: Item) => GPUBuffer;
   slotsRead: (item: Item) => boolean[];
@@ -265,19 +374,53 @@ export interface DrawerContext {
   heldFor: (item: Item) => Held;
   keptFor: (item: Item, held: Held) => Kept;
   targets: Targets | null;
+  /** Every target set held, one a sample count (`gpu/drawer-targets.ts`). */
+  allTargets: Targets[];
   dropTargets: () => void;
-  targetsFor: (width: number, height: number, depthFormat: GPUTextureFormat, culling: boolean, transient?: boolean) => Targets;
-  eye: Matrix4;
+  targetsFor: (capacity: readonly [number, number], drawn: readonly [number, number], depthFormat: GPUTextureFormat, culling: boolean, transient?: boolean) => Targets;
+  /** The size of the targets the last presented frame was drawn into (`gpu/drawer-present.ts`), or null before one. */
+  frameCapacity: [number, number] | null;
+  stageBytes: number;
+  presentFrame: (items: readonly Item[], view: FrameView, whole: boolean, encoder: GPUCommandEncoder) => void;
+  encodeTo: (items: readonly Item[], view: FrameView, target: GPUTexture, whole: boolean, encoder: GPUCommandEncoder) => void;
+  dropStage: () => void;
+  bindCache: BindCache;
   value: (uniforms: Record<string, { value: unknown; }>, name: string, otherwise?: number) => number;
   vector: (uniforms: Record<string, { value: unknown; }>, name: string, length: number) => number[];
   shapedFrom: (item: Item) => string;
-  writeUniforms: (items: readonly Item[], view: FrameView, whole: boolean, splatted: ReadonlyMap<Item, number>) => void;
+  /** The shared positions stage (`gpu/positions-stage.ts`) and row store (`gpu/row-store.ts`). */
+  positionsStage: PositionsStage;
+  rowStore: RowStore;
+  /** The engine's block-first culling (`gpu/cull-blocks.ts`). */
+  blockCuller: BlockCuller;
+  /** The positions stage's blends, in one compute pass; whether it ran. */
+  encodeEngine: (encoder: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites) => boolean;
+  /** Find the frame's engine groups and blends; once an encoding, before its uniforms are written. */
+  prepareEngine: (items: readonly Item[]) => void;
+  /** Whether an item draws from the row store this frame; whether its draws compute its shapes rather than read stored ones. */
+  isEngine: (item: Item) => boolean;
+  computes: (item: Item) => boolean;
+  /** The buffer of an item's rows: the store's, or its texture mirrored. */
+  rowsOf: (item: Item) => GPUBuffer;
+  /** Each culled engine group's listed rows' records (`gpu/listed-shapes.ts`). */
+  listedShapes: import("./listed-shapes").ListedShapes;
+  /** The engine's size bin (`gpu/splat-engine.ts`), null where it is off or the boot splat path is on. */
+  engineSplatter: EngineSplatter | null;
+  /** The radius, in device pixels, a splatted group's uniforms carry as `splatBelow`. */
+  splatPixels: number;
+  /** The items a frame splats: the boot splat path's plan, else the engine's size bin's. */
+  splatPlanFor: (items: readonly Item[], view: FrameView) => Item[];
+  /** One culled group's test, scan and scatter (`gpu/drawer-engine.ts`). */
+  cullItem: (pass: GPUComputePassEncoder, item: Item, offset: number, held: Held, kept: Kept, side: number, pyramid: GPUBuffer, levels: GPUBuffer) => void;
+  /** Whether a texture is still being sent to its mirror in pages. */
+  sending: (texture: Texture) => boolean;
+  writeUniforms: (items: readonly Item[], view: FrameView, whole: boolean, splatted: ReadonlyMap<Item, number>, nearOnly?: ReadonlyMap<Item, NearList>) => void;
   bindings: (layout: GPUBindGroupLayout, buffers: GPUBuffer[]) => any;
   workgroups: (count: number) => [number, number];
   last: { items: readonly Item[]; view: FrameView; } | null;
   pointsPending: boolean;
   lastRan: string[];
-  lastCulled: { kind: string; total: number; counts: GPUBuffer; }[];
+  lastCulled: { kind: string; total: number; counts: GPUBuffer; listing?: GPUBuffer }[];
   lastSplatted: GPUBuffer[];
   PASSES: typeof PASSES;
   lastPointWrites: GPUBuffer | null;

@@ -22,6 +22,8 @@ import { installLinkSync } from "./link/sync";
 import { Shell } from "./shell/Shell";
 import { madePaneScenes } from "./shell/PaneRoot";
 import { installPane } from "./shell/pane";
+import { installLinkGroup } from "./link/group-member";
+import { watchCover } from "./viewer/cover";
 import { installWindowLink } from "./shell/window-link";
 import { isShell, paneBootstrap } from "./shell/protocol";
 import { startWhenSeen, startNow } from "./lib/wake";
@@ -94,6 +96,8 @@ function boot(): void {
     watchLazyPolyhedra(runtime, servedPieces);
     // Last, so a pane of a split page starts from a viewer that is complete.
     installPane(runtime);
+    installLinkGroup(runtime);
+    if (!paneBootstrap(runtime)) watchCover(runtime);
   }
 }
 

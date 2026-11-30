@@ -52,6 +52,13 @@ export type View = number[];
 
 export interface Renderer {
   readonly canvas: HTMLCanvasElement;
+  /**
+   * What the last finished frame cost the card, in ms from submission, null before one finished; absent where the
+   * backend cannot tell (WebGL), which then always draws its whole canvas.
+   */
+  readonly frameCost?: number | null;
+  /** The share of its canvas's width and height the next frame is drawn at, upscaled to the canvas (`gl/governor.ts`); 1 for the whole. */
+  drawShare?: number;
   /** Whether the last draw drew every row as it stands at rest: no detail plan left any out. */
   readonly drawnWhole: boolean;
   /** Everything drawn hangs off this, so it moves with the subject. */
@@ -90,8 +97,11 @@ export interface Renderer {
    *
    * Within the frame budget unless `exact`, which draws every row at full
    * detail in this frame whatever it costs: the draw an export reads back.
+   * `layOnly` lays the frame (camera, matrices, primitives chosen) and neither draws nor clears: for a backend that
+   * draws the frame itself (`viewer/gpu/backend.ts`). `measuredExactly` (default `exact`) measures the coverage
+   * range from the atoms; false reads a large scene's brick boxes, for a frame on screen (`gl/coverage.ts`).
    */
-  draw(exact?: boolean): void;
+  draw(exact?: boolean, layOnly?: boolean, measuredExactly?: boolean): void;
   /**
    * Compile every program the scene as it stands draws with, and resolve once
    * all of them can be used without the draw waiting on the card. Where the

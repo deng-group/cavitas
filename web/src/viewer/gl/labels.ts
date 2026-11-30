@@ -146,7 +146,7 @@ export interface LabelLayer {
    * marker's own radius for one sitting in it, which the cue moves to the
    * camera-facing surface every frame.
    */
-  add(options: BadgeOptions, center: Vec3, standOff: number, arrival?: () => number, area?: BadgeArea): void;
+  add(options: BadgeOptions, center: Vec3, standOff: number, arrival?: (now: number) => number, area?: BadgeArea): void;
   dispose(): void;
 }
 
@@ -157,6 +157,14 @@ export interface LabelLayer {
 export interface BadgeArea {
   radius: number;
   points: Vec3[];
+}
+
+/** Each area's points as vectors, made once and read by every badge naming it: a region's badge has one copy in every drawn cell. */
+const areaVectors = new WeakMap<BadgeArea, { radius: number; points: Vector3[] }>();
+function vectorArea(area: BadgeArea): { radius: number; points: Vector3[] } {
+  let made = areaVectors.get(area);
+  if (!made) areaVectors.set(area, made = { radius: area.radius, points: area.points.map(([x, y, z]) => new Vector3(x, y, z)) });
+  return made;
 }
 
 /** A badge's rows are three texels: where it stands and how solid, its size and texture corner, the far corner. */
@@ -371,7 +379,7 @@ export class BadgeBatch {
           standOff,
           written: [NaN, NaN, NaN, NaN],
           center: new Vector3(center[0], center[1], center[2]),
-          area: area && { radius: area.radius, points: area.points.map(([x, y, z]) => new Vector3(x, y, z)) },
+          area: area && vectorArea(area),
           merged: false,
         };
         own.add(badge);

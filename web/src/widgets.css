@@ -1,0 +1,282 @@
+/* The widgets on the scene and their editor (`panels/widgets/`, `spec/panel/widgets.md`). A widget is a capsule of the
+   corner row's glass and height, a word and its value, standing on a cell of the scene's grid, whose cell is the corner
+   row's button and gap. */
+
+.widget-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-overlay);
+  pointer-events: none;
+}
+.widget-placed { position: absolute; }
+
+.widget-capsule {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--corner-btn);
+  padding-inline: 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-ink);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+button.widget-capsule:hover { background: color-mix(in srgb, var(--color-ink) 6%, var(--glass-fill)); }
+button.widget-capsule:active { transform: scale(0.96); }
+.widget-capsule:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+/* A switch that is on is filled with the ink, as a control in Control Center takes its tint when on. */
+.widget-capsule[data-active="true"] { background: var(--color-ink); border-color: transparent; color: var(--color-surface); }
+.widget-value { color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.widget-swatch { width: 12px; height: 12px; border-radius: 9999px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 28%, transparent); }
+.widget-chevron { margin-inline-start: -2px; color: var(--color-ink-muted); }
+.widget-more { padding-inline: 0; width: 44px; justify-content: center; color: var(--color-ink-muted); }
+
+/* The card a choice, a number or a colour opens: the panel's own row on the rate popover's opaque card. */
+.widget-card {
+  position: fixed;
+  z-index: var(--z-popover);
+  pointer-events: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--glass-lift);
+  padding: 2px 14px;
+}
+.widget-card[data-above] { translate: 0 -100%; }
+
+/* Editing. The scene steps back under a veil, every free cell of its grid is drawn, and the scene's own controls stay
+   where they are, covered, since nothing may stand on them. */
+.widget-editor {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-popover);
+  user-select: none;
+  touch-action: none;
+}
+.widget-veil {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-canvas) 62%, transparent);
+  -webkit-backdrop-filter: blur(3px) saturate(70%);
+  backdrop-filter: blur(3px) saturate(70%);
+}
+.widget-cell {
+  position: absolute;
+  width: var(--corner-btn);
+  height: var(--corner-btn);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-ink) 2.5%, transparent);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.widget-editor[data-dragging] .widget-cell { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
+.widget-target {
+  position: absolute;
+  height: var(--corner-btn);
+  border-radius: 9999px;
+  border: 1.5px dashed color-mix(in srgb, var(--color-ink) 30%, transparent);
+}
+.widget-target[data-valid] {
+  border: 1.5px solid var(--color-ink);
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+.widget-editing {
+  position: absolute;
+  cursor: grab;
+  border-radius: 9999px;
+  touch-action: none;
+  transition: left var(--dur) var(--ease), top var(--dur) var(--ease);
+}
+.widget-editing:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+.widget-editing:hover > .widget-capsule { box-shadow: var(--glass-lift), 0 6px 16px rgb(0 0 0 / 0.08); }
+.widget-editing[data-lifted] { opacity: 0.25; }
+.widget-remove {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  color: var(--color-surface);
+  background: var(--color-ink);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  cursor: pointer;
+}
+.widget-remove:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+/* The badge is drawn at 18 px and taken at 26. */
+.widget-remove::before { content: ""; position: absolute; inset: -4px; border-radius: 9999px; }
+.widget-ghost {
+  position: fixed;
+  z-index: calc(var(--z-popover) + 2);
+  pointer-events: none;
+  scale: 1.06;
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.16));
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.widget-ghost[data-away] { opacity: 0.45; }
+
+/* The gallery: an opaque card that floats over the veil and is moved by its head. */
+.widget-gallery {
+  position: absolute;
+  z-index: calc(var(--z-popover) + 1);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 24px);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--glass-lift), 0 18px 40px rgb(0 0 0 / 0.1);
+}
+.widget-gallery-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 10px;
+  cursor: grab;
+  touch-action: none;
+}
+.widget-gallery[data-moving] .widget-gallery-head { cursor: grabbing; }
+.widget-gallery-grip { flex: none; color: var(--color-ink-faint); }
+.widget-done {
+  margin-inline-start: auto;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-surface);
+  background: var(--color-ink);
+}
+.widget-done:focus-visible, .widget-cancel:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+.widget-cancel {
+  margin-inline-start: auto;
+  padding: 7px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+.widget-cancel:hover { color: var(--color-ink); background: var(--color-whisper); }
+.widget-cancel + .widget-done { margin-inline-start: 0; }
+.widget-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 0 10px 6px;
+  padding-inline: 10px 4px;
+  border: 1px solid var(--color-line);
+  border-radius: 9999px;
+  color: var(--color-ink-muted);
+  background: var(--color-raised);
+}
+.widget-search:focus-within { border-color: color-mix(in srgb, var(--color-ink) 55%, var(--color-line)); }
+.widget-search input { flex: 1; min-width: 0; font-size: 13px; color: var(--color-ink); background: transparent; outline: none; }
+.widget-search input::-webkit-search-cancel-button { display: none; }
+.widget-search-clear { width: 24px; height: 24px; }
+.widget-gallery-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; }
+.widget-gallery-app { margin: 10px 6px 4px; font-size: 11px; font-weight: 500; color: var(--color-ink-muted); }
+.widget-gallery-none { margin: 10px 6px; font-size: 12px; color: var(--color-ink-muted); }
+.widget-gallery-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 10px;
+}
+.widget-gallery-row:hover { background: var(--color-whisper); }
+.widget-gallery-pick { cursor: grab; touch-action: none; }
+.widget-gallery-pick > .widget-capsule { height: 30px; padding-inline: 11px; box-shadow: none; }
+/* In the gallery a capsule is a picture of the widget to take, not its state: a switch that is on is not filled. */
+.widget-gallery-pick > .widget-capsule[data-active="true"] { color: var(--color-ink); background: var(--glass-fill); border-color: var(--glass-edge); }
+.widget-gallery-row[data-on] .widget-gallery-pick > .widget-capsule { opacity: 0.45; }
+.widget-gallery-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--color-ink-muted); }
+.widget-gallery-state { padding-inline: 8px; font-size: 11px; color: var(--color-ink-muted); }
+.widget-gallery-add { width: 28px; height: 28px; }
+
+/* The set in use, and its menu. */
+.widget-set-menu { position: relative; min-width: 0; }
+.widget-set-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.widget-set-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.widget-set-name:hover { background: var(--color-whisper); }
+.widget-set-name:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+.widget-set-rename {
+  width: 11rem;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--color-raised);
+  outline: none;
+}
+.widget-set-rename:focus { border-color: var(--color-ink); }
+.widget-set-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 2;
+  display: grid;
+  min-width: 15rem;
+  padding: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--glass-lift), 0 12px 28px rgb(0 0 0 / 0.1);
+}
+.widget-set-popover hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--color-line); }
+.widget-set-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: left;
+  color: var(--color-ink);
+}
+.widget-set-item:hover:not(:disabled) { background: var(--color-whisper); }
+.widget-set-item:focus-visible { background: var(--color-whisper); outline: 2px solid var(--color-ink); outline-offset: -2px; }
+.widget-set-item:disabled { color: var(--color-ink-faint); }
+.widget-set-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
+.widget-set-delete[data-confirm] { color: var(--color-surface); background: var(--color-ink); }
+.widget-set-delete[data-confirm]:hover { background: var(--color-ink); }
+.widget-set-refused { margin: 6px 8px 2px; font-size: 12px; line-height: 1.45; color: var(--color-ink-muted); }
+.widget-edit-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ink);
+  background: var(--color-whisper);
+}
+.widget-edit-button:hover { background: var(--color-sunken); }
+.widget-edit-button:focus-visible, .widget-gallery-add:focus-visible, .widget-search-clear:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+
+/* Widgets fade with the rest of the chrome (`--chrome-shown`, styles.css). */
+@media (prefers-reduced-motion: reduce) {
+  .widget-capsule, .widget-cell, .widget-ghost, .widget-editing { transition-duration: 0.01ms; }
+  button.widget-capsule:active { transform: none; }
+  .widget-ghost { scale: 1; }
+}

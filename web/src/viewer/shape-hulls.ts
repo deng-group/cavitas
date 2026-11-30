@@ -30,6 +30,8 @@ export interface HullMesh {
   colors?: Float32Array;
   /** Where each triangle's corners stand, for a hull that follows the played frame. */
   follow?: HullFollow;
+  /** Each drawn cell's index and its vertices' range, for a frame that draws only the cells near home (`gpu/near-rows.ts`). */
+  cells?: { index: readonly number[]; start: number; count: number }[];
 }
 
 /**
@@ -118,12 +120,17 @@ export function hullMeshes(
   const homes = siteHomes(document, settings);
   cells.forEach((cell, at) => {
     if (strengths[at] <= 0) return;
+    const starts = new Map<HullFill, number>();
+    for (const fill of meshes.values()) starts.set(fill, fill.vertex);
     for (let solid = 0; solid < polyhedra.length; solid += 1) {
       if (!drawn(solid)) continue;
       const fill = meshes.get(`${colorFor(solid)} ${strengths[at]}`);
       if (!fill) continue;
       const offset = homes ? add(cell.offset, homeOffset(document, homes, polyhedra.site(solid))) : cell.offset;
       addHull(fill, polyhedra, solid, offset, document.lattice.matrix);
+    }
+    for (const [fill, start] of starts) {
+      if (fill.vertex > start) (fill.mesh.cells ??= []).push({ index: cell.index, start, count: fill.vertex - start });
     }
   });
   return [...meshes.values()].map((fill) => fill.mesh);

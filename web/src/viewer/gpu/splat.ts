@@ -34,7 +34,8 @@ const valueOf = (item: Item, name: string, otherwise = 0): number =>
  */
 export function splattable(item: Item): boolean {
   const m = item.material;
-  return item.kind === "atoms" && item.culled && !item.partsWriter && !m.transparent && m.colorWrite && m.depthWrite && m.depthTest &&
+  // A repeat's copies may be kept compact on the card (gpu/copy-rows.ts), which the splat pass does not read.
+  return item.kind === "atoms" && item.culled && !item.partsWriter && !item.copies && !m.transparent && m.colorWrite && m.depthWrite && m.depthTest &&
     m.depthFunc === LessEqualDepth && !m.stencilWrite && !m.uniforms.sectorRows && !m.uniforms.partsDepth && !m.userData.inFront &&
     valueOf(item, "profile") === 0 && valueOf(item, "backFace") === 0 && valueOf(item, "useSites", 1) >= 0.5;
 }
@@ -104,7 +105,7 @@ const PROBE_STEP = 1 / 4096;
  * j + 0.5 + j / 4096 on, so its centre is covered only while that edge rounds down onto it, which it does for the
  * first half-step's worth of columns. 4 bits on SwiftShader's Vulkan, 8 on D3D.
  */
-async function subpixelsOf(device: GPUDevice, moduleOf: (code: string) => Promise<GPUShaderModule>): Promise<number> {
+export async function subpixelsOf(device: GPUDevice, moduleOf: (code: string) => Promise<GPUShaderModule>): Promise<number> {
   const module = await moduleOf(/* wgsl */ `
 @vertex fn probeVertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) column: u32) -> @builtin(position) vec4f {
   let left = f32(column) + 0.5 + f32(column) * ${PROBE_STEP};

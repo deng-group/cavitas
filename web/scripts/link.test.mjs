@@ -234,7 +234,7 @@ page.on("console", (message) => {
 await page.goto(workbench, { waitUntil: "load" });
 const cell = page.frameLocator("#webview");
 const viewer = cell.frameLocator("#viewer");
-await viewer.locator("canvas").waitFor({ timeout: 60_000 });
+await viewer.locator("canvas:not([data-backend])").waitFor({ timeout: 60_000 });
 await page.waitForTimeout(1200);
 check("the viewer draws under the host's content policy", true);
 
@@ -336,7 +336,7 @@ const answers = await within(20_000, () => linked.evaluate(() => document.readyS
 check("the linked window's renderer answers", answers !== "(no answer)", `readyState=${answers}`);
 
 const drew = await within(45_000, async () => {
-  await linked.locator("canvas").waitFor({ timeout: 40_000 });
+  await linked.locator("canvas:not([data-backend])").waitFor({ timeout: 40_000 });
   return `buttons=${await linked.locator("button").count()}`;
 }, "(no answer)");
 check("the linked window drew the panel", String(drew).startsWith("buttons="), String(drew));

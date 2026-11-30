@@ -38,6 +38,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `link-design.md` | The one sync owner: who owns the playhead, the split's place-then-tell route, the playhead-handle API |
 | | `settings-and-windows.md` | Settings sync, the synchronized window, full screen |
 | | `opening.md` | How a split page opens without a jump |
+| | `link-groups.md` | Separate pages in one link group move as a split's panes do; the control page |
 | `rendering/` | `scale-target.md` | The size a scene must reach, and what may cost O(atoms) |
 | | `full-view.md` | Which atoms may be left out of a frame, and which never; the colour of those too small to draw |
 | | `burial-coverage.md` | Whole-cell coverage proofs before a brick may be omitted as buried |
@@ -55,7 +56,12 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `cavities.md` | Cavity markers and badges drawn as rows |
 | | `scene-document.md` | A large scene's sites and bonds as typed columns; read through one accessor |
 | | `webgpu.md` | A WebGPU path for large scenes: exact culling, phase A eligibility, the boot switch |
+| | `md60.md` | The 1.1 M-atom ALF MD at 60 fps with every effect on: one shared engine per object type |
+| | `md60-memory.md` | The MD60 run's memory: what the page, the card and the server hold, and the levers rejected |
+| | `md60-status.md` | The MD60 run's measured status after each step |
 | | `region-webgpu.md` | To do: cavity regions, channels and their outline on WebGPU, fast and lean |
+| | `surface-resolve.md` | The shared screen resolve of marched surfaces: a half-resolution hit layer, its disagreeing blocks marched in full |
+| | `vectors.md` | An arrow at every atom, for a million: one ray-cast quad an arrow on the atoms' own rows |
 | | `lattice-window.md` | The lattice box as a sliding window: anchored on edge atoms, sliders, drag, Python; drawn as `ase.build.cut` |
 | | `cut-plane.md` | A plane through the box at any angle, by h k l, a distance and a drag; the far side and its bonds hidden; Python's `cut=` |
 | | `volume-data.md` | A probability density in the scene: `cavitas.Density`, `volume=`, normalisation, periodic geometry, refusals |
@@ -107,6 +113,10 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | `panel/` | `settings-rows.md` | Registry, uniform editable rows and search across apps |
 | `panel/` | `python-parameters.md` | Every panel control reached by a typed `cavitas.View` keyword; the page's automation handle, exported pages included |
 | `panel/` | `tooltips.md` | No native tooltips: names in `aria-label`, longer words in `aria-description`, never the browser's box |
+| `panel/` | `widgets.md` | Settings kept on the scene as widgets on a grid; the editor, its gallery and named sets |
+| `panel/` | `controls-on-hover.md` | `chrome_on_hover` (on by default): the buttons fade out until the pointer is over the scene |
+| `panel/` | `card-or-cover.md` | The panel and the list are a floating card of at most 45% of the viewer or the whole viewer, never in between |
+| `panel/` | `edge-repeat.md` | Dragging an outer cell edge out repeats the cell that way, in takes cells back (on by default); repeated cells drawn opaque by default |
 | `desktop/` | `app.md` | Native Tauri file viewer, indexed readers, protocol, export and platform checks; the Mac app: tabs, any file, matte glass, menus, agent native |
 | | `launch.md` | The first picture first: columns before chemistry, polyhedra when shown, hashing in the background (proposed) |
 | | `workspace.md` | Tabs in a browser-like strip, dragged into VS Code columns; Leading or Normalize frames; rotation, pan, zoom and playhead links |

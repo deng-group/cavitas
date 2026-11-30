@@ -4,6 +4,18 @@ import { listOf, type Pulled } from "./instances";
 import { rowBitsFor } from "./row-bits";
 
 import { BRICK, RowSet, startsOf, DetailContext } from "./detail-context";
+/**
+ * Give `set` its list of drawn rows and its row bits, made the first time a plan writes a list (`gl/detail-plan.ts`):
+ * only WebGL draws from them, and a scene WebGPU draws never makes them (a list a row and a bit index, about 4 bytes a
+ * row; `spec/rendering/md60.md`, 2026-11-29).
+ */
+export function listsOf(set: RowSet): void {
+  if (set.bits) return;
+  set.list.texture.dispose();
+  set.list = listOf(set.count);
+  set.bits = rowBitsFor(set.brickOf, set.start);
+}
+
 export function detailGeometry(ctx: DetailContext) {
 
   const sites = ctx.reference.length / 3;
@@ -126,9 +138,6 @@ export function detailGeometry(ctx: DetailContext) {
         set.start = startsOf(set.brickOf, count);
         set.perBrick = new Uint32Array(count).map((_, brick) => set.start[brick + 1] - set.start[brick]);
       }
-      set.list.texture.dispose();
-      set.list = listOf(set.count);
-      set.bits = rowBitsFor(set.brickOf, set.start);
     }
   }
 return {

@@ -6,6 +6,7 @@ import type { Detail } from "./detail";
 import { FOG, rowsOf, SAMPLE, shared, VEIL, type SceneUniforms } from "./imposters";
 import { ATOM_TEXELS, atomPoints, listOf, ROW_WIDTH } from "./instances";
 import { HIDDEN_PIXELS } from "./primitives";
+import { MEASURED_BY_BRICKS } from "./detail-box-range";
 
 /**
  * The coverage pass: the colour of the atoms the size rule leaves undrawn (`spec/rendering/full-view.md`).
@@ -201,16 +202,18 @@ const modelView = new Matrix4();
 /**
  * The device pixels to an angstrom the deepest atom of `details` is drawn at, `height` device pixels tall: the same
  * for every atom under an orthographic camera, and under perspective at the farthest atom's depth, measured from the
- * bricks (`Detail.depthRange`); 0 where nothing says.
+ * bricks (`Detail.depthRange`); 0 where nothing says. A frame on screen (`exact` false) of a scene of more than
+ * `MEASURED_BY_BRICKS` atoms reads the brick boxes alone (`Detail.boxRange`), which lie no nearer than the atoms: the
+ * answer is then no larger, so the coverage pass's range still holds every row the shaders could cover.
  */
-export function leastPixels(camera: Camera, subject: Object3D, details: Iterable<Detail>, height: number): number {
+export function leastPixels(camera: Camera, subject: Object3D, details: Iterable<Detail>, height: number, exact = true): number {
   const projection = camera.projectionMatrix.elements;
   if (projection[15] > 0.5) return (projection[5] * height) / 2;
   modelView.multiplyMatrices(camera.matrixWorldInverse, subject.matrixWorld);
   const m = modelView.elements;
   let deepest = 0;
   for (const detail of details) {
-    const range = detail.depthRange(-m[2], -m[6], -m[10]);
+    const range = (!exact && detail.atoms > MEASURED_BY_BRICKS ? detail.boxRange : detail.depthRange)(-m[2], -m[6], -m[10]);
     if (!range) continue;
     deepest = Math.max(deepest, range.front - m[14]);
   }

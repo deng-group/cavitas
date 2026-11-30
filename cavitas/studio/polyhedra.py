@@ -373,12 +373,42 @@ def _native_corners(count: int, centres: np.ndarray, geometry: Any, declined: Co
     )
 
 
+#: Centres whose hulls are solved and gathered together (:func:`_solids`): each hull is a few small arrays while it
+#: waits to be joined, a hundred megabytes at 85,000 hulls, so they are joined a block at a time.
+SOLVE_BLOCK = 4096
+
+
 def _solids(coordinates: np.ndarray, lattice: np.ndarray, starts: np.ndarray, site: np.ndarray, hop: np.ndarray, min_vertices: int) -> Columns:
     """The solid of each centre whose corners enclose a volume: its position among the centres, ``vertex_start``,
     vertices, corners as site and hop, ``face_start`` and faces wound outwards. The Python oracle of
-    ``_native_solids``."""
+    ``_native_solids``.
+
+    Solved :data:`SOLVE_BLOCK` centres at a time (:func:`_solid_block`), each block joined into flat columns before
+    the next, so what is held beside the result is one block's hulls; the columns are those of solving every centre
+    at once, value for value and type for type.
+    """
+    count = len(starts) - 1
+    blocks = [_solid_block(coordinates, lattice, starts, site, hop, min_vertices, first, min(first + SOLVE_BLOCK, count))
+              for first in range(0, count, SOLVE_BLOCK)]
+    blocks = [block for block in blocks if block is not None]
+    if not blocks:
+        return np.zeros(0, np.int64), *(None,) * 5
+    at, points, vertices, corners, triangles, faces = (list(column) for column in zip(*blocks))
+    vertex_start = np.cumsum([0, *np.concatenate(points).tolist()])
+    face_start = np.cumsum([0, *np.concatenate(triangles).tolist()])
+    return (np.concatenate(at), vertex_start, np.concatenate(vertices), np.concatenate(corners), face_start,
+            np.concatenate(faces))
+
+
+def _solid_block(
+    coordinates: np.ndarray, lattice: np.ndarray, starts: np.ndarray, site: np.ndarray, hop: np.ndarray,
+    min_vertices: int, first: int, last: int,
+) -> Columns | None:
+    """Centres ``first`` to ``last``'s solids as :func:`_solids` gives them, but with each solid's vertex and face counts
+    in place of their starts, and its faces counted from its own first vertex; None where none encloses a volume."""
     nodes, hulls = [], []
-    for at, (low, high) in enumerate(zip(starts[:-1].tolist(), starts[1:].tolist())):
+    for at in range(first, last):
+        low, high = int(starts[at]), int(starts[at + 1])
         if high - low < min_vertices:
             continue
         hops = hop[low:high].astype(float)
@@ -389,18 +419,19 @@ def _solids(coordinates: np.ndarray, lattice: np.ndarray, starts: np.ndarray, si
             # What is read of the hull, and not Qhull's object, which is large at ten million sites.
             hulls.append((len(hull.points), hull.simplices, hull.equations[:, :3].copy()))
     if not nodes:
-        return np.zeros(0, np.int64), *(None,) * 5
-    vertex_start = np.cumsum([0, *(points for points, _simplices, _normals in hulls)])
-    face_start = np.cumsum([0, *(len(simplices) for _points, simplices, _normals in hulls)])
+        return None
+    points = np.asarray([points for points, _simplices, _normals in hulls], dtype=np.int64)
+    triangles = np.asarray([len(simplices) for _points, simplices, _normals in hulls], dtype=np.int64)
+    vertex_start = np.cumsum([0, *points.tolist()])
     vertices = np.concatenate([vertices for *_held, vertices in nodes])
     faces = _wound_faces(
         vertices,
         np.concatenate([simplices + start for (_points, simplices, _normals), start in zip(hulls, vertex_start.tolist())]),
         np.concatenate([normals for _points, _simplices, normals in hulls]),
     )
-    faces -= np.repeat(vertex_start[:-1], np.diff(face_start))[:, None]
+    faces -= np.repeat(vertex_start[:-1], triangles)[:, None]
     corners = np.concatenate([np.column_stack([site[low:high], hop[low:high]]) for _at, low, high, _vertices in nodes])
-    return np.asarray([at for at, *_held in nodes], dtype=np.int64), vertex_start, vertices, corners, face_start, faces
+    return np.asarray([at for at, *_held in nodes], dtype=np.int64), points, vertices, corners, triangles, faces
 
 
 def _native_solids(coordinates: np.ndarray, lattice: np.ndarray, starts: np.ndarray, site: np.ndarray, hop: np.ndarray, min_vertices: int) -> Columns:

@@ -309,7 +309,7 @@ export function rendererFor(
         { camera, height: drawing().height, budget: quads(), floor: floor(), price: pinned === null ? price() : undefined }, signal);
     },
 
-    draw(exact = false): void {
+    draw(exact = false, layOnly = false, measuredExactly = exact): void {
       if (lost) return;
       const began = performance.now();
       drawnOnce = true;
@@ -326,17 +326,19 @@ export function rendererFor(
       const putBack = above ? runOnUp(camera, height, above) : null;
       const tall = above ? Math.round((height + above) * pane!.ratio()) : null;
       try {
-        if (subject.visible) floatsBeforeUpload(subject);
+        // Only where WebGL will upload them: while WebGPU draws (`layOnly`) a packed frame stays packed on the page and is
+        // decoded on the card, its floats written when something on the page reads them (`gl/packed-textures.ts`).
+        if (subject.visible && !layOnly) floatsBeforeUpload(subject);
         // One copy of a group's rows: the card's, once they are on it. A lost context builds the scene again.
         const unsent = keepRows ? [] : rowsOnThePage(subject);
         const orthographicPixels = camera === orthographic ? (orthographic.projectionMatrix.elements[5] * (tiledHeight ?? tall ?? drawing().height)) / 2 : 0;
-        const covered = showCoverage(scene, timed("depth", () => leastPixels(camera, subject, details, tiledHeight ?? tall ?? drawing().height)));
+        const covered = showCoverage(scene, timed("depth", () => leastPixels(camera, subject, details, tiledHeight ?? tall ?? drawing().height, measuredExactly)));
         choose(scene, standInPixels(orthographicPixels, price() >= SOFTWARE_QUAD), covered);
         // The page's time before the render is the frame's planning (`plan`), the render's own is its submission.
         const render = (): void => {
           const rendering = performance.now();
           addPhase("plan", rendering - began);
-          if (webgl && timer) timer.render(scene, () => webgl.render(scene, camera));
+          if (layOnly) { scene.updateMatrixWorld(); if (camera.parent === null) camera.updateMatrixWorld(); } else if (webgl && timer) timer.render(scene, () => webgl.render(scene, camera));
           else if (webgl) webgl.render(scene, camera);
           else pane!.render(scene, camera, ground, above);
           addPhase("render", performance.now() - rendering);

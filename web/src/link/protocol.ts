@@ -4,6 +4,7 @@ import type { Motion } from "../shell/clock";
 import type { Grid, LayoutNode } from "../shell/layout";
 import type { CameraChannel } from "../shell/protocol";
 import type { CavityOverride, FramePoses, Pose, SceneDocument, Settings, Vec3 } from "../types";
+import type { AxisName } from "../document/structure-types";
 
 /**
  * What two copies of this viewer say to each other, independent of how they say it.
@@ -118,7 +119,8 @@ export type LinkMessage =
   | { kind: "scene"; scene: LinkedSceneState; selection?: LinkedSelectionState }
   | { kind: "document"; document: SceneDocument; index?: number }
   | { kind: "camera"; camera: LinkedCamera }
-  | SplitMessage;
+  | SplitMessage
+  | GroupMessage;
 
 /**
  * What two copies of a split page keep alike: the page's own reading rather
@@ -132,6 +134,38 @@ export type SplitMessage =
   | { kind: "view"; pane: number; view: number[] }
   /** What one pane's own panel says to the same pane in the other copy, carried by the page. */
   | { kind: "pane"; pane: number; message: LinkMessage };
+
+/**
+ * What the pages of one link group say besides a split's `motion` and `view` (`spec/split/link-groups.md`): a page
+ * that opens asks where the group stands (`join`, with how many frames it has, none for a control page) and every page
+ * already in it answers (`reading`, addressed to the page that asked); a control page bonds or frees the channels for
+ * every page and turns every page's camera home or down a lattice vector of its own cell.
+ */
+export type GroupMessage =
+  | { kind: "join"; count: number | null }
+  | { kind: "reading"; to: string; reading: GroupReading }
+  | { kind: "channels"; channels: GroupChannel[] }
+  | { kind: "look"; at: "home" | AxisName };
+
+/** What a link group can share: the camera's channels and the playhead, named as `Split(link=...)` names them. */
+export type GroupChannel = CameraChannel | "playhead";
+export const GROUP_CHANNELS: readonly GroupChannel[] = ["rotation", "pan", "zoom", "playhead"];
+
+/** A view's link group, as Python writes it into the scene document (`linkGroup`). */
+export interface LinkGroup {
+  name: string;
+  scope?: string;
+  channels: GroupChannel[];
+}
+
+/** Where a group stands: its playhead, the last view a hand made in it, what it shares, and each page's frames. */
+export interface GroupReading {
+  motion: Motion;
+  fps: number;
+  view: number[] | null;
+  channels: GroupChannel[];
+  counts: Record<string, number>;
+}
 
 export interface SplitReading {
   shown: boolean[];

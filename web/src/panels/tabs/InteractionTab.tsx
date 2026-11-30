@@ -93,6 +93,13 @@ export function InteractionTab() {
             ariaLabel="Twist two fingers to roll the scene"
           />
         </Row>
+        <Row settingKey="dragCellEdges">
+          <Toggle
+            checked={settings.dragCellEdges}
+            onChange={(dragCellEdges) => patch({ dragCellEdges })}
+            ariaLabel="Drag the cell edges to repeat the cell"
+          />
+        </Row>
       </Fold>
 
       <Fold id="interaction.keys" title="Shortcuts">

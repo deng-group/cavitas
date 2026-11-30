@@ -12,8 +12,26 @@
 - Cached 1.1 M-site MD (M2) at 1000 × 620 CSS px, ratio 2, at 30 presents a second, aiming at 60. Splat atoms of 1.25 device px
   radius or less in a compute pass in the WebGPU drawer behind a boot switch, off by default, with the picture of today's WebGPU
   path. *(coordinator's brief, 2026-10-22)*
+- **WebGPU is the default drawing backend for every view** (served, exported, notebook, split, a board's frames), with
+  WebGL the fallback only where WebGPU is unavailable or fails to start, and the WebGPU device is shared by the
+  same-origin frames of one page. *(user, 2026-11-27: "tell it to apply this to webGPU as well and we default draw in
+  webGPU")*
 
 ## Behaviour
+
+- **`auto` is WebGPU since 2026-11-27** (`AUTO_USES_WEBGPU` in `viewer/gpu/backend.ts`), for a viewer on its own and
+  for a pane of a page's shared canvas alike: WebGL lays the frame and clears the pane's rectangle, WebGPU draws the
+  scene on a canvas over it. A viewer on its own clears its WebGL canvas only after a frame WebGL drew or a change of
+  background, and otherwise lays the frame without rendering it (2026-11-29, `md60.md`). A browser with no `navigator.gpu`, no adapter, a device that fails to start or any later
+  device error draws with WebGL, as before; `__CAVITAS_RENDERER__ = "webgl"` forces WebGL.
+- **One device for the frames of a page** (`viewer/gpu/shared-device.ts`). A page in a same-origin frame takes the
+  adapter and device from a plain record on `window.top`, opened by the first frame and destroyed with the last; each
+  frame configures its own canvas's `webgpu` context with it, keeps its own buffers and pipelines (the browser
+  deduplicates identical modules and pipelines on one device) and adds its own `uncapturederror` listener. A device
+  lost is dropped from the record by whichever frame sees it first and the next frame to ask opens another; frames
+  already drawing through the lost one draw with WebGL, as for any lost device. A page opened on its own and a frame
+  of another origin open a device of their own. The frames' draws are scheduled from one animation frame of the top
+  window (`spec/rendering/contexts.md`).
 
 - A second renderer in `web/src/viewer/gpu/`, beside the WebGL one in `gl/`, behind the same `Viewer`, drawing from
   the same rows, position frames and camera.
@@ -21,14 +39,33 @@
   the farthest depth over every sample is built; every atom and bond is tested only at the pixels whose centre it
   could shade (a fragment is shaded once there and written to every sample its quad covers), kept unless every such
   pixel already holds something strictly nearer; the rows kept now and not last frame are drawn over the first, in
-  row order. The kept rows are next frame's seeds. The culled frame equals the unculled one pixel for pixel, the
-  frame just after a turn included.
+  row order. The pyramid's finest level is two pixels a side (the farthest of a 2x2 block's samples), so it holds a
+  quarter of the frame's pixels; a test reads a pixel's block there, which keeps a row at worst where the pixel beside
+  it in the block would. The kept rows are next frame's seeds. The culled frame equals the unculled one pixel for pixel, the
+  frame just after a turn included. The kept rows are listed by a count per block of 256 rows, a scan of those counts
+  and a scatter; the scan is one workgroup, each lane summing a run of blocks, so its cost does not grow serially with
+  the number of blocks (`blockScan` in `gpu/shader-cull.ts`, shared with `gpu/splat-cull.ts`). *(2026-11-29)* An engine
+  group is tested block first: the blocks that may show are listed and only their rows are tested and scattered, by
+  indirect dispatch (`md60.md`, "Hierarchical culling"); a row's pixels are walked coarse to fine (`keptWalk`), with
+  the verdict of a test of every pixel, for boxes up to 256 x 256 pixels. *(2026-11-29)* A block's verdicts are counted by
+  their set bits and a kept row's list place is the number of set bits before its own, with no scan in workgroup memory
+  (`md60.md`). *(2026-11-29)* A stick's pixels are bounded by
+  the capsule round its shown stretch (its back faces, untrimmed, by its quad), and a row wholly behind the camera is
+  not kept; such a stick is given no quad (`md60.md`). *(user, 2026-11-20:
+  "all features enabled at million object level to have a near 60 fps" on "a random pc")*
 - Each row's shape is computed by a shape pass only when the positions, the rows or the uniforms it reads change,
   never because the camera moved; the draws and the culling test read it and apply the camera, the size rule and a
-  camera-turned lane themselves. An atom's is one vec4: its centre in the mesh's own space and the radius the size rule
+  camera-turned lane themselves. Atoms and bonds drawn whole every frame (not culled, not one layer, not markers:
+  `Item.computedShapes`, `Group.flags` bit 2) hold no shapes on the card: their draws compute each row's shape from the
+  rows and positions with the shape pass's own functions (`SITE_SHAPES`), the same values, so a large repeat's
+  translucent copies keep no shape a row. An atom's is one vec4: its centre in the mesh's own space and the radius the size rule
   judges, negative for an atom absent from the frame; its readers widen that radius by `grow`, and its draw reads its
   presence, for its alpha, off its site. A stick's is four: its ends, radius, presence, a guided lane and trim. A quad
-  is a four-vertex strip.
+  is a four-vertex strip. *(2026-11-29)* A culled engine group's listed draws read each listed row's shape, looks and
+  alpha from a record made once a frame in compute (`Group.flags` bit 32, `gpu/listed-shapes.ts`), and under perspective a
+  one-sample frame draws a sphere on the rectangle round its silhouette ellipse (`md60.md`). *(2026-11-29)* A culled group whose rows the shared row store holds stores no shape either:
+  its culling test computes each row's shape where a block may show (`md60.md`, `gpu/shader-cull-engine.ts`), and a
+  tween or curve is read from the shared positions stage's blend.
 - A stick's quad reaches 0.71 device px past its radius, the least that covers every sample of a pixel whose centre
   it can shade; its culling test reaches half a pixel's diagonal further at both ends, for a pixel past the quad's
   end that the quad still covers by a sample.
@@ -46,11 +83,18 @@
   a row by its own quad and keeps anything reaching the camera's plane. Its depth buffer holds a depth linear in
   distance, not GL's clip z / w, so two rows at nearly one distance do not tie and culling stays exact; that depth is
   WebGPU's alone.
-- **Edges and contours:** a contour and a guest's or part's edge are imposter meshes too; their stencil marks and
-  cuts carry over (three's stencil function, operations, masks and reference), with a stencil beside the depth.
+- **Edges and contours:** a guest's or part's edge, and a faded or stacked group's contour, are imposter meshes too;
+  their stencil marks and cuts carry over (three's stencil function, operations, masks and reference), with a stencil
+  beside the depth. *(2026-11-29)* The scene's opaque contour is not drawn as meshes: the shared effects stage draws it
+  from the opaque depth (`md60.md`, `gpu/screen-effects.ts`); `__CAVITAS_SCREEN_OUTLINE__ = false` keeps the meshes.
 - **Hulls and the cell:** the coordination polyhedra (`surfaceMaterial`, following the played frame) and the cell's
   wire frame or bars (`lineMaterial`), from their own vertex attributes, with three's face culling; their depth is
-  written on WebGPU's own scale.
+  written on WebGPU's own scale. *(2026-11-29)* A followed hull read from its sites goes to the card as its distinct
+  corners (8 bytes each: a site and an offset place, `gpu/hull-corners.ts`, packing 4) and three corner indices a
+  triangle, drawn indexed, the face's normal taken from screen-space derivatives (`md60.md`); before, 16 bytes a
+  triangle and, before that, 76 bytes a vertex. Under an orthographic camera at one sample a pixel the hulls and the
+  cell write no fragment depth (the rasteriser's is the same within rounding), and a translucent hull on a culled frame
+  is culled triangle by triangle against the pyramid (`gpu/hull-cull.ts`).
 - **Mixed occupancy:** a mixed site's sectors, coloured by the angle of each pixel round the atom's centre on the
   screen, as `sphereMaterial` does.
 - **Stacked parts** are drawn whole in their stated order, never culled: their paint order is stated, not decided by
@@ -59,9 +103,9 @@
   their own, one sample a pixel (`gl/parts-depth.ts`); a border fragment behind it by more than `PARTS_DEPTH_SLACK` is
   dropped. The scene's camera layers are honoured, so those silhouettes are drawn nowhere else.
 - **What it refuses, by name, to WebGL:** blending other than normal, any mesh of another kind, and a split's shared
-  canvas (a pane is never wrapped). The cut plane's sheet is a hull and is drawn. Until it draws the coverage pass
-  (`full-view.md`), a frame with an atom under the size rule is refused too, as "the coverage pass of atoms under the
-  size rule"; a frame with none is WebGPU's as before. *(2026-10-21)*
+  canvas (a pane is never wrapped). The cut plane's sheet is a hull and is drawn. The coverage pass is drawn
+  (`gpu/coverage.ts`, since 2026-11-20); a mixed site's coverage is refused, as "the coverage pass of mixed sites, or
+  of rows with no list". *(2026-10-21; 2026-11-20)*
 - **Memory.** Culling keeps each row's verdict for the last two frames as one bit each, and one list buffer per
   culled group: two lists of kept rows used in turn, and the rows kept now and not before. A group's rows live once:
   when the card holds them as they stand the page lets its own copy go, and when WebGL has to draw them (a frame
@@ -73,7 +117,7 @@
   the subject's textures back once it is drawn. `window.cavitas.webGpuBytes()` gives the bytes the drawer holds on the card, by what they hold
   (rows, positions, shapes, culling, colour, depth, pyramid).
 - `window.__CAVITAS_RENDERER__`, read once at boot: `"auto"` (default), `"webgl"`, `"webgpu"`. `"auto"` draws with
-  WebGL until the WebGPU path has passed its laptop checks; `"webgpu"` asks for it where a scene is eligible.
+  WebGPU where the browser has it and WebGL where not (since 2026-11-27); `"webgpu"` asks for it where a scene is eligible.
 - `window.__CAVITAS_CULL__ = false`, read once at boot, makes WebGPU draw every row: for a benchmark only.
 - A WGSL compile error, or any error the device reports later, is not silent: the viewer draws with WebGL from then
   on and `renderedBy()` names the error. Where a scene
@@ -82,7 +126,91 @@
   was drawn from (the very frame the canvas shows), or every row. `webGpuTime(work)` gives the GPU time of the frame
   `work` draws, in all and per pass (seeds, pyramid, cull, drawn).
 
+### Marker pairs *(user, 2026-11-20: "all features enabled at million object level to have a near 60 fps" on "a random pc", with leave to approximate so long as "it should still look good"; decided the same day)*
+
+- A large repeat's markers are drawn flat (a mesh of `FLAT_MARKERS` or more) as one mesh a style: the hairline border
+  (`PROFILE.line`) and the fill. The border is a line at the silhouette, so nearly all of its quad shades nothing.
+- **Which meshes pair:** a line-profile border and a later fill of another profile, both translucent, flat, depth
+  tested with less-equal and unwritten, colour written, no stencil, sectors, parts cut or rim, as many rows, every
+  row's site and offset alike, reading the same position frames (`markerPairs` in `gpu/marker-pair.ts`; the rows are
+  compared once a version).
+- **What it draws:** one quad a marker, as wide as the wider shell, at the fill's place in the order; the border is not
+  drawn apart. Each fragment lights both shells as `atomLit` does, each by its own group's uniforms and rows, and
+  writes the fill laid over the border, `alpha = 1 - (1 - fill) (1 - line)` with the colour weighed to match, so one
+  blend leaves what the border's draw and then the fill's left on that pixel.
+- **What changes:** only where markers overlap: a marker's border now lies under its own fill and over the fills of
+  markers drawn before it, where it lay under every fill. On the 963,144-atom block the picture changes at border
+  crossings, mean 0.28 of a level, and the borders drawn are one million quads fewer.
+
+### One-layer copies *(user, 2026-11-20, the same goal as "Marker pairs"; decided the same day; behind a boot switch, off by default until it is measured on a weak card)*
+
+- `window.__CAVITAS_ONE_LAYER__ = true`, read once at boot (`gpu/scene-items.ts`), turns it on.
+- **Which meshes:** a translucent group of periodic copies (`userData.copies`, every group but the central one): its
+  atoms or bonds, depth tested with less-equal and written, colour written, no stencil, not stacked, not an edged
+  part's silhouette, not a marker, no rim or marker profile, a group opacity under 1 (`layered` in `Item`).
+- **What it draws:** after the opaque items, each such group's depth alone, then its colour blended at its opacity,
+  depth tested less-equal against that depth and not written, standing `LAYER_BIAS` (1e-6 of the depth range) nearer
+  (`layerBias`, a pipeline constant in `gpu/shader-draw.ts`), so only the nearest copy surface is blended, once a
+  sample. The other translucent items follow as before.
+- **Culling:** a frame that culls culls these groups in a round of their own after the opaque one: last frame's kept
+  rows' depth, a pyramid over the opaque and that depth, the test, the fresh rows' depth, then every kept row's colour
+  (`layerRound` in `gpu/drawer-encode.ts`; passes `layer-seeds`, `layer-pyramid`, `layer-cull`, `layer`). The opaque
+  items are culled against their own depth only, so a copy layer never hides them.
+- **What changes:** where copies stack, only the nearest is seen through, at the group's opacity; before, every
+  layer drawn after a farther one blended over it, in row order. A scene with no periodic copies is unchanged.
+
+### A moving frame drawn smaller *(user, 2026-11-20, the same goal; `full-view.md`, Demand)*
+
+- The viewer's governor (`gl/governor.ts`) reads `Renderer.frameCost`, the last finished WebGPU frame's time from
+  submission to completion (`Drawer.finishedIn`, from `queue.onSubmittedWorkDone`; since 2026-11-29 the translucent
+  pass and the upscale are timed too, so a probed frame's total is the whole frame), and sets `Renderer.drawShare`;
+  the backend draws a frame that is not exact at that share of the WebGL canvas's width and height
+  (`FrameView.share`) into the top-left rectangle of targets of the canvas's size, and one linear-filtered pass
+  stretches it over the WebGPU canvas, which keeps the WebGL canvas's size (`gpu/drawer-present.ts`, 2026-11-29;
+  before, the canvas was resized and the browser upscaled it). Neither canvas is resized.
+- The size rule is judged in the canvas's own pixels whatever the share: `hideBelow` is written times the share.
+- **Far copies drawn lighter** while the share is under 1: a row of a mesh marked `farLod` (periodic copies' bonds;
+  a large repeat's markers) whose point lies beyond the home cell's neighbours, a fractional coordinate under -1 or
+  at 2 or more along any lattice vector of the cell at the origin (`Frame.farInverse`, from the first item whose mesh
+  carries `userData.lattice`), is drawn lighter (`farCopy` in `gpu/shader-common.ts`): its bonds, markers, atom
+  contours and arrows not at all, its atoms only from 1.5 drawn pixels of radius, and the coordination hulls' and the
+  cell wire frame's fragments there are discarded. At a share of 1 nothing changes.
+- `window.__CAVITAS_FAR_POINTS__ = true` (read once at boot; off, for comparing with the far volume) keeps a far copy's
+  atom that the moving frame leaves out as a quad of one drawn pixel at its centre (`Group.flags` bit 8), lit by the
+  Lambert sphere's phase law at the share of the pixel it covers, as the coverage pass does, at its near surface's
+  depth.
+- The halved layer's march list (`gpu/surface-resolve.ts`) is sized from the last frame's count scaled by area, so the
+  first whole frame after smaller ones has room; a frame whose blocks overflowed the list asks for another frame at
+  once, so the picture left on the screen is always a complete one.
+
+### Rows going to the card *(2026-11-20)*
+
+- Rows and float positions over a MiB go to the card in pages of a MiB, the queue let drain every 16 MiB, so the
+  browser's staging never holds more than that (`ROWS_DRAIN_BYTES` in `gpu/drawer-resources.ts`).
+- Until a frame's rows are all on the card, WebGL draws that frame once (`rows uploading`); a moving draw after it keeps
+  that picture until the upload lands, and an exact draw (a picture, an export, a check) draws. Drawing every frame
+  on WebGL held the card the upload waited on: on a weak card with a density repeat, seconds a frame, and the repeat
+  never left WebGL.
+
+### Repeated rows *(user, 2026-11-20: "at least 50% less time and memory")*
+
+- A repeat's atom rows (markers among them) come base-major: each base row's copies one after another, alike but for
+  the offset, which differs from the first copy's by one lattice translation a copy. `copiesOf` (`gpu/copy-rows.ts`)
+  finds that layout when the rows first go to the card, and sends the translations, one vec4 a copy, then the base
+  rows; `Group.copies` says how many copies a base row has, and `atomTexel` reads a row back, its offset the f32 sum
+  the card makes. Rows whose offsets are not the base's plus the translation within four f32 steps of the terms, or
+  under 4,096 rows, go as they are; so do rows an arrow mesh also reads.
+- A decoded offset stands at most a few f32 steps from the row's own (1.1e-5 Å on the 963,144-atom block), which moves
+  edge pixels only: about 0.05 % of the picture's pixels there. The shapes are made again when a texture's rows go
+  compact. The rows read back for WebGL are decoded on the page the same way (`expandCopies`), so both backends draw
+  the same offsets. A splat never takes a group of copies.
+- Bonds of a repeat are not laid out so (a copy's bonds join other sites in turn), and are sent as they are.
+
 ### The splat path *(coordinator's brief, 2026-10-22; behind a boot switch, off by default)*
+
+- *(2026-11-29)* The shared engine's groups have a size bin of their own, on by default (`gpu/splat-engine.ts`,
+  `md60.md` Behaviour): on a moving frame at one sample it splats their small atoms with one word a drawn pixel and
+  computed shapes. It is off while this boot path is on, which keeps its four-sample emulation and stored shapes.
 
 - `window.__CAVITAS_SPLAT__`, read once at boot (`gpu/splat.ts`): `true` splats at `SPLAT_RADIUS`, 1.25 device px;
   a positive number splats at that radius instead, for measuring; anything else, or nothing, leaves the path off and
@@ -96,7 +224,7 @@
 - **Which rows:** an atom the size rule draws whose drawn radius (grow included) is at or under the splat radius in
   device pixels at its depth, under either camera. It gets no quad and no culling test (`splats` in `gpu/shaders.ts`
   gives it radius 0 there). Larger atoms, every other mesh, bonds (those under the size rule stay hidden) and the
-  coverage pass (still refused to WebGL) are as above.
+  coverage pass are as above.
 - **What it draws:** what the atoms' quads would draw, sample by sample. Two compute passes visit, for each splatted
   atom, the pixels its quad reaches, the quad laid as `atomVertex` lays it with its corners on the rasterizer's vertex
   grid; at a pixel whose centre ray meets the sphere (solved as `atomFragment` solves it), each sample the quad covers
@@ -255,6 +383,9 @@ built for it (`viewer/points/`).
 - `web/src/viewer/gpu/`; the splat path in `gpu/splat.ts` and `gpu/splat-shaders.ts`.
 
 ## Checks
+
+- `web/scripts/frames.test.mjs`: sixty exported views in sixty same-origin frames draw through one WebGPU device (and
+  one WebGL context for the page), or all through WebGL with `CAVITAS_NOGPU=1` or `CAVITAS_BACKEND=webgl`.
 
 - `web/scripts/gpu-rows.test.mjs`: after WebGPU frames no group's rows are held on the page; a tiled picture equals
   the whole picture to the pixel and leaves the rows on the card; a refused frame and the frame after a lost device are

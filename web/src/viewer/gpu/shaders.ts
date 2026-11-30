@@ -20,4 +20,4 @@
 export { FRAME_BYTES, GROUP_BYTES, GROUP_SIZE, LEVELS, BLOCK, FRAME_GROUP, VIEW, viewFor, positionsAt } from "./shader-common";
 export { SHAPE, BADGE, SURFACE, VERTEX_FLOATS, STORED } from "./shader-shapes";
 export { LIGHTING, DRAW, sphereShader, stickShader } from "./shader-draw";
-export { PYRAMID, CULL_TESTS, CULL } from "./shader-cull";
+export { PYRAMID, PYRAMID_SINGLE, CULL_TESTS, CULL } from "./shader-cull";

@@ -1,15 +1,21 @@
 
 
+import { ARROW } from "./shader-arrow";
+import { markerPair } from "./marker-pair";
+import { COVERAGE } from "./coverage";
 import { SPLAT_PIXELS, splatterFor } from "./splat";
 import { pointsDrawerFor, type PointsDrawer } from "../points/frame";
+import { openDevice } from "./shared-device";
 
-import { BADGE, CULL, PYRAMID, SHAPE, SURFACE, sphereShader, stickShader } from "./shaders";
+import { BADGE, CULL, PYRAMID, PYRAMID_SINGLE, SHAPE, SURFACE, sphereShader, stickShader } from "./shaders";
 import { Item, STENCIL_FUNCTIONS, STENCIL_OPERATIONS, SAMPLES, DEPTH_FUNCTIONS, DrawerContext } from "./drawer-context";
 export async function drawerSetup(ctx: DrawerContext) {
 
-  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+  const opened = await openDevice();
 
-  if (!adapter) return null;
+  if (!opened) return null;
+
+  const { adapter, device } = opened;
 
   const stamped = adapter.features.has("timestamp-query");
 
@@ -22,23 +28,25 @@ export async function drawerSetup(ctx: DrawerContext) {
   const depthFormatOf = (items: readonly Item[]): GPUTextureFormat =>
     items.some((item) => item.material.stencilWrite) ? STENCILLED : "depth32float";
 
-  const device = await adapter.requestDevice({
-    requiredFeatures: [...(stamped ? ["timestamp-query" as const] : []), ...(exactStencil ? ["depth32float-stencil8" as const] : [])],
-    requiredLimits: {
-      maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize,
-      maxBufferSize: adapter.limits.maxBufferSize,
-    },
-  });
+  const pairListed = adapter.limits.maxStorageBuffersPerShaderStage >= 9;
 
   let error: string | null = null;
 
-  device.onuncapturederror = (event) => (error ??= event.error.message);
+  const uncaptured = (event: Event): void => {
+    error ??= (event as GPUUncapturedErrorEvent).error.message;
+  };
+
+  device.addEventListener("uncapturederror", uncaptured);
 
   void device.lost.then((info) => { error ??= `device lost: ${info.reason} ${info.message}`; ctx.redraw(); });
 
   const context = ctx.canvas.getContext("webgpu");
 
-  if (!context) return null;
+  if (!context) {
+    device.removeEventListener("uncapturederror", uncaptured);
+    opened.release();
+    return null;
+  }
 
   const format = navigator.gpu.getPreferredCanvasFormat();
 
@@ -78,7 +86,20 @@ export async function drawerSetup(ctx: DrawerContext) {
   const badgeLayout = layoutOf([[VF, uniform], [VF, grouped], [V, read], [V, read], [V, read], [V, read], [V, read],
     [GPUShaderStage.FRAGMENT, { texture: { sampleType: "float" } }], [GPUShaderStage.FRAGMENT, { sampler: { type: "filtering" } }]]);
 
+  // An arrow reads its atom's row, the positions and its site's vector (gpu/shader-arrow.ts).
+  const arrowLayout = layoutOf([[VF, uniform], [VF, grouped], [V, read], [V, read], [V, read], [V, read], [V, read], [V, read]]);
+
+  // A marker pair: the border's group, rows and shapes, then the fill's (gpu/marker-pair.ts).
+  const pairLayout = layoutOf([[VF, uniform], [VF, grouped], [V, read], [V, read], [VF, grouped], [V, read], [V, read],
+    [V, read], [V, read], [V, read], [V, read], ...(pairListed ? [[V, read] as [number, object]] : [])]);
+
+  // The coverage pass (gpu/coverage.ts): its rows, its list, the positions.
+  const coverLayout = layoutOf([[VF, uniform], [VF, grouped], [V, read], [V, read], [V, read], [V, read], [V, read], [V, read]]);
+
   const pyramidLayout = layoutOf([[C, uniform], [C, write], [C, uniform], [C, { texture: { sampleType: "depth", multisampled: true } }]]);
+
+  // The same over a one-sample depth: a frame the governor draws smaller is culled too.
+  const pyramidLayoutSingle = layoutOf([[C, uniform], [C, write], [C, uniform], [C, { texture: { sampleType: "depth" } }]]);
 
   const moduleOf = async (code: string): Promise<GPUShaderModule> => {
     const module = device.createShaderModule({ code });
@@ -87,8 +108,9 @@ export async function drawerSetup(ctx: DrawerContext) {
     return module;
   };
 
-  const [sphere, sphereFull, stick, stickFull, badge, surface, shapeModule, pyramidModule, cullModule] =
-    await Promise.all([sphereShader(false), sphereShader(true), stickShader(false), stickShader(true), BADGE, SURFACE, SHAPE, PYRAMID, CULL]
+  const [sphere, sphereFull, stick, stickFull, badge, surface, shapeModule, pyramidModule, cullModule, arrow, pair, cover, pyramidSingleModule] =
+    await Promise.all([sphereShader(false), sphereShader(true), stickShader(false), stickShader(true), BADGE, SURFACE, SHAPE, PYRAMID, CULL, ARROW, markerPair(pairListed), COVERAGE,
+      PYRAMID_SINGLE]
       .map(moduleOf));
 
   /** Whether a mesh needs the full atom or stick shader: sectors, or a border cut by the parts depth. */
@@ -98,12 +120,21 @@ export async function drawerSetup(ctx: DrawerContext) {
 
   const badgePipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [badgeLayout] });
 
+  const arrowPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [arrowLayout] });
+
   const surfacePipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [surfaceLayout] });
 
   /** One pipeline per kind and draw policy, as three's material state would set them. */
   const pipelines = new Map<string, GPURenderPipeline>();
 
-  const pipelineFor = (item: Item, depthFormat: GPUTextureFormat): GPURenderPipeline => {
+  /** How much nearer a one-layer group's colour draw stands than its depth draw (`layerBias`): past f32 rounding at any depth. */
+  const LAYER_BIAS = 1e-6;
+
+  /**
+   * `layer` draws a one-layer group's depth alone (opaque, written), or its colour over that depth (blended, unwritten,
+   * `LAYER_BIAS` nearer), in place of its material's own state.
+   */
+  const pipelineFor = (item: Item, depthFormat: GPUTextureFormat, layer?: "depth" | "colour", planar = false): GPURenderPipeline => {
     const m = item.material;
     const compare = m.depthTest ? DEPTH_FUNCTIONS[m.depthFunc] : "always";
     // three tests the stencil only for a material that writes it (`stencilWrite`), with these functions and masks.
@@ -117,15 +148,19 @@ export async function drawerSetup(ctx: DrawerContext) {
     const cullMode: GPUCullMode = item.topology === "triangle-list" ? (["back", "front", "none"] as const)[m.side] : "none";
     const topology: GPUPrimitiveTopology = item.topology ?? "triangle-strip";
     const full = fullFor(item);
-    const key = `${depthFormat} ${item.kind} ${full} ${topology} ${cullMode} ${m.transparent} ${m.depthWrite} ${compare} ${m.colorWrite} ${JSON.stringify(face)} ${readMask} ${writeMask}`;
+    const flat = Boolean(item.flat) && !full;
+    const freeArrow = item.kind === "arrows" && Boolean(m.userData.freeArrows);
+    // A surface or line set under an orthographic camera leaves its depth to the rasteriser (`planarDepthOf`).
+    const leftToRaster = planar && (item.kind === "surfaces" || item.kind === "lines");
+    const key = `${SAMPLES} ${depthFormat} ${item.kind} ${full} ${flat} ${freeArrow} ${leftToRaster} ${topology} ${cullMode} ${m.transparent} ${m.depthWrite} ${compare} ${m.colorWrite} ${JSON.stringify(face)} ${readMask} ${writeMask} ${layer ?? ""}`;
     let made = pipelines.get(key);
     if (!made) {
       // A points scene draws through `viewer/points/`, never through a pipeline of these.
-      const kind = item.kind as Exclude<Item["kind"], "points" | "regions" | "region-edge" | "density">;
-      const module = { atoms: full ? sphereFull : sphere, bonds: full ? stickFull : stick, badges: badge, surfaces: surface, lines: surface }[kind];
-      const vertex = { atoms: "atomVertex", bonds: "stickVertex", badges: "badgeVertex", surfaces: "surfaceVertex", lines: "surfaceVertex" }[kind];
-      const fragment = { atoms: "atomFragment", bonds: "stickFragment", badges: "badgeFragment", surfaces: "surfaceFragment", lines: "lineFragment" }[kind];
-      const layout = { atoms: drawPipelineLayout, bonds: drawPipelineLayout, badges: badgePipelineLayout,
+      const kind = item.kind as Exclude<Item["kind"], "points" | "regions" | "region-edge" | "density" | "coverage" | "far-volume">;
+      const module = { atoms: full ? sphereFull : sphere, bonds: full ? stickFull : stick, badges: badge, arrows: arrow, surfaces: surface, lines: surface }[kind];
+      const vertex = { atoms: "atomVertex", bonds: "stickVertex", badges: "badgeVertex", arrows: freeArrow ? "freeArrowVertex" : "arrowVertex", surfaces: "surfaceVertex", lines: "surfaceVertex" }[kind];
+      const fragment = { atoms: flat ? "atomFragmentFlat" : "atomFragment", bonds: "stickFragment", badges: "badgeFragment", arrows: "arrowFragment", surfaces: "surfaceFragment", lines: "lineFragment" }[kind] + (leftToRaster ? "Planar" : "");
+      const layout = { atoms: drawPipelineLayout, bonds: drawPipelineLayout, badges: badgePipelineLayout, arrows: arrowPipelineLayout,
         surfaces: surfacePipelineLayout, lines: surfacePipelineLayout }[kind];
       made = device.createRenderPipeline({
         layout,
@@ -133,19 +168,70 @@ export async function drawerSetup(ctx: DrawerContext) {
         fragment: {
           module,
           entryPoint: fragment,
+          ...(layer === "colour" ? { constants: { layerBias: LAYER_BIAS } } : {}),
           targets: [{
             format,
-            writeMask: m.colorWrite ? GPUColorWrite.ALL : 0,
+            writeMask: m.colorWrite && layer !== "depth" ? GPUColorWrite.ALL : 0,
             // three's NormalBlending for a material that is not premultiplied.
-            blend: m.transparent ? {
+            blend: m.transparent && layer !== "depth" ? {
               color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
               alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
             } : undefined,
           }],
         },
         primitive: { topology, cullMode },
-        depthStencil: { format: depthFormat, depthWriteEnabled: m.depthWrite, depthCompare: compare,
+        depthStencil: { format: depthFormat, depthWriteEnabled: layer ? layer === "depth" : m.depthWrite, depthCompare: layer ? "less-equal" : compare,
           ...(depthFormat === STENCILLED ? { stencilFront: face, stencilBack: face, stencilReadMask: readMask, stencilWriteMask: writeMask } : {}) },
+        multisample: { count: SAMPLES },
+      });
+      pipelines.set(key, made);
+    }
+    return made;
+  };
+
+  const pairPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [pairLayout] });
+
+  /** A marker pair's pipeline: blended as a translucent marker is, depth tested and unwritten, stencil untouched. */
+  const pairPipelineFor = (depthFormat: GPUTextureFormat): GPURenderPipeline => {
+    const key = `pair ${depthFormat} ${SAMPLES}`;
+    let made = pipelines.get(key);
+    if (!made) {
+      const face: GPUStencilFaceState = { compare: "always", failOp: "keep", depthFailOp: "keep", passOp: "keep" };
+      made = device.createRenderPipeline({
+        layout: pairPipelineLayout,
+        vertex: { module: pair, entryPoint: "pairVertex" },
+        fragment: { module: pair, entryPoint: "pairFragment", targets: [{ format, blend: {
+          color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
+          alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
+        } }] },
+        primitive: { topology: "triangle-strip" },
+        depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: "less-equal",
+          ...(depthFormat === STENCILLED ? { stencilFront: face, stencilBack: face, stencilReadMask: 0, stencilWriteMask: 0 } : {}) },
+        multisample: { count: SAMPLES },
+      });
+      pipelines.set(key, made);
+    }
+    return made;
+  };
+
+  const coverPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [coverLayout] });
+
+  /** The coverage pass's points: blended at their coverage, depth tested and written, as `gl/coverage.ts` draws them. */
+  const coverPipelineFor = (depthFormat: GPUTextureFormat): GPURenderPipeline => {
+    const key = `cover ${depthFormat} ${SAMPLES}`;
+    let made = pipelines.get(key);
+    if (!made) {
+      const face: GPUStencilFaceState = { compare: "always", failOp: "keep", depthFailOp: "keep", passOp: "keep" };
+      made = device.createRenderPipeline({
+        layout: coverPipelineLayout,
+        vertex: { module: cover, entryPoint: "coverVertex" },
+        fragment: { module: cover, entryPoint: "coverFragment", targets: [{ format, blend: {
+          color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
+          alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
+        } }] },
+        primitive: { topology: "point-list" },
+        depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: "less-equal",
+          ...(depthFormat === STENCILLED ? { stencilFront: face, stencilBack: face, stencilReadMask: 0, stencilWriteMask: 0 } : {}) },
         multisample: { count: SAMPLES },
       });
       pipelines.set(key, made);
@@ -182,6 +268,10 @@ export async function drawerSetup(ctx: DrawerContext) {
 
   const nextLevel = compute(pyramidLayout, pyramidModule, "next");
 
+  const firstLevelSingle = compute(pyramidLayoutSingle, pyramidSingleModule, "first");
+
+  const nextLevelSingle = compute(pyramidLayoutSingle, pyramidSingleModule, "next");
+
   const test = compute(cullLayout, cullModule, "test");
 
   const scan = compute(cullLayout, cullModule, "scan");
@@ -215,6 +305,10 @@ return {
     STENCILLED: { enumerable: true, get: () => STENCILLED },
     depthFormatOf: { enumerable: true, get: () => depthFormatOf },
     device: { enumerable: true, get: () => device },
+    release: { enumerable: true, get: () => () => {
+      device.removeEventListener("uncapturederror", uncaptured);
+      opened.release();
+    } },
     error: { enumerable: true, get: () => error, set: (value: DrawerContext["error"]) => { error = value; } },
     context: { enumerable: true, get: () => context },
     format: { enumerable: true, get: () => format },
@@ -233,7 +327,14 @@ return {
     cullLayout: { enumerable: true, get: () => cullLayout },
     surfaceLayout: { enumerable: true, get: () => surfaceLayout },
     badgeLayout: { enumerable: true, get: () => badgeLayout },
+    arrowLayout: { enumerable: true, get: () => arrowLayout },
     pyramidLayout: { enumerable: true, get: () => pyramidLayout },
+    pyramidLayoutSingle: { enumerable: true, get: () => pyramidLayoutSingle },
+    pairLayout: { enumerable: true, get: () => pairLayout },
+    coverLayout: { enumerable: true, get: () => coverLayout },
+    coverPipelineFor: { enumerable: true, get: () => coverPipelineFor },
+    pairPipelineFor: { enumerable: true, get: () => pairPipelineFor },
+    pairListed: { enumerable: true, get: () => pairListed },
     moduleOf: { enumerable: true, get: () => moduleOf },
     sphere: { enumerable: true, get: () => sphere },
     sphereFull: { enumerable: true, get: () => sphereFull },
@@ -256,6 +357,8 @@ return {
     shapeAll: { enumerable: true, get: () => shapeAll },
     firstLevel: { enumerable: true, get: () => firstLevel },
     nextLevel: { enumerable: true, get: () => nextLevel },
+    firstLevelSingle: { enumerable: true, get: () => firstLevelSingle },
+    nextLevelSingle: { enumerable: true, get: () => nextLevelSingle },
     test: { enumerable: true, get: () => test },
     scan: { enumerable: true, get: () => scan },
     scatter: { enumerable: true, get: () => scatter },

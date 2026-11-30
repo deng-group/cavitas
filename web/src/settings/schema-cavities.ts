@@ -88,6 +88,8 @@ cavityBorderWidth: live.scene(z.number().default(0.08)),
   regionOutlineColor: live.scene(z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().default(null)),
 /** The outline's own opacity, independent of the fill's, so a light fill keeps a firm line. */
   regionOutlineOpacity: live.scene(z.number().default(1)),
+/** Whether a region's or a channel's wall is also lined where it turns sharply, as at the rim of an opening, in the outline's width, colour and opacity; drawn only while there is an outline. */
+  regionCrease: live.scene(z.boolean().default(true)),
 /**
    * Whether markers blend through one another instead of occluding.
    *

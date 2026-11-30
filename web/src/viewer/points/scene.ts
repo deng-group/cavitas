@@ -127,6 +127,7 @@ export function pointsScene(document: SceneDocument, settings: Settings, cells: 
     plan: () => ({ full: true, cost: 0, whole: 0 }),
     full: () => undefined,
     depthRange: corners,
+    boxRange: corners,
     atoms: source.points,
     onPlan: null,
     dispose: () => undefined,
@@ -158,6 +159,7 @@ export function pointsScene(document: SceneDocument, settings: Settings, cells: 
       (material.uniforms.lightDirection.value as Vector3).set(...direction);
     },
     outline: () => undefined,
+    farCavities: () => undefined,
     guestEdge: () => undefined,
     edgeOpacity: () => undefined,
     blended: () => undefined,

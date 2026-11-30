@@ -60,6 +60,8 @@ import { FOG } from "./imposters";
  */
 export interface RegionOutline {
   edges: boolean;
+  /** Whether a wall is also lined where it turns sharply, as at the rim of an opening (`surface-shading.ts`). */
+  creases: boolean;
   /** CSS pixels across, centred on the edge. */
   width: number;
   /** One colour for every line, or null for each surface's own colour darkened. */

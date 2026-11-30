@@ -45,3 +45,23 @@ it("reuses both depth directions and invalidates for positions and interpolation
   expect(rebuilt.depthRange(direction[0], direction[1], direction[2])).toEqual({ front: depth, back: depth });
   rebuilt.dispose(); detail.dispose(); positions.dispose();
 });
+
+it("measures from the brick boxes alone a range that holds the exact one, and reads no position", () => {
+  const sites = 400;
+  const xyz = Float32Array.from({ length: sites * 3 }, (_, at) => Math.sin(at * 12.9898) * 40);
+  const positions = positionsFor(sites); positions.hold(xyz);
+  const detail = detailFor(xyz, positions, new Object3D());
+  const rows: AtomRow[] = Array.from({ length: sites }, (_, site) => ({ site, offset: [0, 0, 0], radius: .5, color: 0, alpha: 1 }));
+  detail.group(1).atoms(rows, []);
+  const read = vi.spyOn(positions, "siteAt");
+  for (const d of [[.3, -.5, .7], [1, 0, 0], [-.6, .6, -.52]]) {
+    read.mockClear();
+    const boxes = detail.boxRange(d[0], d[1], d[2])!;
+    expect(read).not.toHaveBeenCalled();
+    const exact = detail.depthRange(d[0], d[1], d[2])!;
+    expect(boxes.front).toBeGreaterThanOrEqual(exact.front - 1e-9);
+    expect(boxes.back).toBeLessThanOrEqual(exact.back + 1e-9);
+    expect(boxes.front - boxes.back).toBeLessThanOrEqual(80 * Math.sqrt(3) + 1e-6);
+  }
+  detail.dispose(); positions.dispose();
+});

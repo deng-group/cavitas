@@ -130,6 +130,9 @@ class BuildOptions(TypedDict, total=False):
     volume_style: Any
     """How that density is drawn."""
 
+    vectors: Any
+    """A vector at every site, drawn as an arrow from its atom (:mod:`cavitas.studio.vectors`)."""
+
 
     center_on: Any
     """A site to centre the lattice box on (the older spelling of box=)."""

@@ -1,5 +1,7 @@
-import { itemsOf, ordered, type Found } from "./scene-items";
+import { holdsPoints, isWithin, itemsOf, ordered, type Found } from "./scene-items";
+import { screenEffectsOf } from "./screen-effects-view";
 import { htmlBoot } from "../../state/html-boot";
+import { GOVERNOR_STEPS } from "../gl/governor";
 /**
  * A WebGL renderer that hands a scene to WebGPU when WebGPU can draw all of it
  * (`spec/rendering/webgpu.md`).
@@ -19,96 +21,22 @@ import { addGpu, currentPresent, timed } from "../../lib/present-profile";
 import { probe } from "../../lib/probe";
 import {
   Color,
-  type Mesh, type Object3D, type ShaderMaterial, type Texture,
+  type Mesh, type ShaderMaterial, type Texture,
 } from "three";
 import type { Renderer } from "../gl/renderer";
 import { drawerFor, type Drawer, type FrameView, type Item, type Timing } from "./drawer";
+import { CULLS } from "./backend-choice";
+import { record } from "./backend-drawn";
 
-export type Backend = "auto" | "webgl" | "webgpu";
+/** With a probe, every this many presents is timed on the card; `window.__CAVITAS_PROBE_EVERY__` (read once) sets another. */
+const PROFILE_EVERY = Math.max(1, Math.round(Number(htmlBoot("__CAVITAS_PROBE_EVERY__") ?? 4)) || 4);
+import { webGpuTiles } from "./backend-tiles";
 
-const BACKENDS: readonly Backend[] = ["auto", "webgl", "webgpu"];
-
-/** Which renderer the page asked for at boot (`window.__CAVITAS_RENDERER__`). */
-export const askedBackend: Backend = (() => {
-  const asked = htmlBoot("__CAVITAS_RENDERER__");
-  if (asked === undefined) return "auto";
-  if (!BACKENDS.includes(asked as Backend)) throw new Error(`__CAVITAS_RENDERER__ is ${BACKENDS.join(", ")}, not ${JSON.stringify(asked)}`);
-  return asked as Backend;
-})();
-
-/** Whether WebGPU culls (`window.__CAVITAS_CULL__`, read once at boot; false draws every row, for a benchmark). */
-const CULLS = htmlBoot("__CAVITAS_CULL__") !== false;
-
-/** Whether `auto` uses WebGPU yet: not until its checks pass. */
-const AUTO_USES_WEBGPU = false;
-
-export const wantsWebGpu = (): boolean => askedBackend === "webgpu" || (askedBackend === "auto" && AUTO_USES_WEBGPU);
-
-/**
- * Why a lone viewer cannot draw a points scene (`viewer/points/`), or null where it can: under `auto` such a scene
- * alone asks for a WebGPU device.
- */
-export const pointsRefusalOf = (onPage: boolean): string | null =>
-  onPage ? "a split pane on its page's canvas"
-    : askedBackend === "webgl" ? "__CAVITAS_RENDERER__ is webgl"
-      : typeof navigator === "undefined" || !navigator.gpu ? "no WebGPU in this browser" : null;
+export { askedBackend, pointsRefusalOf, wantsWebGpu, webGlMultisampled, type Backend } from "./backend-choice";
+export { captureWebGpu, drawnBy, loseWebGpu, timeWebGpu, webGpuBytes, type Drawn } from "./backend-drawn";
 
 /** How many times a points scene's lost or failed device is asked for again before the viewer gives up on it. */
 const POINTS_RESTARTS = 2;
-
-/** What drew the last frame, for a check to read. */
-export interface Drawn {
-  backend: "webgl" | "webgpu";
-  /** Why WebGPU did not, when it did not. */
-  reason: string;
-  batches: number;
-  /** A points scene drawn from its columns (`viewer/points/`). */
-  points?: boolean;
-  /** Its columns not on the card yet: the frame drew none of its atoms. */
-  pointsPending?: boolean;
-  /** When its atoms were last drawn after their columns reached a card, in the page's milliseconds (`performance.now`). */
-  pointsAt?: number | null;
-  /** How many times a lost or failed device was asked for again for it. */
-  restarts?: number;
-  /** When this frame was drawn, in the page's milliseconds. */
-  drawnAt?: number;
-  /** A played points scene: whether the frame was drawn from the run's frames, why not, and frames sent to the card. */
-  played?: { moving: boolean; waiting: string | null; sent: number } | null;
-}
-
-let lastDrawn: Drawn = { backend: "webgl", reason: "not asked", batches: 0 };
-export const drawnBy = (): Drawn => lastDrawn;
-let lastDrawer: Drawer | null = null;
-let timing: ((timing: Timing | null) => void) | null = null;
-let profiledFrames = 0;
-/** The GPU time of the WebGPU frame `work` draws, in all and per pass, or null where it draws none with WebGPU. */
-export const timeWebGpu = (work: () => void): Promise<Timing | null> =>
-  new Promise((resolve) => {
-    timing = resolve;
-    work();
-    if (timing === resolve) {
-      timing = null;
-      resolve(null);
-    }
-  });
-/** The last WebGPU frame drawn again and read back, culled unless `whole`, for a check; null where WebGPU has drawn nothing. */
-export const captureWebGpu = (whole = false) => lastDrawer?.capture(whole) ?? Promise.resolve(null);
-/** The bytes the WebGPU drawer holds on the card, by what they hold; null where WebGPU has drawn nothing. */
-export const webGpuBytes = (): Record<string, number> | null => lastDrawer?.held() ?? null;
-/** The last drawer's device destroyed, as a lost one is: for a check of what follows. */
-export const loseWebGpu = (): void => lastDrawer?.lose();
-
-const isWithin = (object: Object3D, root: Object3D): boolean => {
-  for (let up: Object3D | null = object; up; up = up.parent) if (up === root) return true;
-  return false;
-};
-
-/** Whether `root` holds a points scene (`viewer/points/scene.ts`). */
-const holdsPoints = (root: Object3D): boolean => {
-  let found = false;
-  root.traverseVisible((object) => (found ||= Boolean(object.userData.points)));
-  return found;
-};
 
 /**
  * `gl` drawing through WebGPU wherever it can, on a canvas over `host`. A `lazy` one (`auto`) asks for a device only
@@ -120,6 +48,16 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
   Object.assign(canvas.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", pointerEvents: "none", display: "none" });
   let drawer: Drawer | null = null;
   let disposed = false;
+  // A frame drawn smaller (gl/governor.ts) draws through pipelines of its own sample count, which a card compiles the
+  // first time one is drawn: seconds on some, in the middle of the first drag. One such frame is drawn a second after a
+  // scene's first whole frame, and the whole frame again straight after it in the same task, so the screen never shows
+  // it and the first drag finds them made.
+  let warmedFor = "";
+  /** Whether WebGL has drawn a frame since rows began going to the card. */
+  let drawnWhileUploading = false;
+  /** `window.__CAVITAS_WARM__ = false`, read once at boot, leaves the warming frame out: for checks. */
+  const WARM = htmlBoot("__CAVITAS_WARM__") !== false;
+  let warming: ReturnType<typeof setTimeout> | undefined;
   let failed = lazy ? "auto: no points scene" : "starting";
   // Until the device answers, WebGL lays each frame and draws nothing: a frame it drew would upload every row and
   // position texture to the card, where they would stay beside WebGPU's own copies for the life of the page.
@@ -128,16 +66,17 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
   let pointsAt: number | null = null;
   let restarts = 0;
   const start = (): void => {
-    if (!canvas.parentElement) {
-      if (window.getComputedStyle(host).position === "static") host.style.position = "relative";
-      host.appendChild(canvas);
-    }
     starting = true;
     failed = "starting";
     drawerFor(canvas, () => wrapped.draw()).then(
       (made) => {
         if (disposed) { made?.dispose(); return; }
         drawer = made;
+        // Over the host only once the device is up: a viewer whose device fails has no second canvas to leave behind.
+        if (made && !canvas.parentElement) {
+          if (window.getComputedStyle(host).position === "static") host.style.position = "relative";
+          host.appendChild(canvas);
+        }
         starting = false;
         failed = made ? "" : "no WebGPU adapter";
         wrapped.draw();
@@ -167,7 +106,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
   /** A points scene is pictured by WebGPU alone: WebGL holds none of its atoms. */
   const refusePoints = (): void => {
     if (!holdsPoints(gl.subject)) return;
-    throw new Error(`the points scene is not on the card yet (${lastDrawn.reason || "its columns are being sent"}); take the picture again`);
+    throw new Error(`the points scene is not on the card yet (${record.drawn.reason || "its columns are being sent"}); take the picture again`);
   };
 
   /** Every group's row texture in the subject, drawn this frame or not (`gl/scene.ts` `Batch`). */
@@ -210,9 +149,10 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     if (!rowsReady(exact)) return;
     rebuilding = false;
     show(false);
-    lastDrawn = { backend: "webgl", reason, batches: 0 };
+    record.drawn = { backend: "webgl", reason, batches: 0 };
     gl.draw(exact);
     glHasDrawn = true;
+    glClear = true;
   };
   /**
    * WebGL's own copies of the subject's textures, uploaded to draw an export, given back once it is drawn while WebGPU
@@ -229,11 +169,21 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
       }
     });
   };
-  /** WebGL's frame laid with the subject hidden: camera, matrices and uniforms, and a cleared canvas. */
-  const layOnly = (): void => {
+  /**
+   * Whether WebGL's canvas must be cleared by the next frame WebGPU draws: after a frame WebGL drew, a change of
+   * background, and for a pane of a shared canvas, whose rectangle is cleared every frame.
+   */
+  let glClear = true;
+  /**
+   * WebGL's frame laid with the subject hidden: camera, matrices, uniforms and primitives. With `clear` WebGL renders
+   * the empty frame, clearing its canvas; without, nothing is drawn: a frame of a hidden 4x multisampled canvas cost the
+   * card a clear and a resolve under every WebGPU frame (`spec/rendering/md60.md`). `exact` is the frame's own: a frame
+   * on screen measures its coverage range from the brick boxes (`gl/coverage.ts` `leastPixels`).
+   */
+  const layOnly = (clear = true, exact = true): void => {
     gl.subject.visible = false;
     try {
-      gl.draw(true);
+      timed("lay", () => gl.draw(true, !clear, exact));
     } finally {
       gl.subject.visible = true;
     }
@@ -244,6 +194,10 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     get canvas() {
       return gl.canvas;
     },
+    get frameCost() {
+      return record.drawn.backend === "webgpu" ? drawer?.finishedIn ?? null : null;
+    },
+    drawShare: 1,
     get drawnWhole() {
       return gl.drawnWhole;
     },
@@ -254,8 +208,9 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     // WebGPU reads the four frames itself; the pass is WebGL's.
     // A points scene's frames go to WebGPU packed (`points/frames.ts`), never to WebGL, whether or not its device is up yet.
     curvePass: (shape) => ((drawer && !drawer.error) || starting || (lazy && holdsPoints(gl.subject)) ? null : gl.curvePass(shape)),
-    sendSlice: (texture, first, count) => (drawer && !drawer.error) || starting || (lazy && holdsPoints(gl.subject)) ? false
-      : gl.sendSlice(texture, first, count),
+    // While WebGPU draws, a staged frame's slices go to its card ahead of the swap (`gpu/stage-upload.ts`).
+    sendSlice: (texture, first, count) => drawer && !drawer.error ? timed("upload", () => drawer!.stageSlice(texture, first, count))
+      : starting || (lazy && holdsPoints(gl.subject)) ? false : gl.sendSlice(texture, first, count),
     get lost() {
       return gl.lost;
     },
@@ -273,6 +228,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     background(color, alpha = 1) {
       ground.color.set(color);
       ground.alpha = alpha;
+      glClear = true;
       gl.background(color, alpha);
     },
     draw(exact = false) {
@@ -296,59 +252,89 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
       }
       if (!drawer && starting) {
         show(false);
-        lastDrawn = { backend: "webgl", reason: "starting", batches: 0 };
+        record.drawn = { backend: "webgl", reason: "starting", batches: 0 };
         return layOnly();
       }
       if (!drawer) return drawGl(exact, failed);
       if (drawer.error) return drawGl(exact, `WebGPU error: ${drawer.error}`);
-      const asked = itemsOf(gl.scene, gl.camera);
+      // WebGL lays the frame (camera, matrices, uniforms, each twinned mesh's primitive) and, once after WebGL drew,
+      // clears its canvas; WebGPU draws it. The subject is hidden whole: a twinned mesh hidden on its own is shown again by
+      // the frame's choice of primitive (gl/primitives.ts choose), and WebGL then drew every atom a second time under the
+      // WebGPU canvas. A laid frame that clears hides the meshes outside the subject that WebGPU draws too.
+      const clear = glClear || gl.paneRatio() !== null;
+      const asked = clear ? timed("items", () => itemsOf(gl.scene, gl.camera)) : [];
       if (typeof asked === "string") return drawGl(exact, asked);
-      // WebGL lays the frame (camera, matrices, uniforms, each twinned mesh's primitive) and clears its canvas; WebGPU
-      // draws it. The subject is hidden whole: a twinned mesh hidden on its own is shown again by the frame's choice of
-      // primitive (gl/primitives.ts choose), and WebGL then drew every atom a second time under the WebGPU canvas.
       const outside = asked.map((item) => item.mesh).filter((mesh) => !isWithin(mesh, gl.subject));
       for (const mesh of outside) mesh.visible = false;
       try {
-        layOnly();
+        layOnly(clear, exact);
       } finally {
         for (const mesh of outside) mesh.visible = true;
       }
-      // Taken again now this frame has chosen its primitives: a mesh the size rule leaves out whole is not an item.
-      const found = itemsOf(gl.scene, gl.camera);
+      glClear = false;
+      // Taken now this frame has chosen its primitives: a mesh the size rule leaves out whole is not an item.
+      const found = timed("items", () => itemsOf(gl.scene, gl.camera));
       if (typeof found === "string") return drawGl(exact, found);
+      const screen = screenEffectsOf(found, gl.camera);
       // Large rows mirror in pages off the card; WebGL draws the frame until they are all on it.
-      if (!drawer.mirrorsReady(found)) return drawGl(exact, "rows uploading");
+      // While rows go to the card WebGL draws the frame once; a moving draw after it keeps that picture, as each WebGL
+      // frame of a heavy scene held the card the upload waits on (seconds a frame on a slow card). A picture still draws.
+      if (!drawer.mirrorsReady(screen.items)) {
+        if (!exact && drawnWhileUploading) {
+          record.drawn = { backend: "webgl", reason: "rows uploading", batches: 0 };
+          return;
+        }
+        drawnWhileUploading = true;
+        return drawGl(exact, "rows uploading");
+      }
+      drawnWhileUploading = false;
       for (const item of found) item.modelView.multiplyMatrices(gl.camera.matrixWorldInverse, item.mesh.matrixWorld);
       laid = {
-        items: ordered(found, gl.camera),
+        items: timed("items", () => ordered([...screen.items], gl.camera)),
         view: {
           projection: gl.camera.projectionMatrix,
-          width: gl.canvas.width,
-          height: gl.canvas.height,
+          width: exact ? gl.canvas.width : Math.max(1, Math.round(gl.canvas.width * (wrapped.drawShare ?? 1))),
+          height: exact ? gl.canvas.height : Math.max(1, Math.round(gl.canvas.height * (wrapped.drawShare ?? 1))),
+          share: exact ? 1 : wrapped.drawShare ?? 1,
+          surface: { width: gl.canvas.width, height: gl.canvas.height },
+          progressive: !exact,
+          farLattice: found.find((item) => item.mesh.userData.lattice)?.mesh.userData.lattice as number[][] | undefined,
           cssHeight: gl.camera.userData.cssHeight as number | undefined,
           background: [ground.color.r, ground.color.g, ground.color.b, ground.alpha],
+          effects: screen.effects,
         },
       };
-      // With a probe, one frame in four is timed on the card, pass by pass (`lib/present-profile.ts`).
+      // With a probe, one frame in `PROFILE_EVERY` (four) is timed on the card, pass by pass (`lib/present-profile.ts`).
       const present = currentPresent();
-      const profiled = probe && !timing && ++profiledFrames % 4 === 0
+      const profiled = probe && !record.timing && ++record.profiledFrames % PROFILE_EVERY === 0
         ? (made: Timing | null) => {
           if (!made) return;
           addGpu("webgpu", made.ms, present);
           for (const [pass, ms] of Object.entries(made.passes)) addGpu(`webgpu:${pass}`, ms, present);
         }
         : null;
-      timed("submit", () => drawer!.draw(laid!.items, laid!.view, !CULLS, timing ?? profiled ?? undefined));
-      timing = null;
+      timed("submit", () => drawer!.draw(laid!.items, laid!.view, !CULLS, record.timing ?? profiled ?? undefined));
+      record.timing = null;
       if (glHasDrawn) { releaseGl(); glHasDrawn = false; }
       // The groups' rows now live on the card alone.
       drawer.letGo(found.filter((item) => item.mesh.userData.batch || item.mesh.userData.batchOfTwin)
         .flatMap((item) => (item.rows ? [item.rows] : [])), aliveRows());
       show(true);
-      lastDrawer = drawer;
+      record.drawer = drawer;
+      const signature = found.map((item) => `${item.kind}:${(item.material as unknown as { id: number }).id}`).join(" ");
+      if (WARM && !exact && (wrapped.drawShare ?? 1) === 1 && signature !== warmedFor) {
+        warmedFor = signature;
+        clearTimeout(warming);
+        warming = setTimeout(() => {
+          if (disposed || (wrapped.drawShare ?? 1) !== 1) return;
+          wrapped.drawShare = GOVERNOR_STEPS[GOVERNOR_STEPS.length - 1];
+          try { wrapped.draw(false); } finally { wrapped.drawShare = 1; }
+          wrapped.draw(false);
+        }, 1000);
+      }
       const points = found.some((item) => item.points);
-      if (points && !drawer.pointsPending && (pointsAt === null || lastDrawn.pointsPending !== false)) pointsAt = performance.now();
-      lastDrawn = { backend: "webgpu", reason: "", batches: found.length,
+      if (points && !drawer.pointsPending && (pointsAt === null || record.drawn.pointsPending !== false)) pointsAt = performance.now();
+      record.drawn = { backend: "webgpu", reason: "", batches: found.length,
         ...(points ? { points: true, pointsPending: drawer.pointsPending, pointsAt, restarts, played: drawer.pointsPlayed } : {}),
         drawnAt: performance.now() };
     },
@@ -358,7 +344,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
       // WebGL never uploads the scene for it.
       if (drawer && !drawer.error) {
         wrapped.draw(true);
-        if (lastDrawn.backend === "webgpu" && !lastDrawn.pointsPending) return copyOf(canvas);
+        if (record.drawn.backend === "webgpu" && !record.drawn.pointsPending) return copyOf(canvas);
       }
       refusePoints();
       await rowsBack();
@@ -368,6 +354,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         return await gl.snapshot();
       } finally {
         exporting -= 1;
+        glClear = true;
         releaseGl();
       }
     },
@@ -381,25 +368,8 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         } finally {
           gl.pictureHeight(null);
         }
-        if (lastDrawn.backend === "webgpu" && laid) {
-          const output = window.document.createElement("canvas");
-          output.width = across;
-          output.height = down;
-          const painter = output.getContext("2d");
-          if (!painter) throw new Error("the browser could not allocate the still's output canvas");
-          const { items, view } = laid;
-          try {
-            for (let top = 0; top < down; top += tileSize) {
-              for (let left = 0; left < across; left += tileSize) {
-                const tile = { left, top, width: Math.min(tileSize, across - left), height: Math.min(tileSize, down - top) };
-                drawer.draw(items, { ...view, width: across, height: down, tile }, true);
-                painter.drawImage(canvas, left, top);
-              }
-            }
-          } finally {
-            wrapped.draw(true);
-          }
-          return output;
+        if (record.drawn.backend === "webgpu" && laid) {
+          return webGpuTiles(drawer, canvas, laid, across, down, tileSize, () => wrapped.draw(true));
         }
       }
       refusePoints();
@@ -409,11 +379,13 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         return await gl.tiledPicture(across, down, tileSize, draw);
       } finally {
         exporting -= 1;
+        glClear = true;
         releaseGl();
       }
     },
     dispose() {
       disposed = true;
+      clearTimeout(warming);
       drawer?.dispose();
       canvas.remove();
       gl.dispose();

@@ -59,6 +59,7 @@ export function regionVolume(document: SceneDocument, settings: Settings, drawn:
   // not the spheres' rim (`spec/rendering/cavities.md`).
   const outline = settings.regionOutline === "none" ? null : {
     edges: settings.regionOutline === "edges",
+    creases: settings.regionCrease,
     width: Math.min(8, Math.max(0.5, settings.regionOutlineWidth)),
     color: settings.regionOutlineColor === null ? null : muted(settings.regionOutlineColor, settings.saturation),
     opacity: Math.min(1, Math.max(0, settings.regionOutlineOpacity)),

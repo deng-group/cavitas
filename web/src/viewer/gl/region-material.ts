@@ -2,6 +2,7 @@ import { BackSide, GLSL3, Matrix3, ShaderMaterial, Vector2, Vector3, Vector4 } f
 import { FOG, LIGHT_CHUNK, shared, type SceneUniforms } from "./imposters";
 import type { SurfaceSlots } from "./region-outline";
 const REST = 0.5, OUTLINE_SHADE = 0.45, OUTER_SHADE = 0.7, INNER_LIGHTEN = 0.55;
+import { CREASE_GLSL, CREASE_REACH, CUBIC_GLSL, CUBIC_SLOPE_GLSL, OCCLUSION_GLSL, OCCLUSION_DARKEN, OCCLUSION_VEIL, RIM_POWER, RIM_VEIL, SECTION_LIGHTEN } from "../surface-shading";
 import { REGION_SAMPLING } from "./region-sampling";
 import { fieldTexture } from "./region-textures";
 export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][], skip: SurfaceSlots | null): ShaderMaterial {
@@ -44,8 +45,9 @@ export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][
       toFrac: { value: toFrac },
       regionLow: { value: new Vector3() }, regionHigh: { value: new Vector3(1,1,1) },
       regionCut: { value: new Vector4() }, regionCutOn: { value: 0 }, regionHoles: { value: false },
-      regionUnmasked: { value: false },
-      regionOpacity: { value: null }, regionVisibleA: { value: new Uint32Array(8) }, regionVisibleB: { value: new Uint32Array(8) },
+      // The crease line (surface-shading.ts): half its width in device pixels (0, none), its colour (w 1) or each surface's own darkened (w 0), and its opacity; set for each draw (gl/region-detail.ts).
+      regionCrease: { value: 0 }, regionLine: { value: new Vector4(0, 0, 0, 0) }, regionLineOpacity: { value: 1 },
+      regionOpacity: { value: null },
     },
     vertexShader: /* glsl */ `
       out vec3 vPosition;
@@ -93,9 +95,10 @@ export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][
       uniform vec3 regionLow, regionHigh;
       uniform vec4 regionCut;
       uniform float regionCutOn;
-      uniform bool regionHoles, regionUnmasked;
+      uniform bool regionHoles;
+      uniform float regionCrease, regionLineOpacity;
+      uniform vec4 regionLine;
       uniform sampler3D regionOpacity;
-      uniform highp uvec4 regionVisibleA[2], regionVisibleB[2];
 
       in vec3 vPosition;
       in vec3 vEye;
@@ -117,6 +120,31 @@ export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][
 
       ${REGION_SAMPLING}
 
+      float surfaceSolid(vec3 g) { float solid = smoothstep(regionLevel - 0.12, regionLevel + 0.12, softField(g)); return regionInvert > 0.5 ? 1.0 - solid : solid; }
+      bool surfaceOpen(vec3 g, vec3 point) {
+        return any(lessThan(g, regionLow)) || any(greaterThan(g, regionHigh)) || (regionCutOn > 0.5 && dot(regionCut.xyz, point) - regionCut.w > 0.0) || (regionHoles && cellOpacity(g) <= 0.0);
+      }
+      ${OCCLUSION_GLSL}
+      ${CUBIC_GLSL}
+      ${CUBIC_SLOPE_GLSL}
+      const vec4 INSIDENESS = vec4(1.0, 0.0, 0.0, 0.0);
+      // The field as the crease line reads it: smooth (surface-shading.ts), so the wall is lined as a smooth body.
+      float surfaceField(vec3 g) {
+        if (regionCurved > 0.5) return clamp(cubicRead(regionCurve, g.zyx, vec3(textureSize(regionCurve, 0)), regionWeights), 0.0, 1.0);
+        if (regionMix <= 0.0) return cubicRead(regionFieldA, g.zyx, regionShapeA.zyx, INSIDENESS);
+        if (regionMix >= 1.0) return cubicRead(regionFieldB, g.zyx, regionShapeB.zyx, INSIDENESS);
+        return mix(cubicRead(regionFieldA, g.zyx, regionShapeA.zyx, INSIDENESS), cubicRead(regionFieldB, g.zyx, regionShapeB.zyx, INSIDENESS), regionMix);
+      }
+      // The smooth field's slope across the cell (per unit of fractional position), exactly (cubicSlope).
+      vec3 fieldSlope(vec3 g) {
+        if (regionCurved > 0.5) { vec3 size = vec3(textureSize(regionCurve, 0)); return (cubicSlope(regionCurve, g.zyx, size, regionWeights) * size).zyx; }
+        if (regionMix <= 0.0) return (cubicSlope(regionFieldA, g.zyx, regionShapeA.zyx, INSIDENESS) * regionShapeA.zyx).zyx;
+        if (regionMix >= 1.0) return (cubicSlope(regionFieldB, g.zyx, regionShapeB.zyx, INSIDENESS) * regionShapeB.zyx).zyx;
+        return mix((cubicSlope(regionFieldA, g.zyx, regionShapeA.zyx, INSIDENESS) * regionShapeA.zyx).zyx, (cubicSlope(regionFieldB, g.zyx, regionShapeB.zyx, INSIDENESS) * regionShapeB.zyx).zyx, regionMix);
+      }
+      const float CREASE_STEP = ${CREASE_REACH.toFixed(2)};
+      ${CREASE_GLSL}
+
       void main() {
         bool flat_ = vOrthographic > 0.5;
         vec3 dir = flat_ ? vAxis : normalize(vPosition - vEye);
@@ -132,10 +160,10 @@ export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][
         float far = min(min(high.x, high.y), high.z);
         if (regionCutOn > 0.5) {
           float side=dot(regionCut.xyz,origin)-regionCut.w, rate=dot(regionCut.xyz,dir);
-          if(abs(rate)<1e-12){if(side>0.0)discard;}
+          if(abs(rate)<1e-12){if(side>0.0){discard;return;}}
           else if(rate>0.0)far=min(far,-side/rate);else near=max(near,-side/rate);
         }
-        if (far <= near) discard;
+        if (far <= near) { discard; return; }
 
         float t = near;
         #ifndef SURFACE_PASS
@@ -146,33 +174,39 @@ export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][
         if (regionSkip > 0.5) {
           ivec2 at = clamp(ivec2(gl_FragCoord.xy - regionWindow.xy), ivec2(0), ivec2(regionWindow.zw) - 1);
           vec4 nearest = texelFetch(regionSurfaces, at, 0);
-          if (nearest.a < 0.5) discard;
+          if (nearest.a < 0.5) { discard; return; }
           float d0 = -(modelViewMatrix * vec4(origin, 1.0)).z;
           float d1 = -(modelViewMatrix * vec4(dir, 0.0)).z;
           float margin = 3.0 * regionStep + 0.004 * nearest.b;
           float from_ = (nearest.b - margin - d0) / max(d1, 1e-6);
-          if (from_ > far) discard;
+          if (from_ > far) { discard; return; }
           if (from_ > near && !inside(o + d * from_)) t = from_;
         }
         #endif
         float before = t;
-        bool entry = t == near && inside(o + d * t);
+        float past = within(o + d * t);
+        float pastBefore = past;
+        bool entry = t == near && isInside(past);
         bool hit = entry;
         for (int i = 0; i < int(ceil((far-near)/regionStep))+1 && !hit; i++) {
           before = t;
+          pastBefore = past;
           t += regionStep;
           if (t > far) break;
-          hit = inside(o + d * t);
+          past = within(o + d * t);
+          hit = isInside(past);
         }
-        if (!hit) discard;
+        if (!hit) { discard; return; }
         if (!entry) {
+          // The crossing between the last sample outside and the first inside. The field is flat pieces along the ray, so the chord through the two lands on the crossing where they share a piece; two reads, each replacing the end on its own side, close on it where they do not. Six halvings read six times to come within a sixty-fourth of a step.
           float a = before;
           float b = t;
-          for (int k = 0; k < 6; k++) {
-            float m = 0.5 * (a + b);
-            if (inside(o + d * m)) b = m; else a = m;
+          for (int k = 0; k < 2; k++) {
+            float m = a + (b - a) * clamp(pastBefore / (pastBefore - past), 0.0, 1.0);
+            float pastM = within(o + d * m);
+            if (isInside(pastM)) { b = m; past = pastM; } else { a = m; pastBefore = pastM; }
           }
-          t = b;
+          t = a + (b - a) * clamp(pastBefore / (pastBefore - past), 0.0, 1.0);
         }
         vec3 f = o + d * t;
         // The colour crosses from the step's first frame's to its second's, rather than switching halfway; a region on
@@ -194,7 +228,7 @@ export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][
         // The solid is one colour, at the fill's opacity.
         if (regionInvert > 0.5) colour = regionSolid;
         colour.a *= regionFade;
-        if (colour.a < 0.004) discard;
+        if (colour.a < 0.004) { discard; return; }
         // The frame whose region this is: the near one, unless the region is on the other frame only.
         bool own = first.a < 0.004 || (second.a >= 0.004 && regionMix >= 0.5);
         float regionLabel = own ? secondAt : firstAt;
@@ -223,34 +257,50 @@ export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][
               : field(g) < regionLevel || abs(cellLabelIn(g, own) - regionLabel) > 0.5 / 255.0) { leaves = true; break; }
         }
 
-        vec3 h = 1.0 / mix(regionShapeA, regionShapeB, step(0.5, regionMix));
         vec3 facing = vec3(0.0,0.0,1.0);
         float outward = regionInvert > 0.5 ? 1.0 : -1.0;
+        // How enclosed the wall is here (surface-shading.ts): a tunnel's inside reads darker than an open face.
+        float enclosed = 0.0, rim = 0.0, ink = 0.0;
+        float pixelWorld = (flat_ ? 1.0 : -view.z) * pixel.y / projectionMatrix[1][1];
+        vec3 lineColour = regionLine.w > 0.5 ? regionLine.rgb : colour.rgb * ${OUTLINE_SHADE.toFixed(2)};
+        vec3 toEye = flat_ ? vec3(0.0,0.0,1.0) : normalize(-view.xyz);
         if (!entry) {
-          vec3 gradient = vec3(field(f+vec3(h.x,0,0))-field(f-vec3(h.x,0,0)),field(f+vec3(0,h.y,0))-field(f-vec3(0,h.y,0)),field(f+vec3(0,0,h.z))-field(f-vec3(0,0,h.z)))/(2.0*h);
-          vec3 slope=transpose(toFrac)*gradient;
+          vec3 slope=transpose(toFrac)*fieldSlope(f);
           vec3 normal=dot(slope,slope)<1e-12 ? -dir : outward*normalize(slope);
           facing=normalize(normalMatrix*normal);
+          enclosed=surfaceOcclusion(f, origin + dir * t, normal, toFrac);
+          // A wall turning away from the eye is denser, as glass is at its rim, so the shape reads while what stands inside it still shows.
+          rim=pow(1.0-abs(dot(facing, toEye)), ${RIM_POWER.toFixed(1)});
+          if (regionCrease > 0.0) ink = regionLineOpacity * surfaceCrease(f, normal, dir, toFrac, CREASE_STEP * regionStep, length(slope), pixelWorld, regionCrease);
         }
 
-        float near_ = colour.a * groupOpacity * cellOpacity(f);
-        // The outer surface (the cavity's wall) deeper than its colour; a face the cell box cuts the region at shows
-        // its inside, lighter.
-        vec3 shaded = entry ? mix(colour.rgb, vec3(1.0), ${INNER_LIGHTEN.toFixed(2)})
-                            : colour.rgb * ${OUTER_SHADE.toFixed(2)} * lambert(facing);
+        float standing = groupOpacity * cellOpacity(f);
+        float near_ = colour.a * standing;
+        near_ += (1.0 - near_) * min(1.0, ${OCCLUSION_VEIL.toFixed(2)} * enclosed + ${RIM_VEIL.toFixed(2)} * rim) * regionFade * clamp(standing, 0.0, 1.0);
+        // The outer surface (the cavity's wall) deeper than its colour, and deeper still where it is enclosed; a face
+        // the cell box cuts a region at shows its inside, lighter, and the channels' solid cut open shows its own colour.
+        vec3 shaded = entry ? mix(colour.rgb, vec3(1.0), regionInvert > 0.5 ? ${SECTION_LIGHTEN.toFixed(2)} : ${INNER_LIGHTEN.toFixed(2)})
+                            : colour.rgb * ${OUTER_SHADE.toFixed(2)} * lambert(facing) * (1.0 - ${OCCLUSION_DARKEN.toFixed(2)} * enclosed);
+        // A crease is inked over the wall, in the outline's own colour and opacity.
+        shaded = mix(shaded, lineColour, ink);
+        near_ = max(near_, ink * regionFade * clamp(standing, 0.0, 1.0));
         vec3 rgb = shaded;
         float alpha = near_;
         if (leaves) {
           vec3 g = o + d * back;
-          vec3 inward = vec3(
-            field(g + vec3(h.x, 0.0, 0.0)) - field(g - vec3(h.x, 0.0, 0.0)),
-            field(g + vec3(0.0, h.y, 0.0)) - field(g - vec3(0.0, h.y, 0.0)),
-            field(g + vec3(0.0, 0.0, h.z)) - field(g - vec3(0.0, 0.0, h.z))
-          );
-          vec3 backSlope = transpose(toFrac) * inward;
+          vec3 backSlope = transpose(toFrac) * fieldSlope(g);
           vec3 backNormal = dot(backSlope, backSlope) < 1e-12 ? dir : -outward * normalize(backSlope);
-          vec3 inner = mix(colour.rgb, vec3(1.0), ${INNER_LIGHTEN.toFixed(2)}) * lambert(normalize(normalMatrix * backNormal));
-          float far_ = colour.a * groupOpacity * cellOpacity(g);
+          vec3 backFacing = normalize(normalMatrix * backNormal);
+          float backStanding = groupOpacity * cellOpacity(g);
+          float far_ = colour.a * backStanding;
+          vec3 inner = mix(colour.rgb, vec3(1.0), ${INNER_LIGHTEN.toFixed(2)}) * lambert(backFacing);
+          if (regionInvert > 0.5) {
+            // Where the ray leaves the channels' solid it meets a tunnel's wall from behind: the thing to be seen, so it is shaded as a wall is.
+            float backEnclosed = surfaceOcclusion(g, origin + dir * back, -backNormal, toFrac);
+            float backRim = pow(1.0-abs(dot(backFacing, toEye)), ${RIM_POWER.toFixed(1)});
+            inner = colour.rgb * ${OUTER_SHADE.toFixed(2)} * lambert(backFacing) * (1.0 - ${OCCLUSION_DARKEN.toFixed(2)} * backEnclosed);
+            far_ += (1.0 - far_) * min(1.0, ${OCCLUSION_VEIL.toFixed(2)} * backEnclosed + ${RIM_VEIL.toFixed(2)} * backRim) * regionFade * clamp(backStanding, 0.0, 1.0);
+          }
           alpha = near_ + (1.0 - near_) * far_;
           rgb = (near_ * shaded + (1.0 - near_) * far_ * inner) / max(alpha, 1e-4);
         }

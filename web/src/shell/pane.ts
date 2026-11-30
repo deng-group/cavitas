@@ -22,6 +22,7 @@ import { handPlayhead } from "../sync/playhead";
 import { connectPane, receive as tellShell } from "./conversation";
 import { paneAt, paneBootstrap, paneSpread, placeOnPlayhead, type CameraChannel, type ToPane, type ToShell } from "./protocol";
 import type { PaneInset } from "./chrome";
+import { covers } from "../viewer/cover";
 
 /**
  * One pane of a split page: a whole viewer's scene, stepped and turned from
@@ -55,8 +56,6 @@ export const usePane = paneStore(() => createStore<PaneState>(() => ({ held: fal
 /** Views that differ by less than this in every number are the same view. */
 const SAME_VIEW = 1e-6;
 
-/** The stylesheet's 40rem, below which a lone viewer's panel is its window. */
-const NARROW_BAND = 640;
 /** The stylesheet's `--panel-inset`: the open card's distance from the pane's edges. */
 const PANEL_INSET = 12;
 
@@ -94,13 +93,18 @@ function framingOf(handle: ViewerHandle, band: Band, view: readonly number[]): F
   return { t: [placed[0], placed[1], placed[2]], depth: Math.max(1e-9, cameraZ - placed[3]) };
 }
 
+/** What a page of a link group says in place of a split's shell (`link/group-member.ts`). */
+const groupSays = new WeakMap<Runtime, (message: ToShell) => void>();
+
 /** Everything one pane keeps between the page's messages. */
 function paneSession(runtime: Runtime) {
   const boot = paneBootstrap(runtime);
   const index = boot?.index ?? -1;
+  // A page of a link group is a pane whose shell is the group: it has no page chrome over it and keeps its own list.
+  const grouped = groupSays.get(runtime);
   // Read each time: a Workspace moves a pane's frames when the distribution or the rail changes.
   const placing = () => paneAt(runtime);
-  const toShell = (message: ToShell) => tellShell(index, message);
+  const toShell = (message: ToShell) => (grouped ? grouped(message) : tellShell(index, message));
   const root = () => rootElement(runtime);
   const pane = usePane.of(runtime);
 
@@ -193,9 +197,8 @@ function paneSession(runtime: Runtime) {
   }
 
   /**
-   * A free band under 40rem opens the panel as the whole band, as a lone
-   * viewer's is the whole window below that width. The free band is the pane
-   * less the page's rail, which a media query cannot subtract. The page is told
+   * The panel opens as the whole free band where a floating card would not fit it (`covers` in `viewer/cover.ts`), as a
+   * lone viewer's does. The free band is the pane less the page's rail, which a media query cannot subtract. The page is told
    * while the panel stands open as the band, so it puts away the row it draws
    * over it. Where the row reaches over the panel, the panel starts below it,
    * and where it reaches the pane's own corner buttons, they go below it too.
@@ -204,14 +207,14 @@ function paneSession(runtime: Runtime) {
     const element = root();
     const width = element.clientWidth;
     const { edge, top, reach, corner } = reached;
-    const narrow = width - edge < NARROW_BAND;
-    element.toggleAttribute("data-narrow", narrow);
     const { panelOpen, panelWidth } = useScene.of(runtime).getState().settings;
-    const drop = narrow ? top : Math.max(0, top - PANEL_INSET);
-    const overPanel = top > 0 && (narrow ? reach > edge : reach > width - PANEL_INSET - panelWidth);
+    const cover = covers(width - edge, element.clientHeight, panelWidth);
+    element.toggleAttribute("data-cover", cover);
+    const drop = cover ? top : Math.max(0, top - PANEL_INSET);
+    const overPanel = top > 0 && (cover ? reach > edge : reach > width - PANEL_INSET - panelWidth);
     element.style.setProperty("--pane-panel-drop", `${overPanel ? drop : 0}px`);
     element.style.setProperty("--pane-corner-drop", `${corner ? drop : 0}px`);
-    const sheet = narrow && panelOpen;
+    const sheet = cover && panelOpen;
     if (sheet !== saidSheet) {
       saidSheet = sheet;
       toShell({ kind: "sheet", open: sheet });
@@ -368,7 +371,7 @@ function paneSession(runtime: Runtime) {
   function install(): void {
     // The list, the rail and the clock are the page's; this pane draws none of
     // them and starts none of them.
-    useSelection.of(runtime).getState().setOpen(false);
+    if (!grouped) useSelection.of(runtime).getState().setOpen(false);
     usePlayback.of(runtime).setState({ playing: false });
     // A pane owns no playhead: whatever would move it here (a hand on the plot,
     // a script) is handed to the page, which moves every pane with it.
@@ -383,7 +386,7 @@ function paneSession(runtime: Runtime) {
       step: (frame) => toShell({ kind: "step", at: onPage(frame) }),
       play: (playing) => toShell({ kind: "play", playing }),
     });
-    connectPane(index, receive);
+    if (!grouped) connectPane(index, receive);
 
     const announce = () => {
       const handle = currentViewerHandle(runtime);
@@ -407,7 +410,7 @@ function paneSession(runtime: Runtime) {
       if (announced && state.settings.background !== previous.settings.background) {
         toShell({ kind: "background", background: state.settings.background });
       }
-      if (state.settings.panelOpen !== previous.settings.panelOpen || state.settings.panelWidth !== previous.settings.panelWidth) measureRoom();
+      if (!grouped && (state.settings.panelOpen !== previous.settings.panelOpen || state.settings.panelWidth !== previous.settings.panelWidth)) measureRoom();
     }));
 
     let heard: (() => void) | null = null;
@@ -417,13 +420,14 @@ function paneSession(runtime: Runtime) {
     }, runtime));
     onDispose(runtime, () => heard?.());
 
+    if (grouped) return;
     const observer = new ResizeObserver(measureRoom);
     observer.observe(root());
     onDispose(runtime, () => observer.disconnect());
     measureRoom();
   }
 
-  return { install, onPage, linkChannel, hasGaps: () => {
+  return { install, receive, onPage, linkChannel, hasGaps: () => {
     const at = placing();
     return at !== undefined && at.some((stand, frame) => frame > 0 && stand - at[frame - 1] > 1);
   } };
@@ -434,6 +438,14 @@ const sessions = paneSlot(paneSession);
 /** Start a pane's half of its split, if the scene is a pane of one. */
 export function installPane(runtime: Runtime = onlyRuntime()): void {
   if (paneBootstrap(runtime)) sessions(runtime).install();
+}
+
+/** Start a page of a link group as a pane whose shell is the group, and say how it is told things. */
+export function installGroupPane(runtime: Runtime, say: (message: ToShell) => void): (message: ToPane) => void {
+  groupSays.set(runtime, say);
+  const session = sessions(runtime);
+  session.install();
+  return session.receive;
 }
 
 /** Where `position` of a pane's own frames stands on the page's playhead. */

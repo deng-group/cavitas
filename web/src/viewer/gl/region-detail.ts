@@ -1,4 +1,6 @@
 import { Matrix4, Vector4, type Mesh, type ShaderMaterial } from "three";
+import { channels } from "../../lib/color";
+import type { RegionOutline } from "./region-outline";
 import { regionDetail } from "../region-detail";
 import { reserveRegionPyramid } from "./region-pyramid";
 import type { RegionLevel } from "./region-pyramid";
@@ -14,10 +16,21 @@ export function installRegionDetail(mesh: Mesh): void {
     before.call(this, renderer, scene, camera, geometry, givenMaterial, group);
     renderer.getCurrentViewport(viewport);
     modelView.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+    // The crease line is the outline's: its width in device pixels as the outline pass reads it (gl/region-outline.ts), its colour and its opacity.
+    const outline = material.userData.regionOutline as RegionOutline | null | undefined;
+    u.regionCrease.value = 0;
+    if (outline?.creases) {
+      const cssHeight = (camera.userData.cssHeight as number | undefined) ?? 0;
+      const density = cssHeight > 0 ? viewport.w / cssHeight : renderer.getPixelRatio();
+      u.regionCrease.value = Math.max(0.75, (outline.width * density) / 2);
+    }
+    const rgb = outline?.color ? channels(outline.color) : null;
+    (u.regionLine.value as Vector4).set(rgb ? rgb[0] / 255 : 0, rgb ? rgb[1] / 255 : 0, rgb ? rgb[2] / 255 : 0, rgb ? 1 : 0);
+    u.regionLineOpacity.value = outline?.opacity ?? 1;
     const detail = regionDetail(material, modelView, camera.projectionMatrix, viewport.z, viewport.w, Boolean(camera.userData.finestFields));
     const names = ["regionFieldA", "regionFieldB", "regionCurve"];
     const sources = names.map(name => u[name].value);
-    const levels = sources.map((source, i) => reserveRegionPyramid(renderer, source, i === 2 ? "curve" : "region"));
+    const levels = sources.map((source, i) => reserveRegionPyramid(renderer, source, i === 2 ? "curve" : "region", i === 1 ? detail.bi : detail.ai));
     if (levels.some((p, i) => p !== tables[i])) {
       tables = levels;
       gpuBytes = Array.from({ length: Math.max(...levels.map(p => p.length)) }, (_, level) => {

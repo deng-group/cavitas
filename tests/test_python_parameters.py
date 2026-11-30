@@ -23,7 +23,7 @@ FIXTURE = json.loads((REPO / "web/scripts/contacts.fixture.json").read_text(enco
 
 #: What `View.__init__` takes off `**options` itself before the builders see the rest.
 TAKEN_BY_VIEW = {"cavity_narrowing", "cavity_region_probe", "cavity_radii", "cavity_depth", "cavity_separation",
-                 "cavity_event_frames", "trail", "volume", "volume_style", "box", "center_on", "theme"}
+                 "cavity_event_frames", "trail", "volume", "volume_style", "box", "center_on", "theme", "vectors"}
 
 #: Builder parameters that are filled in by `View` itself, never by a caller.
 INTERNAL = {"structure", "guest_controls", "style", "camera", "items", "trajectory"}

@@ -5,10 +5,12 @@ import { Object3D, Vector3, type Camera, type OrthographicCamera } from "three";
 import type { Detail } from "./detail";
 import { exactUnder, type RowSender } from "./positions";
 import { timed } from "../../lib/present-profile";
+import { recordWork } from "../../lib/probe";
 import { drawingRatio } from "./density";
+import { governorFor } from "./governor";
 import { CAMERA_Z, FIELD_OF_VIEW, rendererFor, type Renderer, type View } from "./renderer";
 import { pageCanvas } from "./shared";
-import { pointsRefusalOf, wantsWebGpu, withWebGpu } from "../gpu/backend";
+import { pointsRefusalOf, wantsWebGpu, webGlMultisampled, withWebGpu } from "../gpu/backend";
 
 /**
  * The viewer the rest of the app talks to, and the only thing that draws.
@@ -83,7 +85,8 @@ export interface Viewer {
    * The hook is handed the view the frame will be drawn with. Returns the way
    * to take it off again.
    */
-  beforeDraw(hook: (view: View) => void): () => void;
+  /** `hook` runs before every draw with the view and whether the draw is exact (a picture, an export, a check). */
+  beforeDraw(hook: (view: View, exact: boolean) => void): () => void;
   /**
    * Draw the scene as it stands, now: within the frame budget, or with
    * `exact`, every atom at full detail whatever it costs.
@@ -173,15 +176,15 @@ export interface Viewer {
 }
 
 export function viewerFor(host: HTMLElement, pane?: object, options?: { antialias?: boolean }): Viewer {
-  // A pane drawing into its page's one context stays WebGL's; a lone viewer may draw through WebGPU.
+  // WebGPU draws every viewer where it can, a pane of a page included; WebGL lays the frame and is the fallback.
   const onPage = Boolean(pane && pageCanvas(pane));
-  const throughWebGpu = wantsWebGpu() && !onPage;
+  const throughWebGpu = wantsWebGpu();
   // A pane on its page's canvas uploads again when that context comes back, without building its scene again.
-  const own = rendererFor(host, pane, { ...options, keepRows: throughWebGpu || onPage });
+  const own = rendererFor(host, pane, { ...options, antialias: options?.antialias !== false && webGlMultisampled(onPage), keepRows: throughWebGpu || onPage });
   // Under `auto` a lone viewer asks for a WebGPU device only once it holds a points scene.
   const pointsRefusal = pointsRefusalOf(onPage);
   const renderer: Renderer = throughWebGpu ? withWebGpu(own, host) : pointsRefusal === null ? withWebGpu(own, host, true) : own;
-  const hooks = new Set<(view: View) => void>();
+  const hooks = new Set<(view: View, exact: boolean) => void>();
   const written = new Set<(view: View) => void>();
   const tell = () => {
     if (quiet || !written.size) return;
@@ -193,6 +196,9 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
   let changed: ((view: View) => void) | null = null;
   let pending: (() => void) | null = null;
   let quiet = 0;
+  // The frame-cost governor (gl/governor.ts), and the timer that draws at full density once the view rests.
+  const governor = governorFor();
+  let resting: ReturnType<typeof setTimeout> | undefined;
   let compiling: Promise<void> | null = null;
   const opening = new AbortController();
   let owed = false;
@@ -334,7 +340,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
       const asked = asynchronous ? Promise.resolve().then(async () => {
         await yieldPage(opening.signal);
         const began = performance.now();
-        for (const hook of hooks) hook(renderer.getView());
+        for (const hook of hooks) hook(renderer.getView(), true);
         await renderer.prepare(opening.signal);
         performance.measure("cavitas.open.prepare", { start: began, end: performance.now() });
         opening.signal.throwIfAborted();
@@ -368,8 +374,18 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
         pending();
         pending = null;
       }
+      // An exact draw (a picture, an export, a check) is always at full density; a moving one at the governor's, where
+      // the backend measures what a frame costs the card and can draw at a share of its canvas (WebGPU).
+      if (renderer.frameCost !== undefined && renderer.paneRatio() === null) {
+        const cost = renderer.frameCost;
+        if (exact) governor.rest();
+        renderer.drawShare = exact || cost === null ? 1 : governor.moving(performance.now(), cost);
+        recordWork(`share ${renderer.drawShare}`, 1);
+        clearTimeout(resting);
+        if (renderer.drawShare < 1) resting = setTimeout(() => { governor.rest(); viewer.draw(); }, governor.restAfter(cost ?? 0));
+      }
       const view = renderer.getView();
-      timed("hooks", () => { for (const hook of hooks) hook(view); });
+      timed("hooks", () => { for (const hook of hooks) hook(view, exact); });
       // A packed frame is drawn exact where a device pixel at the rotation centre is finer than its error.
       exactUnder(renderer.subject, viewer.perPixel() / (window.devicePixelRatio || 1));
       timed("draw", () => renderer.draw(exact));
@@ -439,6 +455,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
     },
 
     dispose(): void {
+      clearTimeout(resting);
       opening.abort(new DOMException("The scene was closed", "AbortError"));
       pending?.();
       pending = null;

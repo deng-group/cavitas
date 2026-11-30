@@ -40,7 +40,7 @@ window.checkSurface = async () => {
   var inverse = \${I}; inverse[3] = vec4f(0.5,0.5,2,1);
   return SurfaceConfig(inverse, \${I}, 0.01,vec3f(0),vec3f(1),vec4f(0),0.0);
  }
- fn surfaceInside(f: vec3f) -> bool { return length(f - vec3f(0.5)) <= group.opacity; }
+ fn surfaceWithin(f: vec3f) -> f32 { return group.opacity - length(f - vec3f(0.5)); }
  fn surfaceEmptyUntil(f: vec3f, d: vec3f) -> f32 { return 0.0; }
  fn surfacePosition(p: vec4f) -> vec4f { return p; }
  fn surfaceSample(hit: SurfaceHit) -> SurfaceSample {

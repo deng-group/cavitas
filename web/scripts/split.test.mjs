@@ -528,7 +528,8 @@ const pair = await page.$$eval(".shell-pane", (elements) => elements.map((elemen
 check("with a pane put away the grid closes to one row of two", pair[0] === null && pair[1][0] === pair[2][0], JSON.stringify(pair));
 
 const quiet = async () => {
-  const row = await page.locator(".shell .strip-controls").first().evaluate((node) => getComputedStyle(node).opacity);
+  // The row's own buttons fade, not the row: a faded container would take the frost off its glass (`--chrome-shown`).
+  const row = await page.locator(".shell .strip-controls .glass").first().evaluate((node) => getComputedStyle(node).opacity);
   const panesQuiet = await Promise.all([0, 1, 2].filter((index) => pair[index] !== null).map((index) => pane(index).evaluate(() => {
     const toggle = document.querySelector(".panel-toggle");
     const axis = document.querySelector(".scene-gizmo");

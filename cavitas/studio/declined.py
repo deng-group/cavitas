@@ -24,14 +24,14 @@ is a contact by statement rather than by distance; the guest layer owns it and
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 import numpy as np
 
 from ..bonding import Bonding
 from ..native import native
-from ..site_arrays import neighbour_list
+from ..site_arrays import neighbour_list, site_codes
 from ..topology import PeriodicTopology, _once_each, _pair_cutoffs
 
 #: How far past its cutoff a pair is still carried, as a multiple of it. The
@@ -65,6 +65,24 @@ def _explained(topology: PeriodicTopology, count: int, firsts: np.ndarray, secon
     near = bonded[firsts]
     joined = near + near @ bonded
     return np.asarray(joined[np.arange(len(firsts)), seconds]).ravel() != 0
+
+
+def within_envelope(
+    bonding: Bonding, symbols: Sequence[str], codes: np.ndarray | None = None, envelope: float = DECLINED_ENVELOPE
+) -> Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]:
+    """Which rows of a neighbour list the perceived bonds and :func:`declined_contacts` read: a pair whose own cutoff is
+    positive and whose distance is under ``envelope`` times it. A bond lies inside its cutoff and a declined contact
+    inside the band, so a list cut to these rows, in its own order, gives both the same answer as the whole list; at a
+    million sites it is a sixth of it (``neighbour_list(..., keep=...)``).
+    """
+    if codes is None:
+        codes = site_codes(symbols, sorted(set(symbols)))
+
+    def keep(centres: np.ndarray, others: np.ndarray, distances: np.ndarray) -> np.ndarray:
+        cutoffs = _pair_cutoffs(bonding, symbols, centres, others, codes)
+        return (cutoffs > 0) & (distances < cutoffs * envelope)
+
+    return keep
 
 
 def declined_reach(bonding: Bonding, symbols: Sequence[str], envelope: float = DECLINED_ENVELOPE) -> float:

@@ -10,6 +10,7 @@
  * An atom's test reads no row, so the rows are not bound: the stage keeps within WebGPU's eight storage buffers.
  */
 import { BLOCK, CULL_TESTS, STORED } from "./shaders";
+import { blockScan } from "./shader-cull";
 
 const WORDS = BLOCK / 32;
 
@@ -48,16 +49,7 @@ fn flagOf(row: u32, now: bool) -> u32 {
   }
   if (lane == 0u) { blocks[at.x] = local[0]; blocks[cull.blocks + at.x] = fresh[0]; }
 }
-@compute @workgroup_size(1) fn scan() {
-  var total = 0u;
-  var freshTotal = 0u;
-  for (var block = 0u; block < (listed() + ${BLOCK - 1}u) / ${BLOCK}u; block += 1u) {
-    let count = blocks[block]; blocks[block] = total; total += count;
-    let freshCount = blocks[cull.blocks + block]; blocks[cull.blocks + block] = freshTotal; freshTotal += freshCount;
-  }
-  counts[1] = total;
-  counts[2] = freshTotal;
-}
+${blockScan(`(listed() + ${BLOCK - 1}u) / ${BLOCK}u`)}
 @compute @workgroup_size(${BLOCK}) fn scatter(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) at: vec3u) {
   let index = at.x * ${BLOCK}u + lane;
   var row = 0u;

@@ -160,6 +160,8 @@ export function useViewportAppearance(ctx: ViewportContext) {
       stageRegions(ctx, viewer, placed),
     );
     viewer.subject.add(ctx.hullRef.current.root);
+    // The far cells' volume carries the polyhedra too.
+    ctx.sceneRef.current?.farCavities(placed, ctx.settings);
     ctx.requestDraw(viewer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.ready, ctx.polyhedraKey]);

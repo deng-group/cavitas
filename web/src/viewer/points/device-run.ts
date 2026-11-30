@@ -19,7 +19,7 @@ export async function thisDevice(): Promise<string | null> {
 
 /** Whether a scene of `sites` will be drawn by the points path on a device that has no profile yet. */
 export async function wantsDeviceTest(sites: number): Promise<boolean> {
-  if (sites < pointsFrom || askedBackend === "webgl") return false;
+  if (sites < pointsFrom || askedBackend() === "webgl") return false;
   const device = await thisDevice();
   return device !== null && profileOf(device) === null;
 }

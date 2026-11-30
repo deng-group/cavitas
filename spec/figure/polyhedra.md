@@ -43,7 +43,8 @@
   node's element colour, so turning it on changes nothing until a colour is
   picked) and a colour square beside "Colour" while it is on.
 - The WebGL and WebGPU paths draw the same meshes (`hullMeshes`), so both take
-  the colour. The 3D model export (`export.py`, `panel_export.py`) draws no
+  the colour. *(2026-11-29)* WebGPU sends a hull that follows the played frame as its triangles' sites and offset
+  places, 16 bytes a triangle (`gpu/hull-corners.ts`, `rendering/md60.md`): on M2, 11 MB on the card where it was 156. The 3D model export (`export.py`, `panel_export.py`) draws no
   polyhedra.
 
 ## Where it lives

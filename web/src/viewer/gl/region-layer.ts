@@ -13,6 +13,7 @@ import {
 } from "three";
 import { fieldOf, fieldReady, fieldShape, prepareField } from "./region-fields";
 import { cellBox, regionDomain } from "./region-domain";
+import { drawnField } from "./region-drawn-field";
 import { regionMaterial } from "./region-material";
 import { fieldTexture } from "./region-textures";
 import { installRegionDetail } from "./region-detail";
@@ -48,7 +49,7 @@ export type { RegionFrame, RegionVolume } from "./region-types";
 import type { RegionVolume } from "./region-types";
 export { fieldOf };
 export { packedCurve } from "./region-curves";
-import { packedCurve } from "./region-curves";
+import { drawnNumbers, packedCurve } from "./region-curves";
 const EMPTY = new Uint8Array(4);
 const FIELDS_AHEAD = 8;
 function prepareAhead(volume: RegionVolume, four: number[]): void {
@@ -107,6 +108,8 @@ class RegionDraw {
   /** Take `volume`'s colours and opacities for the same grids, without the regions arriving again. */
   repaint(volume: RegionVolume): void {
     this.volume = volume;
+    // The packed step holds what the old colours drew (packedCurve), so it is packed again for the new ones.
+    this.curveKey = "";
     const held = [...this.held] as [number, number];
     this.held[0] = this.held[1] = -1;
     if (held[0] >= 0) this.hold(0, held[0]);
@@ -201,12 +204,16 @@ class RegionDraw {
     this.curve(from, to, phase);
   }
 
-  /** Make the fields of the frames the playhead reaches next, ahead of it (both ways from a still frame). */
+  /**
+   * Make the fields of the frames the playhead reaches next, ahead of it (both ways from a still frame), wrapping past either end of
+   * the run as a looping playhead does: the fields kept are bounded (`FIELD_BYTES`), so a long run's first frames are gone by its last.
+   */
   private prepare(from: number, to: number): void {
+    const count = this.volume.frames.length;
     const ways = from === to ? [1, -1] : [to > from ? 1 : -1];
     for (const way of ways) {
-      for (let reach = 1; reach <= FIELDS_AHEAD; reach += 1) {
-        const frame = this.volume.frames[to + way * reach];
+      for (let reach = 1; reach <= Math.min(FIELDS_AHEAD, count - 1); reach += 1) {
+        const frame = this.volume.frames[(((to + way * reach) % count) + count) % count];
         if (frame && !fieldReady(frame.grid)) void prepareField(frame.grid);
       }
     }
@@ -252,20 +259,13 @@ class RegionDraw {
     uniforms.regionCurved.value = 1;
   }
 
-  private readonly unmasked: [boolean,boolean] = [false,false];
+  /** A held frame's field as drawn with some regions hidden (`drawnField`), for as long as the frame is held with those colours. */
+  private readonly shown: ({ source: Uint8Array; key: string; data: Uint8Array } | null)[] = [null, null];
+
   private hold(slot: 0 | 1, frame: number): void {
     const texture = this.material.uniforms[slot ? "regionFieldB" : "regionFieldA"].value as Data3DTexture;
     const shape = this.material.uniforms[slot ? "regionShapeB" : "regionShapeA"].value as Vector3;
     const drawn = this.volume.frames[frame];
-    if (drawn) {
-      const [n0, n1, n2] = fieldShape(drawn.grid);
-      texture.image = { data: fieldOf(drawn.grid), width: n2, height: n1, depth: n0 };
-      shape.set(n0, n1, n2);
-    } else {
-      texture.image = { data: EMPTY, width: 1, height: 1, depth: 1 };
-      shape.set(1, 1, 1);
-    }
-    texture.needsUpdate = true;
     const row = this.palette.image.data as Uint8Array;
     row.fill(0, slot * 1024, slot * 1024 + 1024);
     drawn?.colors.forEach((color, at) => {
@@ -274,12 +274,19 @@ class RegionDraw {
       const opacity = Math.max(0, Math.min(1, drawn.opacities?.[at] ?? 1));
       row.set([rgb[0], rgb[1], rgb[2], Math.max(1, Math.round(255 * opacity))], slot * 1024 + 4 * (at + 1));
     });
-    const mask=this.material.uniforms[slot ? "regionVisibleB" : "regionVisibleA"].value as Uint32Array;
-    mask.fill(0);
-    for(let id=0;id<256;id++) if(row[slot*1024+id*4+3]>=2) mask[id>>5] |= 1<<(id&31);
-    const data=texture.image.data as Uint8Array; this.unmasked[slot]=true;
-    for(let at=0;at<data.length;at+=4) if(data[at] && !(mask[data[at+1]>>5] & (1<<(data[at+1]&31)))) {this.unmasked[slot]=false;break;}
-    this.material.uniforms.regionUnmasked.value=this.unmasked[0] && this.unmasked[1];
+    if (drawn) {
+      const [n0, n1, n2] = fieldShape(drawn.grid);
+      const source = fieldOf(drawn.grid), numbers = drawnNumbers(drawn), key = numbers.join("");
+      let kept = this.shown[slot];
+      if (!kept || kept.source !== source || kept.key !== key) kept = this.shown[slot] = { source, key, data: drawnField(drawn.grid, numbers) };
+      texture.image = { data: kept.data, width: n2, height: n1, depth: n0 };
+      shape.set(n0, n1, n2);
+    } else {
+      this.shown[slot] = null;
+      texture.image = { data: EMPTY, width: 1, height: 1, depth: 1 };
+      shape.set(1, 1, 1);
+    }
+    texture.needsUpdate = true;
     this.palette.needsUpdate = true;
     this.held[slot] = frame;
   }

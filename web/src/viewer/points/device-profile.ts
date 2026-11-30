@@ -31,6 +31,10 @@ export interface DeviceProfile {
   readonly device: string;
   readonly measured: string;
   readonly entries: readonly ProfileEntry[];
+  /** What the shared effects stage may spend here (`gpu/screen-effects-view.ts` `effectsBudgetOf`); absent: its default. */
+  readonly effects?: { readonly aoSlices?: number; readonly aoSteps?: number };
+  /** The engine's size bin here (`gpu/splat-engine.ts` `engineSplatPixelsOf`): the radius, in device pixels, it splats at; absent: its default. */
+  readonly splat?: { readonly pixels?: number };
 }
 
 /** The fields of `GPUAdapterInfo` a profile is keyed by. */

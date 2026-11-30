@@ -19,6 +19,10 @@ export interface SceneDocument {
   picked?: { site: number; image: CellIndex }[];
   /** Energies, forces and stresses per frame; absent when the frames carried none. */
   properties?: PropertiesDocument;
+  /** A vector at every site, drawn as an arrow from its atom; see `viewer/vectors.ts`. */
+  vectors?: import("../viewer/vectors").VectorsDocument;
+  /** The link group this page shares its camera and playhead with (`spec/split/link-groups.md`). */
+  linkGroup?: import("../link/protocol").LinkGroup;
   periodicContext?: PeriodicContext;
   /** The atoms Python anchored the lattice box on (`window={"origo": [...]}`), for the Lattice box page. */
   windowAnchor?: { sites: number[] };

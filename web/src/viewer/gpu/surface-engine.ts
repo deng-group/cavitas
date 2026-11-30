@@ -168,8 +168,10 @@ export class SurfaceEngine {
   }
 
   /** All scalar crossings deposit into shared weighted OIT targets, independent of field/level order. */
+  /** `rows`: only rows [from, to) of the target are accumulated (a band of a frame built over several), the whole by default. */
   accumulate(encoder: GPUCommandEncoder, program: SurfaceProgram, target: SurfaceTarget,
-    bind: GPUBindGroup, offset: number, width: number, height: number, first: boolean, stamps?: GPURenderPassTimestampWrites): void {
+    bind: GPUBindGroup, offset: number, width: number, height: number, first: boolean, stamps?: GPURenderPassTimestampWrites,
+    rows: readonly [number, number] = [0, height]): void {
     let pipeline = this.accumulations.get(program);
     if (!pipeline) {
       const module = this.device.createShaderModule({ label: "surface crossing producer", code: program.code });
@@ -183,7 +185,7 @@ export class SurfaceEngine {
     }
     const pass = encoder.beginRenderPass({ label: "surface weighted crossings", timestampWrites: stamps,
       colorAttachments: target.attachments.map(a => ({ ...a, loadOp: first ? "clear" : "load" })) });
-    pass.setViewport(0, 0, width, height, 0, 1); pass.setScissorRect(0, 0, width, height);
+    pass.setViewport(0, 0, width, height, 0, 1); pass.setScissorRect(0, rows[0], width, Math.max(1, rows[1] - rows[0]));
     pass.setPipeline(pipeline); pass.setBindGroup(0, bind, [offset]); pass.draw(3); pass.end();
   }
 

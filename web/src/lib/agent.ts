@@ -1,4 +1,5 @@
-import { onlyRuntime, type Runtime } from "../state/runtime";
+import { onlyRuntime, rootElement, type Runtime } from "../state/runtime";
+import { activeSet } from "../settings/widget-sets";
 import { useScene } from "../state/store";
 import { usePicked, pickedPoints, MAX_PICKED, type PickedAtom } from "../state/picked";
 import { usePlayback } from "../state/playback";
@@ -96,11 +97,20 @@ function state(runtime: Runtime) {
     settings: settingsChanged(settings),
     picked: atoms.map(({ site, image }) => ({ site, image })),
     cavities: cavityState(runtime, document),
+    widgets: widgetState(runtime),
     card: frameCard({
       document, title, frame, camera, settings, defaults: DEFAULT_SETTINGS,
       atoms: atoms.map((atom, index) => ({ site: atom.site, image: atom.image, at: points[index] })),
     }),
   };
+}
+
+/** Which widgets the scene draws and which it folded into "+N" for want of room, as the dock last laid them out. */
+function widgetState(runtime: Runtime): { set: string; shown: string[]; folded: string[] } {
+  const layer = rootElement(runtime).querySelector<HTMLElement>(".widget-layer");
+  const { settings } = useScene.of(runtime).getState();
+  const words = (value: string | undefined) => (value ? value.split(" ") : []);
+  return { set: activeSet(settings.widgets).name, shown: words(layer?.dataset.shown), folded: words(layer?.dataset.folded) };
 }
 
 /** One command carried out, as its reply's `result`, or an `error` with the `fix` that supplies what it lacked. */

@@ -1,6 +1,6 @@
 # @cavitas/core
 
-MIT · ESM · Node and browser · no DOM, React or three.js.
+Apache-2.0 · ESM · Node and browser · no DOM, React or three.js.
 
 ```sh
 pnpm add @cavitas/core

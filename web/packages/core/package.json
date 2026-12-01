@@ -2,7 +2,7 @@
   "name": "@cavitas/core",
   "version": "0.3.1",
   "description": "Scene documents and static resource stores for cavitas",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {

@@ -2,7 +2,7 @@
   "name": "@cavitas/studio",
   "version": "0.3.1",
   "description": "The cavitas studio component: embeddable viewer, workspace and custom elements",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {

@@ -7,7 +7,7 @@ name = "cavitas"
 dynamic = ["version"]
 description = "Periodic cavity detection and deterministic rigid-guest insertion"
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0"
 requires-python = ">=3.11,<3.13"
 keywords = [
     "molecular dynamics",

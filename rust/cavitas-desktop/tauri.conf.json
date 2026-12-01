@@ -32,7 +32,7 @@
     "targets": "all",
     "shortDescription": "Periodic structures and MD trajectories",
     "category": "Education",
-    "license": "MIT",
+    "license": "Apache-2.0",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

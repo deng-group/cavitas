@@ -2,7 +2,7 @@
 
 ## Demand
 
-Ship three built and packed MIT npm packages, never publish them. Preserve the
+Ship three built and packed Apache-2.0 npm packages, never publish them. Preserve the
 Python HTML viewer, library and frozen exports. *(user, 2026-10-23)*
 
 ## Behaviour

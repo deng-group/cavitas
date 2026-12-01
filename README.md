@@ -1,3 +1,5 @@
+<p align="center"><img src="desktop/icon.svg" width="112" alt="cavitas icon"></p>
+
 # Cavitas
 
 Cavitas is a viewer and geometry toolkit for periodic materials and their molecular-dynamics runs. It opens crystal structures and trajectories, plays runs of up to a million atoms, puts structures side by side on one playhead with linked cameras, and finds the empty cavities of porous frameworks such as metal–organic frameworks.

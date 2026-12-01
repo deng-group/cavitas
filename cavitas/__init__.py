@@ -5,7 +5,7 @@
 #: live in this package, so a record that names its settings and not its
 #: version cannot be reproduced. ``pyproject.toml`` reads this value, so there
 #: is one place to change it.
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 # The root loads nothing until a name is asked for (user, 2026-11-04: "performance and speed is top priority ...
 # launching speed is also very important"), as scipy and scikit-image do (SPEC 1): `import cavitas.cavity.engine`

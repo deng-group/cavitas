@@ -1,6 +1,6 @@
 {
   "name": "@cavitas/react",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Cavitas custom element wrapper for React 18 and 19",
   "license": "MIT",
   "type": "module",

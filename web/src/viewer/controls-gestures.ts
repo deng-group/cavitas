@@ -101,8 +101,8 @@ export interface ControlHandlers {
   moveBox?(): BoxDrag | null;
   /** Whether a press at this point lands on an outer edge of the lattice box: the drag that repeats the cell, or null. */
   gripEdge?(clientX: number, clientY: number, touch: boolean): EdgeDrag | null;
-  /** Whether the pointer, with no button down, rests on an edge `gripEdge` would take. */
-  overEdge?(clientX: number, clientY: number): boolean;
+  /** The cursor the pointer shows, with no button down, when it rests on an edge `gripEdge` would take; null off every edge. */
+  edgeCursor?(clientX: number, clientY: number): string | null;
   /** Whether a click picks an atom: only while the Selection tab is open. */
   picking(): boolean;
   /** A click, while `picking`: where it landed, and whether it adds to what is picked. */

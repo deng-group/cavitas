@@ -1,7 +1,8 @@
 /**
  * Growing and shrinking the repeat by dragging the lattice box's outer edges (`spec/panel/edge-repeat.md`).
  *
- * A pointer resting on one of the twelve edges of the drawn block of cells turns into a grab. Pressed there, the
+ * A pointer resting on one of the twelve edges of the drawn block of cells turns into an arrow pointing out of the
+ * block towards the next cell beside the edge on screen, and once a face is taken it points along that face. Pressed there, the
  * edge is held by the two faces it joins; once the hand has gone `EDGE_FRICTION_PX` the face whose outward
  * direction lies closest to the drag is taken, and every cell's width the hand goes on along that direction adds a
  * cell on that face, or takes one away when the hand goes back in. The block never goes below one cell, so at one
@@ -22,6 +23,8 @@ export const EDGE_FRICTION_PX = 24;
 export const MOST_CELLS = 9;
 /** A lattice direction this short on screen points at the camera, and a drag cannot be read along it. */
 const SHORTEST_AXIS_PX = 4;
+/** An edge this short on screen is seen end on, and its arrow points between the two faces it joins. */
+const END_ON_EDGE_PX = 12;
 
 export const REPEAT_AXES = ["a", "b", "c"] as const;
 export type RepeatAxis = (typeof REPEAT_AXES)[number];
@@ -160,6 +163,74 @@ export interface EdgeDrag {
   /** The hand is `dx`, `dy` CSS pixels from where it pressed. */
   move(dx: number, dy: number): void;
   end(): void;
+  /** The arrow the pointer shows: out along the face taken, or out between both faces before one is. */
+  cursor(): string;
+}
+
+/** The faces `edge` joins as the screen shows them, leaving out one whose direction points at the camera, and the edge itself on screen. */
+function screenFaces(edge: BlockEdge, lattice: LatticeDocument, project: (point: Vec3) => ScreenPoint): { along: ScreenPoint; faces: ScreenFace[] } {
+  const middle: Vec3 = [0, 1, 2].map((axis) => (edge.start[axis] + edge.end[axis]) / 2) as Vec3;
+  const from = project(middle);
+  const start = project(edge.start);
+  const end = project(edge.end);
+  const along = { x: end.x - start.x, y: end.y - start.y };
+  const faces: ScreenFace[] = [];
+  for (const face of edge.faces) {
+    const step = lattice.matrix[face.axis];
+    const to = project([0, 1, 2].map((axis) => middle[axis] + face.side * step[axis]) as Vec3);
+    const cellPx = Math.hypot(to.x - from.x, to.y - from.y);
+    if (cellPx >= SHORTEST_AXIS_PX) faces.push({ ...face, x: (to.x - from.x) / cellPx, y: (to.y - from.y) / cellPx, cellPx });
+  }
+  return { along, faces };
+}
+
+/**
+ * The way out of the block from an edge running `along` on screen, a unit vector: along the face whose next cell
+ * lies furthest from the edge's line, since a face seen nearly edge on runs along the line and its cell is hidden
+ * behind the one beside it; between both faces' next cells when the edge itself is seen end on. Null when no face
+ * can be read.
+ */
+function outwardFrom(along: ScreenPoint, faces: readonly ScreenFace[]): ScreenPoint | null {
+  if (!faces.length) return null;
+  const length = Math.hypot(along.x, along.y);
+  if (length < END_ON_EDGE_PX) {
+    let x = 0;
+    let y = 0;
+    for (const face of faces) {
+      x += face.x * face.cellPx;
+      y += face.y * face.cellPx;
+    }
+    const total = Math.hypot(x, y);
+    if (total < 1e-6) return { x: faces[0].x, y: faces[0].y };
+    return { x: x / total, y: y / total };
+  }
+  const acrossX = -along.y / length;
+  const acrossY = along.x / length;
+  let best = faces[0];
+  let bestAway = -1;
+  for (const face of faces) {
+    const away = Math.abs(face.x * acrossX + face.y * acrossY) * face.cellPx;
+    if (away > bestAway) {
+      best = face;
+      bestAway = away;
+    }
+  }
+  return { x: best.x, y: best.y };
+}
+
+/** A CSS cursor of an arrow pointing along `direction` on screen (y down), its hotspot at its middle; `move` when there is no direction. */
+export function arrowCursor(direction: ScreenPoint | null): string {
+  if (!direction) return "move";
+  const degrees = Math.round((Math.atan2(direction.y, direction.x) * 180) / Math.PI);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">`
+    + `<path transform="rotate(${degrees} 16 16)" d="M4 13H18V7L28 16L18 25V19H4Z" fill="#000" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 16 16, move`;
+}
+
+/** The cursor a pointer resting on `edge` shows. */
+export function edgeCursor(edge: BlockEdge, lattice: LatticeDocument, project: (point: Vec3) => ScreenPoint): string {
+  const { along, faces } = screenFaces(edge, lattice, project);
+  return arrowCursor(outwardFrom(along, faces));
 }
 
 /**
@@ -173,16 +244,9 @@ export function edgeDrag(
   project: (point: Vec3) => ScreenPoint,
   setRepeat: (axis: RepeatAxis, value: AxisRepeat) => void,
 ): EdgeDrag {
-  const middle: Vec3 = [0, 1, 2].map((axis) => (edge.start[axis] + edge.end[axis]) / 2) as Vec3;
-  const from = project(middle);
-  const faces: ScreenFace[] = [];
-  for (const face of edge.faces) {
-    const step = lattice.matrix[face.axis];
-    const to = project([0, 1, 2].map((axis) => middle[axis] + face.side * step[axis]) as Vec3);
-    const cellPx = Math.hypot(to.x - from.x, to.y - from.y);
-    if (cellPx >= SHORTEST_AXIS_PX) faces.push({ ...face, x: (to.x - from.x) / cellPx, y: (to.y - from.y) / cellPx, cellPx });
-  }
+  const { along, faces } = screenFaces(edge, lattice, project);
   let held: ScreenFace | null = null;
+  let heldCursor = arrowCursor(outwardFrom(along, faces));
   let written: AxisRepeat | null = null;
   return {
     move(dx, dy) {
@@ -190,6 +254,7 @@ export function edgeDrag(
         if (Math.hypot(dx, dy) < EDGE_FRICTION_PX || !faces.length) return;
         held = faces.reduce((best, face) =>
           Math.abs(dx * face.x + dy * face.y) > Math.abs(dx * best.x + dy * best.y) ? face : best);
+        heldCursor = arrowCursor(held);
       }
       const cells = cellsDragged(dx * held.x + dy * held.y, held.cellPx);
       const axis = REPEAT_AXES[held.axis];
@@ -200,5 +265,6 @@ export function edgeDrag(
       setRepeat(axis, next);
     },
     end() {},
+    cursor: () => heldCursor,
   };
 }

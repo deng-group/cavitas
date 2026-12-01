@@ -11,7 +11,9 @@ you do is visible to them, and a mark in the tab strip says an agent is connecte
 
 The command is `cavitas`, the same on every machine. The app ships its own (Help → Install Command Line Tool puts it
 on your PATH; until then it is `/Applications/cavitas.app/Contents/MacOS/cavitas`); where the Python package is
-installed, its `cavitas` answers the same verbs the same way, and also reaches notebook views.
+installed (from a checkout of github.com/deng-group/cavitas: `pip install -e ".[viewer,widget]"`), its `cavitas`
+answers the same verbs the same way, and also reaches notebook views. `cavitas manual` prints this page;
+`cavitas skill install` writes it to `~/.claude/skills/cavitas` (`--agents` for `~/.agents/skills`, `--dir DIR` elsewhere).
 
 A command prints its answer as one line of JSON on stdout (`viewing` and `keywords` print text unless `--json`). A
 refusal is two lines on stderr, `cavitas VERB: what was missing` and `  fix: the command that supplies it`, and exit 2.
@@ -38,6 +40,7 @@ cavitas graphics         # the backend drawing (WebGPU or WebGL) and its adapter
 cavitas measure --view p0 [--frames 240] [--density 1.5]   # how fast it draws while turning: p50/p95 ms and fps
 cavitas measure --view p0 --gesture rotate|pan             # a person's drag: press (pivot found), each move's handler work, and the frame
 cavitas measure --gesture open PATH                        # what an open costs: tab shown, read, columns, tab made, first picture
+cavitas measure --gesture open PATH --cancel-after 200     # the same, closing the tab after 200 ms; --task-probe times the longest main-thread task
 cavitas keywords         # every keyword `set` takes: name, kind, type, default, help
 ```
 
@@ -54,6 +57,8 @@ cavitas open neb.xyz --split down --group g1
 cavitas focus p2                           # shows p2's tab (its split, if it is in one)
 cavitas split p2 right                     # a copy of p2 beside it, in its split
 cavitas close p3
+cavitas window p2                          # p2's tab into a window of its own (the person's; an agent drives only the first)
+cavitas windows                            # every window: shown, focused, which one an agent drives, its files
 ```
 
 The strip is a browser's split view: each tab shows alone, filling the window, until tabs are put together into a
@@ -83,6 +88,7 @@ cavitas group rotation=on pan=on zoom=off playhead=on
 cavitas set stick_radius=0.2 atom_scale=0.45 camera_view=z
 cavitas set --view p2 'cavity_overrides={"A": {"color": "#c33333", "opacity": 0.4}}' cavity_border_width=2
 cavitas set --frame 120
+cavitas set --camera-angles 0 90 0 --camera-offset 0 0 0 --camera-zoom 1.5   # degrees, Å, 1 is the opening framing
 ```
 
 A run whose cell changes (an NPT run, say) is a scene per frame: `--frame` on its pane loads that frame's scene and
@@ -96,6 +102,20 @@ in the panel would.
 A viewer's buttons fade out until the pointer is over the scene and fade back in when it returns (`chrome_on_hover`,
 on by default). Leave it on for the person; `cavitas set chrome_on_hover=false` keeps them shown, and
 `show_chrome=false` takes them away altogether, as for a picture.
+
+Pulling an outer edge of the cell box out repeats the cell that way, and pushing it in takes one back
+(`drag_cell_edges`, on by default). Repeated cells are drawn solid by default (`periodic_opacity` and
+`periodic_guest_opacity` are 1); lower them to fade the copies.
+
+## Layers
+
+```bash
+cavitas layers set L1 layer.json       # a layer, described as Python's View(layers=...) takes it
+cavitas layers update L1 patch.json    # change part of it
+cavitas layers remove L1
+```
+
+Each answers with every layer the view now holds.
 
 ## Separate pages that move together
 
@@ -125,6 +145,7 @@ cavitas watch                                    # one JSON line per pick, frame
 cavitas shot out.png                     # the focused pane, as drawn, at the screen's density
 cavitas shot --view p2 -o p2.png
 cavitas shot --window window.png         # every pane, as the window shows them
+cavitas shot --size 1200x900 -o big.png  # at a size in CSS pixels instead of the pane's own
 ```
 
 ## Annotations, what covers what, checks
@@ -132,6 +153,8 @@ cavitas shot --window window.png         # every pane, as the window shows them
 ```bash
 cavitas annotate --atom-text '{"sites": [12, 40]}' --text '[{"text": "CO2", "sites": [104, 105, 106]}]'
 cavitas covering --target '[240, 241, {"shape": "all"}]' --margin 2    # what stands in front of them on screen
+cavitas covering --target '[240, 241]' --margin-angstrom 1.5           # the footprint grown in Å instead of pixels
+cavitas signoff --decision accept --note "H positions fine" --out signoff.json   # a decision about the view, as JSON
 cavitas check            # the app refuses, naming `cavitas check PATH`, which needs the Python package
 ```
 
@@ -149,7 +172,7 @@ The Python package's `cavitas` speaks to the app with the same requests: `cavita
 beside notebook views, and every verb here works from it. Only it has `cavitas show PATH`, `batch`, `export` and the
 other corpus commands, and `cavitas check PATH`; the app's own `cavitas` refuses them, naming `pip install cavitas`.
 `cavitas link HOST` joins the app's Workspace to the cloud cavitas on HOST (a name of the account's SSH configuration,
-such as `myserver`; `spec/desktop/cloud-link.md`): the two become one Workspace, and a change on either side, by a person
+such as `myserver`): the two become one Workspace, and a change on either side, by a person
 or an agent, is made on the other. `cavitas link` says what the app is linked to, `cavitas link --off [HOST]` ends a
 link, and `cavitas sessions` lists the links with each cloud's Workspaces, linked Macs and jobs (on a server with no
 app, the cloud cavitas running there).
@@ -177,12 +200,18 @@ The routes are `app` (the window) and `call` (one pane). Every message:
 - `view.keywords`
 - `view.show {picked, mode?, frame?}`
 - `view.annotate {marks}`
+- `view.covering {target, margin?, margin_angstrom?}` (what stands in front of the target on screen)
+- `view.layers {operation, id, description? | patch?}` (`operation` is set, update or remove)
 - `view.findCavities {min_radius?, min_separation?}` (Find cavities on the frame on screen, as the panel's button does; a run's other frames are then searched in the background, all at once, and followed. `view.state`'s `cavities` says `running`, `following` with its `progress`, `followed`, or `failed`)
 - `view.capture {}` (the pane as it stands)
 - `selection.get`
 - `link.connect {host}` (joins the app's Workspace to HOST's cloud cavitas; answers with the link and what the cloud holds)
 - `link.disconnect {host?}` (ends the link to HOST, or every link)
 - `link.state` (each link: the host, this app's peer name, whether it is up, and the cloud's sessions)
+- `tab.pull {pane}` (on a cloud cavitas: fetches the file of a tab a linked Mac opened; a large file answers that it is still coming, ask again)
+
+`watch` prints the events `selection.changed` (the person's picks), `frame.changed` (a move to another frame) and, in
+the app, `tab.changed` (a tab opened, closed or moved), each naming its pane.
 
 ## Good habits
 

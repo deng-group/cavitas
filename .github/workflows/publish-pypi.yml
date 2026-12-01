@@ -1,0 +1,47 @@
+# Publish the cavitas wheel and sdist to PyPI through Trusted Publishing, as folio-deck is published. Runs on a published GitHub release, or by hand.
+# The viewer bundles under cavitas/studio/assets are committed, so the build needs Python only.
+name: publish-pypi
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: build wheel and sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: build
+        run: |
+          python -m pip install build twine
+          python -m build --outdir dist/
+          python -m twine check dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cavitas-dist
+          path: dist/
+
+  publish:
+    name: publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cavitas-dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/

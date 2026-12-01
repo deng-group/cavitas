@@ -5,10 +5,8 @@ Each task below is the shortest code that does it. Run from the repository root;
 
 ## Install
 
-cavitas is not on PyPI yet. From a checkout:
-
 ```bash
-pip install -e ".[viewer,widget]"
+pip install "cavitas[viewer,widget]"          # from a checkout: pip install -e ".[viewer,widget]"
 ```
 
 ## Open a CIF

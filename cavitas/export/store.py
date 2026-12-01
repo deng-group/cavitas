@@ -286,7 +286,10 @@ class _OpenStore:
         self._first: Mapping[str, Any] | None = None
 
     def __enter__(self) -> "_OpenStore":
-        import pyarrow.parquet
+        try:
+            import pyarrow.parquet
+        except ImportError as error:
+            raise ImportError("cavitas export writes its tables as parquet, which needs pyarrow: pip install 'cavitas[export]'") from error
 
         self._jsonl = (self.root / "poses.jsonl").open("w", encoding="utf-8", newline="\n")
         self._guest_csv = (self.root / "guest_poses.csv").open("w", encoding="utf-8", newline="")

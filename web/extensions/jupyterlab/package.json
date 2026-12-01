@@ -14,9 +14,9 @@
         "poscar",
         "xdatcar"
     ],
-    "homepage": "https://github.com/pakaLFZ/cavitas-pre-publish",
+    "homepage": "https://github.com/deng-group/cavitas",
     "bugs": {
-        "url": "https://github.com/pakaLFZ/cavitas-pre-publish/issues"
+        "url": "https://github.com/deng-group/cavitas/issues"
     },
     "license": "UNLICENSED",
     "author": "cavitas",
@@ -30,7 +30,7 @@
     "style": "style/index.css",
     "repository": {
         "type": "git",
-        "url": "https://github.com/pakaLFZ/cavitas-pre-publish.git"
+        "url": "https://github.com/deng-group/cavitas.git"
     },
     "scripts": {
         "build": "pnpm build:lib && pnpm build:labextension:dev",

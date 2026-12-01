@@ -182,7 +182,7 @@ def test_a_press_is_not_made_to_wait_behind_a_page_filling_itself() -> None:
 
 def test_scenes_opening_on_their_own_cannot_take_the_whole_allowance() -> None:
     """What the reservation costs, stated as the number it is."""
-    queue = SearchQueue()
+    queue = SearchQueue(running=queries.SEARCH_LIMIT)
 
     assert queue.opening_limit == queue.limit - queries.RESERVED_FOR_A_PRESS
     assert queue.opening_limit >= 1
@@ -204,6 +204,6 @@ def test_a_notebook_of_panels_is_deeper_than_the_line_used_to_be() -> None:
     over and over -- no longer reaches the line at all, because an identical
     question waits on the search already running for it.
     """
-    queue = SearchQueue()
+    queue = SearchQueue(running=queries.SEARCH_LIMIT)
 
     assert queue.limit + queue.line >= 100

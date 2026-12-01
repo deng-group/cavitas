@@ -56,10 +56,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/pakaLFZ/cavitas-pre-publish"
-Documentation = "https://github.com/pakaLFZ/cavitas-pre-publish/blob/main/docs/README.md"
-Source = "https://github.com/pakaLFZ/cavitas-pre-publish"
-Issues = "https://github.com/pakaLFZ/cavitas-pre-publish/issues"
+Homepage = "https://github.com/deng-group/cavitas"
+Documentation = "https://github.com/deng-group/cavitas/blob/main/docs/README.md"
+Source = "https://github.com/deng-group/cavitas"
+Issues = "https://github.com/deng-group/cavitas/issues"
 
 [project.scripts]
 cavitas = "cavitas.__main__:main"
@@ -85,6 +85,8 @@ volume = ["scikit-image>=0.22"]
 # Optional because the runs this package is mostly shown are VASP's, which it
 # reads itself; `Trajectory.read` names this extra when it is missing.
 md = ["MDAnalysis>=2.8"]
+# `cavitas export` writes its pose and frame tables as parquet.
+export = ["pyarrow>=14"]
 # The compiled layer, built by maturin from rust/cavitas-py: readers, the frame store and geometry kernels
 # (spec/rust/workspace.md). Optional while the Python path is the oracle it is checked against.
 native = ["cavitas-native"]

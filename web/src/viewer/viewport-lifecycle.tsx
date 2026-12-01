@@ -58,7 +58,7 @@ import { applyFog } from "./gl/imposters";
 import type { MarkFields, SceneDocument, Vec3 } from "../types";
 
 import type { ViewportContext } from "./viewport-context";
-import { stepFog, MEASURED_BY_BRICKS, boxMover, drawnAtoms, channelsOf, edgeGrip, edgeUnder } from "./viewport-helpers";
+import { stepFog, MEASURED_BY_BRICKS, boxMover, drawnAtoms, channelsOf, edgeGrip, edgeHoverCursor } from "./viewport-helpers";
 import { EDGE_REACH_PX, EDGE_TOUCH_REACH_PX } from "./edge-repeat";
 import { currentPlayback } from "./playback";
 import { watchEngineLayers } from "./layers-adapter";
@@ -217,7 +217,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       twist: () => useScene.of(ctx.runtime).getState().settings.twist,
       moveBox: () => boxMover(ctx.runtime) ?? cutTurner(ctx.runtime, viewer.getView(), ctx.cellsRef.current),
       gripEdge: (x, y, touch) => edgeGrip(ctx.runtime, viewer, x, y, touch ? EDGE_TOUCH_REACH_PX : EDGE_REACH_PX),
-      overEdge: (x, y) => edgeUnder(ctx.runtime, viewer, x, y, EDGE_REACH_PX) !== null,
+      edgeCursor: (x, y) => edgeHoverCursor(ctx.runtime, viewer, x, y, EDGE_REACH_PX),
       picking: () => {
         const state = useScene.of(ctx.runtime).getState();
         return state.tab === "selection" && state.settings.panelOpen;

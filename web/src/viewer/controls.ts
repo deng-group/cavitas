@@ -22,17 +22,20 @@ export function attachControls(
   // from where the press began.
   let press: Press | null = null;
 
-  // The pointer over the scene with no button down: an outer cell edge under it shows a grab, read once a frame.
+  // The pointer over the scene with no button down: an outer cell edge under it shows an arrow out of the block, read once a frame.
   let hover: { x: number; y: number } | null = null;
   let hoverFrame = 0;
+  let shownCursor = "";
   const showCursor = (cursor: string): void => {
+    if (cursor === shownCursor) return;
+    shownCursor = cursor;
     host.style.cursor = cursor;
     canvas.style.cursor = cursor;
   };
   const readHover = (): void => {
     hoverFrame = 0;
     if (!hover || contacts.size) return;
-    showCursor(handlers.overEdge?.(hover.x, hover.y) ? "grab" : "");
+    showCursor(handlers.edgeCursor?.(hover.x, hover.y) ?? "");
   };
 
   // Click or keyboard focus owns scroll; hovering must leave the notebook's focus alone.
@@ -155,6 +158,7 @@ export function attachControls(
     } else if (gesture?.kind === "repeat") {
       const contact = contacts.get(gesture.pointer);
       if (contact) gesture.drag.move(contact.x - gesture.startX, contact.y - gesture.startY);
+      showCursor(gesture.drag.cursor());
     } else if (gesture?.kind === "turn" && press?.pointer !== gesture.pointer) {
       const contact = contacts.get(gesture.pointer);
       if (contact) {
@@ -296,7 +300,7 @@ export function attachControls(
     if (grip) {
       gesture = { kind: "repeat", pointer: event.pointerId, startX: event.clientX, startY: event.clientY, drag: grip };
       press = null;
-      showCursor("grabbing");
+      showCursor(grip.cursor());
       return;
     }
     beginTurn(event.pointerId, event.clientX, event.clientY, touch);

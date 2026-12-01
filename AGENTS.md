@@ -9,11 +9,11 @@ plain scripts, and it serves the viewer over SSH from a cluster. Every example b
 
 ## Install
 
-cavitas is not on PyPI yet. Install it from a checkout of the repository, with the extras for the notebook viewer and
-its channel back to Python:
+Install it from PyPI, with the extras for the notebook viewer and its channel back to Python (from a checkout:
+`pip install -e ".[viewer,widget]"`):
 
 ```bash
-pip install -e ".[viewer,widget]"
+pip install "cavitas[viewer,widget]"
 ```
 
 Python 3.11 or 3.12. Add `md` for XTC and DCD files (MDAnalysis). Pictures need playwright and its Chromium:
@@ -193,7 +193,6 @@ These are refused today. Do not rely on them.
 - `cavitas select ... --mode isolate`: the page cannot yet hide the atoms outside a selection. `--mode highlight` and
   `--mode frame` work.
 - A split page's panes do not join the channel yet.
-- `pip install cavitas` from PyPI.
 - `pip install 'cavitas[native]'` from PyPI: the compiled readers and bond kernel are built from `rust/cavitas-py`
   with maturin.
 

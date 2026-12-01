@@ -34,10 +34,10 @@ pnpm desktop:build --bundles app
 ## The Python package
 
 ```bash
-pip install -e ".[viewer,widget]"
+pip install "cavitas[viewer,widget]"
 ```
 
-Cavitas is not on PyPI yet; install it from a checkout. Python 3.11 or 3.12.
+Python 3.11 or 3.12. From a checkout: `pip install -e ".[viewer,widget]"`.
 
 ```python
 import cavitas

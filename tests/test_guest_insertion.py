@@ -122,7 +122,8 @@ def test_three_guest_inputs_give_same_pose(tmp_path: Path):
     ]
     assert all(result.insertable for result in results)
     assert [result.margin for result in results] == pytest.approx([results[0].margin] * 3, abs=1e-7)
-    assert [result.axis for result in results] == pytest.approx([results[0].axis] * 3, abs=1e-7)
+    for result in results:
+        assert result.axis == pytest.approx(results[0].axis, abs=1e-7)
 
 
 def test_returned_structure_passes_independent_contact_check():

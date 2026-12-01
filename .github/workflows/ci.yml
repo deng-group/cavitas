@@ -20,10 +20,12 @@
 # diffing it.
 name: CI
 
+# A push or pull request runs the quick checks only, in a few minutes. The full Python suite is for serious development: run it by hand (Actions → CI → Run workflow, or `gh workflow run ci.yml`). The browser scripts (`pnpm run test:scene`) are not part of CI.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 # A second push to the same branch makes the first one's answer uninteresting.
 concurrency:
@@ -47,10 +49,12 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - name: Install
-        run: pip install -e ".[viewer,widget,figures,test]"
-      - name: Test
-        # `-m "not slow"` is the minute-long run; the slow marks are the ones
-        # that search real structures, and they are a nightly's business.
+        run: pip install -e ".[viewer,widget,figures,test,volume,export]"
+      - name: Quick tests
+        if: github.event_name != 'workflow_dispatch'
+        run: python -m pytest -m "not slow and not heavy" -n auto
+      - name: Full tests (by hand)
+        if: github.event_name == 'workflow_dispatch'
         run: python -m pytest -m "not slow" -n auto
 
   web:
@@ -59,11 +63,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
       - name: Install
         working-directory: web
         run: pnpm install --frozen-lockfile
@@ -73,12 +77,17 @@ jobs:
       - name: Install a browser for the tests that drive one
         working-directory: web
         run: pnpm exec playwright install --with-deps chromium
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The Python package the frame-card test reads a card back with
+        run: pip install -e ".[viewer]"
       - name: Build the page the browser tests read
         working-directory: web
         run: pnpm exec vite build
-      - name: Test
+      - name: Unit tests
         working-directory: web
-        run: pnpm run test:ci
+        run: pnpm run test
 
   bundle:
     name: The committed bundle is the source
@@ -86,11 +95,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
       - name: Install
         working-directory: web
         run: pnpm install --frozen-lockfile

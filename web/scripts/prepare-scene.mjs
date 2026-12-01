@@ -31,6 +31,8 @@ for (const [index, cavity] of document.cavities.entries()) {
   familyByGroup.set(cavity.group, family);
 }
 const families = [...familyByGroup.values()];
+// The suite presses the viewer's buttons without first moving the pointer over the scene, so they stay shown rather than fading until hovered (chrome_on_hover, on by default since 0.3).
+document.style = { ...document.style, chromeOnHover: false };
 const labels = document.cavities.map((cavity) => cavity.label);
 document.grouping = {
   rungs: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0].map((symprec) => ({

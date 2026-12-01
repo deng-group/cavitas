@@ -23,8 +23,8 @@ your notebook stack updates. It draws inline in classic Jupyter, JupyterLab, VS
 Code notebooks and Colab, in a browser popup from a plain script, and over an
 SSH tunnel from a compute server — see [Viewing from another
 machine](#viewing-from-another-machine) for the worked example. Installing the
-package is the whole installation; it is not on PyPI yet, so install it from a
-checkout (`pip install -e ".[viewer,widget]"`). Two optional openers, under
+package is the whole installation: `pip install "cavitas[viewer,widget]"` (from a
+checkout, `pip install -e ".[viewer,widget]"`). Two optional openers, under
 `web/extensions/`, open a structure or trajectory file by double-click: one in
 JupyterLab's file browser, one as a VS Code editor.
 
@@ -4092,6 +4092,7 @@ may move without notice.
 | `show` | Build and deliver a `View` in one call |
 | `Split` | Several views side by side, on one playhead; `show=` picks the panes drawn at first, `align=` places a pane's frames on the playhead, `distribute=` spreads them (`"leading"` or `"normalize"`) |
 | `Trajectory` | A structure and a `(frames, sites, 3)` coordinate array (a memmap will do), shown as its frames with bonds perceived once |
+| `embed_features` | What a small sealed embed (`View.embed`, `View.embed_parts`) can carry: each feature's characters, what it needs and when `features="auto"` takes it |
 
 **The viewer's parts, from `cavitas.studio`**
 

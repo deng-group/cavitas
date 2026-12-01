@@ -16,7 +16,7 @@ import { drawStyleFor } from "../lib/draw-style";
 
 import { draggedOffset, settleBox, slideBox } from "./box-slide";
 
-import { blockEdges, edgeAt, edgeDrag, type BlockEdge, type EdgeDrag } from "./edge-repeat";
+import { blockEdges, edgeAt, edgeCursor, edgeDrag, type BlockEdge, type EdgeDrag } from "./edge-repeat";
 
 import type { Viewer } from "./gl/viewer";
 
@@ -98,6 +98,13 @@ export function edgeUnder(runtime: Runtime, viewer: Viewer, clientX: number, cli
   if (!settings.dragCellEdges || !settings.showUnitCell || boxPage || cutPage || !document.lattice?.matrix) return null;
   const box = viewer.getCanvas().getBoundingClientRect();
   return edgeAt(blockEdges(document.lattice, settings), (point) => viewer.project(point), { x: clientX - box.left, y: clientY - box.top }, reach);
+}
+
+/** The arrow an outer cell edge under the pointer shows, pointing out of the block, or null off every edge. */
+export function edgeHoverCursor(runtime: Runtime, viewer: Viewer, clientX: number, clientY: number, reach: number): string | null {
+  const edge = edgeUnder(runtime, viewer, clientX, clientY, reach);
+  if (!edge) return null;
+  return edgeCursor(edge, useScene.of(runtime).getState().document.lattice, (point) => viewer.project(point));
 }
 
 /** The drag of the outer cell edge under the pointer, which repeats the cell along the face it is pulled out of. */

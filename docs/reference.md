@@ -81,18 +81,18 @@ This file is the long reference.
 - A rigid guest from ASE's molecule collection, an XYZ/CIF file, or `ase.Atoms`
 - A framework, either empty or with finite guest molecules that can be detected
 
-Run commands below from the repository root.
-
-```powershell
-python -m pip install -e ".[viewer,test]"
+```bash
+pip install "cavitas[viewer]"
 ```
 
 The `viewer` extra installs notebook visualization. For geometry without an
 interactive viewer, use:
 
-```powershell
-python -m pip install -e .
+```bash
+pip install cavitas
 ```
+
+From a checkout of the repository, for development: `pip install -e ".[viewer,test]"`.
 
 ## First use
 

@@ -11,7 +11,7 @@ you do is visible to them, and a mark in the tab strip says an agent is connecte
 
 The command is `cavitas`, the same on every machine. The app ships its own (Help → Install Command Line Tool puts it
 on your PATH; until then it is `/Applications/cavitas.app/Contents/MacOS/cavitas`); where the Python package is
-installed (from a checkout of github.com/deng-group/cavitas: `pip install -e ".[viewer,widget]"`), its `cavitas`
+installed (`pip install "cavitas[viewer,widget]"`), its `cavitas`
 answers the same verbs the same way, and also reaches notebook views. `cavitas manual` prints this page;
 `cavitas skill install` writes it to `~/.claude/skills/cavitas` (`--agents` for `~/.agents/skills`, `--dir DIR` elsewhere).
 

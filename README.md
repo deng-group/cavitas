@@ -1,5 +1,7 @@
 <p align="center"><img src="desktop/icon.svg" width="112" alt="cavitas icon"></p>
 
+<p align="center"><a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/v/cavitas" alt="PyPI version"></a> <a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/pyversions/cavitas" alt="Python versions"></a> <img src="https://img.shields.io/pypi/l/cavitas" alt="License"></p>
+
 # Cavitas
 
 Cavitas is a viewer and geometry toolkit for periodic materials and their molecular-dynamics runs. It opens crystal structures and trajectories, plays runs of up to a million atoms, puts structures side by side on one playhead with linked cameras, and finds the empty cavities of porous frameworks such as metal–organic frameworks.
@@ -9,7 +11,7 @@ The same viewer comes in three forms, built from one source:
 | Form | For | Start with |
 |---|---|---|
 | **A desktop app** (macOS, Windows) | Opening files from Finder or Explorer, in tabs and splits, with no Python | [The app](#the-app) |
-| **A Python package** | Notebooks, scripts and clusters: view, compare, export pictures and offline pages, find cavities | [The Python package](#the-python-package) |
+| **A Python package** (`pip install cavitas`) | Notebooks, scripts and clusters: view, compare, export pictures and offline pages, find cavities | [The Python package](#the-python-package) |
 | **A web component** | Embedding the viewer in your own page or React app | [The web component](#the-web-component) |
 
 What a structure looks like, how a run plays and what a setting means is the same in all three, because the app and the Python package both draw with the web component.
@@ -39,7 +41,7 @@ pnpm desktop:build --bundles app
 pip install "cavitas[viewer,widget]"
 ```
 
-Python 3.11 or 3.12. From a checkout: `pip install -e ".[viewer,widget]"`.
+Python 3.11 or 3.12, from [PyPI](https://pypi.org/project/cavitas/). Optional extras: `export` (parquet tables for `cavitas export`), `md` (XTC and DCD), `volume` (density sections), `figures` (the store plates). For development, from a checkout: `pip install -e ".[viewer,widget]"`.
 
 ```python
 import cavitas

@@ -6,6 +6,8 @@
 
 Cavitas is a viewer and geometry toolkit for periodic materials and their molecular-dynamics runs. It opens crystal structures and trajectories, plays runs of up to a million atoms, puts structures side by side on one playhead with linked cameras, and finds the empty cavities of porous frameworks such as metal–organic frameworks.
 
+Website and documentation: [cavitas.app](https://cavitas.app). Every page there is also Markdown at its address plus `.md`, and [cavitas.app/llms.txt](https://cavitas.app/llms.txt) lists them all for agents.
+
 The same viewer comes in three forms, built from one source:
 
 | Form | For | Start with |

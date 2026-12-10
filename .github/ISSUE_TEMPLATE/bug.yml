@@ -25,6 +25,6 @@ body:
     attributes:
       label: Versions
       description: cavitas, Python, operating system and browser (or the macOS app).
-      placeholder: cavitas 0.3.1, Python 3.12, macOS 15, Safari 26
+      placeholder: cavitas 0.3.2, Python 3.12, macOS 15, Safari 26
     validations:
       required: true

@@ -2,7 +2,7 @@
 
 <p align="center"><a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/v/cavitas" alt="PyPI version"></a> <a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/pyversions/cavitas" alt="Python versions"></a> <img src="https://img.shields.io/pypi/l/cavitas" alt="License"></p>
 
-<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/hero-loop.gif" width="494" alt="A CO2 molecule moving between two cavities of a porous framework in cavitas, the cavities shown in turn as labelled spheres, filled regions and channels"></a></p>
+<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/hero-loop.gif" alt="A CO2 molecule moving between two cavities of a porous framework in cavitas, the cavities shown as filled regions and then as channels, beside the panel plotting the band's energy at each frame"></a></p>
 
 # Cavitas
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 (2026-12-11)
 
 - **Python 3.11 or newer**: the package no longer stops at 3.12; CI runs Python 3.11 to 3.14.
 - **Safari draws with WebGL**: Safari's WebGPU, on by default since Safari 26, crashed cavitas tabs, so the viewer uses WebGL there; the macOS app keeps WebGPU.

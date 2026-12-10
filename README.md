@@ -2,7 +2,7 @@
 
 <p align="center"><a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/v/cavitas" alt="PyPI version"></a> <a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/pyversions/cavitas" alt="Python versions"></a> <img src="https://img.shields.io/pypi/l/cavitas" alt="License"></p>
 
-<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/hero-loop.gif" alt="A CO2 molecule moving between two cavities of a porous framework in cavitas, the cavities shown as filled regions and then as channels, beside the panel plotting the band's energy at each frame"></a></p>
+<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/md-loop.gif" alt="A 300 K MD run of six CO2 molecules in aluminium formate playing in cavitas, one CO2 at the centre of the cell, with the viewer's buttons and panel"></a></p>
 
 # Cavitas
 
@@ -23,6 +23,18 @@ What a structure looks like, how a run plays and what a setting means is the sam
 ## What it opens
 
 CIF (with symmetry), mmCIF, POSCAR/CONTCAR, XDATCAR, XYZ and extended XYZ, PDB, LAMMPS data and dump, XTC and DCD with their topology, and anything else pymatgen or ASE reads from Python.
+
+## Cavities
+
+Cavitas finds the empty cavities of a porous framework and draws them three ways: a sphere at each cavity's widest point, the region of space each cavity owns, or the channels left between them. Below, an NEB band of a CO2 crossing from one cavity of aluminium formate to the next plays with its cavities as filled regions and then as channels, beside the panel plotting the band's energy at each frame.
+
+<p align="center"><img src="https://cavitas.app/assets/hero-loop.gif" alt="A CO2 molecule moving between two cavities of a porous framework in cavitas, the cavities shown as filled regions and then as channels, beside the panel plotting the band's energy at each frame"></p>
+
+```python
+band = cavitas.View(cavitas.Trajectory.read("band.extxyz"), cavity_mode="regions", panel_place="properties")
+```
+
+How cavities are found and drawn: [docs/cavities.md](docs/cavities.md).
 
 ## The app
 

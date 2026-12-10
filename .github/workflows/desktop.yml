@@ -1,6 +1,11 @@
 name: Desktop build (unsigned)
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Release tag to attach the installers to (empty attaches nothing)
+        required: false
+        default: ""
   release:
     types: [published]
 permissions:
@@ -49,8 +54,8 @@ jobs:
           name: cavitas-${{ matrix.os }}-unsigned
           path: rust/target/release/bundle/
       - name: Attach the installer to the release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.release != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" rust/target/release/bundle/${{ matrix.installer }} --clobber
+        run: gh release upload "${{ github.event.release.tag_name || inputs.release }}" rust/target/release/bundle/${{ matrix.installer }} --clobber

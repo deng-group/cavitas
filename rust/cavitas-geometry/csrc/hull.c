@@ -15,11 +15,17 @@
 #define NULL_DEVICE "/dev/null"
 #endif
 
+#ifdef _MSC_VER
+#define THREAD_LOCAL __declspec(thread)
+#else
+#define THREAD_LOCAL _Thread_local
+#endif
+
 /* Writes the hull's triangles as point indices (three a facet) and their outward normals (three a facet).
  * Returns the number of facets, -1 when Qhull refuses the points (flat, too few, or a facet that is not a triangle,
  * as scipy raises QhullError), or -2 when more than `capacity` facets would be written. */
 int cavitas_hull(double *points, int count, int *faces, double *normals, int capacity) {
-    static _Thread_local FILE *sink = NULL;
+    static THREAD_LOCAL FILE *sink = NULL;
     if (!sink) {
         sink = fopen(NULL_DEVICE, "w");
         if (!sink)

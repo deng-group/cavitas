@@ -454,13 +454,18 @@ def test_a_piece_the_page_cancelled_while_it_waited_its_turn_is_never_built(monk
 
 
 def test_a_stream_is_served_while_its_view_lives_and_not_after() -> None:
+    """Once its view goes, a stream stops being served as soon as the background walk and encoder finish the block they hold it for."""
     import gc
+    import time
 
     view = _streamed()
     token = view.stream.token
     assert stream_serving.answer(f"/frames/{token}/chunk/0/0")[0] == 200
     del view
-    gc.collect()
+    deadline = time.monotonic() + 10
+    while stream_serving.answer(f"/frames/{token}/chunk/0/0")[0] == 200 and time.monotonic() < deadline:
+        gc.collect()
+        time.sleep(0.05)
     assert stream_serving.answer(f"/frames/{token}/chunk/0/0")[0] == 404
 
 

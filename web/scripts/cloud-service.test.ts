@@ -116,7 +116,12 @@ describe("cloud cavitas", () => {
   it("takes a peer's changes, answers its hello with the Workspace, and passes each change to the other peers only", async () => {
     await ask({ route: "app", method: "tab.open", params: { path: join(root, "a.cif") } });
     const mac = new Replica("app:mac");
-    const hello = await ask({ route: "link", method: "hello", peer: "app:mac", kind: "app", host: "mac", ws: "main", changes: [] });
+    // The tab's file is hashed in the background and its hash lands as a change of its own; the watchers below wait for it to have landed.
+    let hello = await ask({ route: "link", method: "hello", peer: "app:mac", kind: "app", host: "mac", ws: "main", changes: [] });
+    while (!(hello.changes as Change[]).some((change) => change.field.startsWith("tab/") && (change.value as { source?: { hash?: string } })?.source?.hash)) {
+      await new Promise((settle) => setTimeout(settle, 20));
+      hello = await ask({ route: "link", method: "hello", peer: "app:mac", kind: "app", host: "mac", ws: "main", changes: [] });
+    }
     for (const change of hello.changes as Change[]) mac.apply(change);
     expect(mac.tabs("main").size).toBe(1);
     const other = watch("app:mac2", 1);

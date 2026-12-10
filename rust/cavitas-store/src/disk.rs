@@ -95,10 +95,18 @@ fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
     use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
     let from: Vec<_> = from.as_os_str().encode_wide().chain(Some(0)).collect();
     let to: Vec<_> = to.as_os_str().encode_wide().chain(Some(0)).collect();
-    // SAFETY: both buffers are NUL-terminated and live through the synchronous call.
-    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
-        Err(std::io::Error::last_os_error())
-    } else {
-        Ok(())
+    // Windows refuses a replace while another replace of the same file is in flight (access denied, sharing violation); those clear within milliseconds, so the move is tried again for up to about a second.
+    for attempt in 0..100u32 {
+        // SAFETY: both buffers are NUL-terminated and live through the synchronous call.
+        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } != 0 {
+            return Ok(());
+        }
+        let error = std::io::Error::last_os_error();
+        let busy = matches!(error.raw_os_error(), Some(5) | Some(32));
+        if !busy || attempt == 99 {
+            return Err(error);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    unreachable!()
 }

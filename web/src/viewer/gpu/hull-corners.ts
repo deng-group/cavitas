@@ -1,5 +1,5 @@
 /**
- * A followed hull's corners packed compactly for WebGPU (`spec/rendering/md60.md`, plan item 7 of doc/03): a hull
+ * A followed hull's corners packed compactly for WebGPU (`spec/rendering/md60.md`, plan item 7 of the frame-cost analysis): a hull
  * triangle that follows the played frame names its three sites and their lattice offsets, and each of its three
  * vertices carried all of them (19 floats a vertex, 228 bytes a triangle). Here each distinct corner is two floats (its
  * site, and its offset's place in a table of the mesh's distinct offsets) and a triangle three corner indices, drawn

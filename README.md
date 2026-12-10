@@ -2,6 +2,8 @@
 
 <p align="center"><a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/v/cavitas" alt="PyPI version"></a> <a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/pyversions/cavitas" alt="Python versions"></a> <img src="https://img.shields.io/pypi/l/cavitas" alt="License"></p>
 
+<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/hero-loop.gif" width="494" alt="A CO2 molecule moving between two cavities of a porous framework in cavitas, the cavities shown in turn as labelled spheres, filled regions and channels"></a></p>
+
 # Cavitas
 
 Cavitas is a viewer and geometry toolkit for periodic materials and their molecular-dynamics runs. It opens crystal structures and trajectories, plays runs of up to a million atoms, puts structures side by side on one playhead with linked cameras, and finds the empty cavities of porous frameworks such as metal–organic frameworks.
@@ -12,7 +14,7 @@ The same viewer comes in three forms, built from one source:
 
 | Form | For | Start with |
 |---|---|---|
-| **A desktop app** (macOS, Windows) | Opening files from Finder or Explorer, in tabs and splits, with no Python | [The app](#the-app) |
+| **A desktop app** (macOS) | Opening files from Finder, in tabs and splits, with no Python | [The app](#the-app) |
 | **A Python package** (`pip install cavitas`) | Notebooks, scripts and clusters: view, compare, export pictures and offline pages, find cavities | [The Python package](#the-python-package) |
 | **A web component** | Embedding the viewer in your own page or React app | [The web component](#the-web-component) |
 
@@ -40,10 +42,10 @@ pnpm desktop:build --bundles app
 ## The Python package
 
 ```bash
-pip install "cavitas[viewer,widget]"
+pip install cavitas
 ```
 
-Python 3.11 or 3.12, from [PyPI](https://pypi.org/project/cavitas/). Optional extras: `export` (parquet tables for `cavitas export`), `md` (XTC and DCD), `volume` (density sections), `figures` (the store plates). For development, from a checkout: `pip install -e ".[viewer,widget]"`.
+Python 3.11 or newer, from [PyPI](https://pypi.org/project/cavitas/). Optional extras: `widget` (the notebook panel talks back to the kernel through anywidget), `viewer` (IPython display, 3D model export with trimesh, layer checks with jsonschema), `export` (parquet tables for `cavitas export`), `md` (XTC and DCD), `volume` (density sections), `figures` (the store plates). For development, from a checkout: `pip install -e ".[viewer,widget]"`.
 
 ```python
 import cavitas
@@ -60,6 +62,7 @@ The package also exports what it shows:
 | Export | Call |
 |---|---|
 | Pictures, at a size in pixels or millimetres | `cavitas.save_frames(frames, "stills/", size="85mm", dpi=600)`, or the panel's Export tab; see [docs/figures.md](docs/figures.md) |
+| Pictures of different structures at one scale | `cavitas.save_frames(frames, "panels/", length_scale="2mm", dpi=600)`: one ångström 2 mm long in each |
 | A movie of a run | `cavitas.save_movie(run, "run.gif", fps=8)` |
 | An offline page or folder that opens with no Python and no network | `view.export("scene.html")`; see [docs/static-export.md](docs/static-export.md) |
 | The structure back into Python | `view.to_pymatgen()` |

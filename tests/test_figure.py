@@ -124,3 +124,133 @@ def test_widgets_names_settings_by_keyword_and_refuses_the_rest():
         widgets_setting(["fgo"])
     with pytest.raises(ValueError, match="hides or moves"):
         widgets_setting(["show_chrome"])
+
+
+@pytest.mark.parametrize(
+    ("value", "dpi", "density", "pixels"),
+    [
+        (40, None, 2, 40.0),
+        ("40px", None, 2, 40.0),
+        ("2mm", 600, 1, 2 / 25.4 * 600),
+        ("2mm", 600, 2, 2 / 25.4 * 600 / 2),
+        ("0.2cm", 600, 2, 2 / 25.4 * 600 / 2),
+        ("0.5in", 300, 3, 0.5 * 300 / 3),
+        ("36pt", 300, 1, 150.0),
+    ],
+)
+def test_a_length_scale_is_canvas_pixels_to_the_angstrom(value, dpi, density, pixels):
+    from cavitas.studio.figure import pixels_per_angstrom
+
+    assert pixels_per_angstrom(value, dpi, density) == pytest.approx(pixels)
+
+
+@pytest.mark.parametrize("value", ["2", "2km", "-2mm", "0mm", 0, -1, True, float("inf"), (2, "mm")])
+def test_a_bad_length_scale_is_refused_with_the_spelling_that_works(value):
+    from cavitas.studio.figure import pixels_per_angstrom
+
+    with pytest.raises(ValueError, match="'2mm', '0.2cm', '0.08in' or '5.7pt' with dpi="):
+        pixels_per_angstrom(value, 600)
+
+
+def test_a_printed_length_scale_needs_a_dpi():
+    from cavitas.studio.figure import pixels_per_angstrom
+
+    with pytest.raises(ValueError, match="printed length, so it needs dpi="):
+        pixels_per_angstrom("2mm")
+
+
+def test_a_length_scale_replaces_the_picture_zoom_and_is_never_resampled():
+    from cavitas.studio.figure import PICTURE_ZOOM, canvas, picture_scale
+
+    plain = {}
+    canvas(plain, None, None, 2)
+    assert plain["camera_zoom"] == PICTURE_ZOOM
+    scaled = {"length_scale": "2mm"}
+    assert canvas(scaled, ("85mm", "60mm"), 600, 2) == (1004, 709, 2, None)
+    assert "camera_zoom" not in scaled
+    assert picture_scale(scaled, 600, 2) == pytest.approx(2 / 25.4 * 600 / 2)
+    assert "length_scale" not in scaled
+    assert canvas({"length_scale": 40}, (640, 480), None, 3) == (640, 480, 3, None)
+    with pytest.raises(ValueError, match="replaces camera_zoom"):
+        canvas({"length_scale": 40, "camera_zoom": 2}, None, None, 2)
+
+
+def test_a_view_takes_its_length_scale_in_canvas_pixels():
+    from cavitas.studio.document_inputs import validate_camera
+
+    assert validate_camera({"scale": "40px", "angles": (10, 0, 0)}) == {"angles": [10.0, 0.0, 0.0], "scale": 40.0}
+    with pytest.raises(ValueError, match="a View on screen has none of"):
+        validate_camera({"scale": "2mm"})
+    with pytest.raises(ValueError, match="replaces camera_zoom"):
+        validate_camera({"scale": 40, "zoom": 2})
+
+
+def test_a_cropped_picture_at_a_fixed_scale_opens_a_canvas_its_cells_fit():
+    from cavitas.studio.figure import SCALED_LEAST, scaled_canvas
+
+    document = {
+        "lattice": {"matrix": [[10, 0, 0], [0, 10, 0], [0, 0, 10]]},
+        "repeat": {"a": {"count": 1, "mode": "both"}, "b": {"count": 1, "mode": "both"}, "c": {"count": 1, "mode": "both"}},
+        "style": {},
+    }
+    side = scaled_canvas(document, 40)[0]
+    assert side == pytest.approx(2 * 3 ** 0.5 * 5 * 40 * 1.5, abs=1)
+    assert scaled_canvas(document, 1) == (SCALED_LEAST, SCALED_LEAST)
+
+
+def _cube(edge: float):
+    from pymatgen.core import Lattice, Structure
+
+    return Structure(Lattice.cubic(edge), ["C"], [[0.5, 0.5, 0.5]])
+
+
+@pytest.mark.heavy
+def test_two_cells_at_one_length_scale_are_drawn_at_one_scale_on_any_canvas():
+    """The camera a still opens at (``covers.camera_of``, the page's arithmetic in Python): an ångström at the rotation
+    centre is 40 CSS pixels for a 9 Å and a 17 Å cell, on canvases of different sizes and shapes."""
+    import numpy as np
+
+    from cavitas.studio.covers import camera_of, home_view, resolved_settings, scene_objects
+    from cavitas.studio.web import View
+
+    for edge in (9.0, 17.0):
+        view = View(_cube(edge), cavities=(), length_scale=40)
+        assert view.document["camera"] == {"scale": 40.0}
+        settings = resolved_settings(view.document)
+        frame = {"angles": [0, 0, 0], "offset": [0, 0, 0], "zoom": 1, "scale": 40.0}
+        for size in ((1280, 960), (500, 700)):
+            camera, in_camera = camera_of(scene_objects(view.document, settings), view.document, settings, frame, size)
+            centre = -home_view(view.document, settings, size)[0]
+            step = in_camera(centre + np.array([1.0, 0.0, 0.0]))[0] - in_camera(centre)[0]
+            assert step * size[0] / (2 * camera["half_width"]) == pytest.approx(40.0), (edge, size)
+
+
+@pytest.mark.heavy
+def test_a_picture_call_draws_a_built_view_at_its_length_scale(monkeypatch):
+    from cavitas.studio import web
+    from cavitas.studio.movie import _page_with_marks
+
+    view = web.View(_cube(9.0), cavities=(), camera_zoom=2, camera_angles=(10, 0, 0))
+    seen = {}
+    monkeypatch.setattr(web, "scene_page", lambda document, selection=None: seen.setdefault("camera", document["camera"]))
+    _page_with_marks(view, length_scale=23.5)
+    assert seen["camera"] == {"angles": [10.0, 0.0, 0.0], "scale": 23.5}
+    assert view.document["camera"]["zoom"] == 2, "the built View keeps its own camera"
+
+
+@pytest.mark.heavy
+def test_two_cells_saved_at_one_length_scale_draw_an_angstrom_the_same_width(chromium, tmp_path):
+    """The lattice box of a 9 Å and a 15 Å cube, looked at square on, is its edge times the scale wide in the file."""
+    from PIL import Image
+
+    import cavitas
+
+    for edge in (9.0, 15.0):
+        (written,) = cavitas.save_frames(
+            [_cube(edge)] * 2, tmp_path / f"cube-{edge:g}", frames=[0], length_scale="1mm", dpi=254, scale=2,
+            margin=0, title="", show_unit_cell=True, cavities=(),
+        )
+        with Image.open(written) as picture:
+            left, _top, right, _bottom = picture.getchannel("A").getbbox()
+            assert picture.info["dpi"] == pytest.approx((254, 254))
+        assert right - left == pytest.approx(edge * 10, abs=3), f"{edge} A drawn {right - left} px across at 10 px to the angstrom"

@@ -97,6 +97,15 @@ export const sceneFields = {
   propertyRelative: live.scene(z.boolean().default(true)),
 background: live.scene(z.string().default("#ffffff")),
 /**
+   * Whether the background is painted at all.
+   *
+   * Off, the scene is drawn on nothing: the canvas clears to alpha 0 and the page, its body and the ground under the
+   * scene are transparent, so the structure stands on whatever page hosts the viewer (a card on a board, a notebook
+   * cell). `background` still names the colour the fog, outline ink and chrome are composed for, which is that host
+   * page's colour; a still taken meanwhile is transparent unless asked otherwise.
+   */
+  showBackground: live.scene(z.boolean().default(true)),
+/**
    * How the camera projects, orthographic by default.
    *
    * A unit cell is a box of known edge lengths and a figure of one is read as a
@@ -246,4 +255,12 @@ showPanelToggle: opening.machine(z.boolean().default(true)),
    * each. On by default (user, 2026-11-23); `chrome_on_hover=False` keeps the controls shown.
    */
   chromeOnHover: figure.machine(z.boolean().default(true)),
+/**
+   * Whether an open panel moves the picture into the free space beside it.
+   *
+   * On, the scene glides left and, where the space is narrower than it is tall, smaller, so it stands whole beside the
+   * panel; closing the panel glides it back. Only the picture moves: the camera, its numbers and a picture taken stay
+   * as they are (`viewer/lens.ts`). Off, the panel floats over the scene as before. On by default (owner, 2026-12-10).
+   */
+  frameBesidePanel: figure.machine(z.boolean().default(true)),
 };

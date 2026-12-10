@@ -30,11 +30,35 @@ describe("dragging a cell edge", () => {
   });
 
   it("writes the repeat that draws the span, keeping the mode when it can", () => {
-    expect(repeatFor({ low: 0, high: 1 }, "both")).toEqual({ count: 2, mode: "both" });
-    expect(repeatFor({ low: -1, high: 0 }, "both")).toEqual({ count: 2, mode: "negative" });
-    expect(repeatFor({ low: 0, high: 2 }, "positive")).toEqual({ count: 3, mode: "positive" });
-    expect(repeatFor({ low: -1, high: 1 }, "positive")).toEqual({ count: 3, mode: "both" });
+    expect(repeatFor({ low: 0, high: 1 }, "both")).toEqual({ count: 2, mode: "both", shift: 0 });
+    expect(repeatFor({ low: -1, high: 0 }, "both")).toEqual({ count: 2, mode: "negative", shift: 0 });
+    expect(repeatFor({ low: 0, high: 2 }, "positive")).toEqual({ count: 3, mode: "positive", shift: 0 });
+    expect(repeatFor({ low: -1, high: 1 }, "positive")).toEqual({ count: 3, mode: "both", shift: 0 });
     expect(spanOf({ count: 3, mode: "negative" })).toEqual({ low: -2, high: 0 });
+  });
+
+  it("moves the box by whole cells when the span leaves the cell under study, so every cell is equal", () => {
+    expect(repeatFor({ low: 1, high: 2 }, "positive")).toEqual({ count: 2, mode: "positive", shift: 1 });
+    expect(repeatFor({ low: 1, high: 1 }, "both")).toEqual({ count: 1, mode: "both", shift: 1 });
+    expect(repeatFor({ low: -3, high: -2 }, "negative")).toEqual({ count: 2, mode: "negative", shift: -2 });
+    expect(repeatFor({ low: -3, high: 1 }, "both")).toEqual({ count: 5, mode: "both", shift: -1 });
+  });
+
+  it("pulling the near face in past the cell under study takes that cell away and leaves the far face where it is", () => {
+    const three: Repeat = { a: { count: 3, mode: "positive" }, b: one, c: one };
+    const block = { repeat: three, window: { origin: [0, 0, 0], offset: [0, 0, 0] } } as never;
+    const left = edgeAt(blockEdges(lattice, block), project, { x: 0, y: -50 }, 6)!;
+    const written: [RepeatAxis, AxisRepeat, number][] = [];
+    const drag = edgeDrag(left, lattice, three, project, (axis, value, shift) => written.push([axis, value, shift]));
+    drag.move(EDGE_FRICTION_PX + 60, 0);
+    expect(written.at(-1)).toEqual(["a", { count: 2, mode: "positive" }, 1]);
+    drag.move(EDGE_FRICTION_PX + 160, 0);
+    expect(written.at(-1)).toEqual(["a", { count: 1, mode: "positive" }, 1]);
+    drag.move(0, 0);
+    expect(written.at(-1)).toEqual(["a", { count: 3, mode: "positive" }, -2]);
+    let moved = 0;
+    for (const [, , shift] of written) moved += shift;
+    expect(moved).toBe(0);
   });
 
   it("finds the twelve outer edges and the one under the pointer", () => {

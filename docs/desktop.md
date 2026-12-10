@@ -1,6 +1,6 @@
-# The cavitas app (macOS, Windows)
+# The cavitas app (macOS)
 
-The app is the studio's Workspace in a window (`spec/desktop/app.md`, `spec/desktop/workspace.md`):
+The app opens structures and runs from Finder in one window, with no Python:
 - structures in tabs, dragged into columns and rows
 - one playhead and one camera across them, each link switchable
 - every viewer panel, per pane

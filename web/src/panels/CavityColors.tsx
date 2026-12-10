@@ -20,6 +20,7 @@ const SPACINGS: { value: Settings["cavitySizeSpacing"]; label: string; title: st
 
 const SCALES: { value: SizeScale; label: string; title: string }[] = [
   { value: "viridis", label: "Gradient", title: "Viridis: even steps of lightness, readable in any colour vision" },
+  { value: "plasma", label: "Warm", title: "Plasma: deep blue through magenta to orange, saturated enough for a light fill" },
   { value: "turbo", label: "Rainbow", title: "Turbo: more distinct hues across the same range" },
 ];
 

@@ -6,6 +6,7 @@ import type { LinkGroup } from "../link/protocol";
 import { httpStore, inlineStore, type ExportStore } from "./store";
 import { markKernelless } from "../link/host";
 import { pickFolder } from "./picker";
+import { setHostDensity } from "../viewer/gl/density";
 import "../library/viewer.css";
 import "./player.css";
 
@@ -63,6 +64,7 @@ function fail(error: unknown): void {
   status.textContent = (error as Error).message;
   status.hidden = false;
 }
+const SNAPSHOT_DENSITY_MAX = 4;
 interface Pictured {
   renderer?: () => { picture(): Promise<HTMLCanvasElement> } | null;
   renderedBy?: () => { backend: string };
@@ -84,15 +86,16 @@ async function webGpuStill(cavitas: Pictured): Promise<HTMLCanvasElement | null>
 /**
  * The page's picture, as the frame shows it, for a board that puts this frame to sleep behind a poster: the viewer's own still,
  * drawn and read in one task, laid where its canvas is on the page's background. A board reading the canvases itself gets
- * nothing from a WebGPU canvas and a blank one from the canvas a shared WebGL context copies into.
+ * nothing from a WebGPU canvas and a blank one from the canvas a shared WebGL context copies into. `asked` is the density
+ * the board wants the picture at (a board zoomed in keeps a denser picture); left out, it is the screen's, at most two.
  */
-async function framePicture(): Promise<string | null> {
+async function framePicture(asked?: number): Promise<string | null> {
   const cavitas = (window as unknown as { cavitas?: Pictured }).cavitas;
   const viewer = cavitas?.renderer?.();
   const place = host.shadowRoot?.querySelector(".viewer-host")?.getBoundingClientRect();
   if (!cavitas || !viewer || !place?.width || !place.height) return null;
   const still = (await webGpuStill(cavitas)) ?? (await viewer.picture());
-  const density = Math.min(2, devicePixelRatio || 1);
+  const density = asked !== undefined && Number.isFinite(asked) && asked > 0 ? Math.min(asked, SNAPSHOT_DENSITY_MAX) : Math.min(2, devicePixelRatio || 1);
   const page = document.createElement("canvas");
   page.width = Math.round(innerWidth * density);
   page.height = Math.round(innerHeight * density);
@@ -103,8 +106,13 @@ async function framePicture(): Promise<string | null> {
   return page.toDataURL("image/png");
 }
 window.addEventListener("message", (event) => {
-  if (window.parent === window || event.source !== window.parent || (event.data as { board?: unknown } | null)?.board !== "snapshot") return;
-  void framePicture().then((png) => png && window.parent.postMessage({ board: "snapshot", png }, "*"), () => undefined);
+  if (window.parent === window || event.source !== window.parent) return;
+  const data = event.data as { board?: unknown; density?: unknown } | null;
+  const density = typeof data?.density === "number" ? data.density : undefined;
+  // A board zoomed in shows this page larger than its window; its canvases draw at the density it is shown at.
+  if (data?.board === "density") setHostDensity(density ?? null);
+  if (data?.board !== "snapshot") return;
+  void framePicture(density).then((png) => png && window.parent.postMessage({ board: "snapshot", png }, "*"), () => undefined);
 });
 window.addEventListener("pagehide", () => { abort.abort(); host.handle?.dispose(); }, { once: true });
 const block = document.querySelector("#cavitas-static-data");

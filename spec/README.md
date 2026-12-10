@@ -45,6 +45,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `frame-cost.md` | How a primitive is drawn so that a frame is cheap without a GPU |
 | | `contexts.md` | One WebGL context per split; contexts given back off screen |
 | | `trajectories.md` | Playback curve on the card, and streamed runs |
+| | `pass-loop.md` | A loop played as passes: fade in, rest, one eased glide, hold, fade out, the next settings; on the play button's clock |
 | | `frame-composer.md` | A large fetched run's frames composed in a worker; one upload a present; a clock that never spirals |
 | | `frame-memory.md` | Packed GPU frames and explicit CPU mirrors; per-slot allocation and memory ownership |
 | | `cpu-frame-views.md` | CPU interpolation consumes borrowed streamed coordinates before the next frame read |
@@ -52,6 +53,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `playback-rotation.md` | Camera rotation while MD plays; reuse only geometrically unchanged visibility plans |
 | | `local-playback.md` | A 10 M run read from a disk beside the page: whole frames encoded once, served ungzipped, read a frame at a time; the 2 GB renderer gate |
 | | `frame-cache.md` | Fetched frames kept in the browser under the run's `RunId`, read before the kernel, never deleted but by hand; every group of every frame filled in behind the picture from open; the background work by priority; refused or full said by name |
+| | `beside-panel.md` | The scene framed in the free space beside the open panel: the picture moved in its own plane, never the camera; gone from pictures |
 | | `zoom.md` | Zoom stops the camera at the drawn structure's front and keeps magnifying: the frustum or the field of view narrows |
 | | `cavities.md` | Cavity markers and badges drawn as rows |
 | | `scene-document.md` | A large scene's sites and bonds as typed columns; read through one accessor |
@@ -78,7 +80,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `parts-and-borders.md` | Naming atoms with `parts=`, `with_bonded`, and the outline drawn round them |
 | | `polyhedra.md` | Coordination polyhedra: drawn on framework nodes, in their centre's colour or one colour (`polyhedra_color=`) |
 | | `motion-arrows.md` | Arrows on a picture for which way atoms move at a frame: the tangent, ⊙/⊗, placement, hidden atoms and borders |
-| | `labels.md` | Text labels beside groups of atoms: placement beside or on a leader, shared with the arrows to keep a picture small; `$...$` math |
+| | `labels.md` | Text labels beside groups of atoms: placement beside or on a leader, shared with the arrows to keep a picture small; `$...$` math; callouts on a line to atoms, a point or a cavity, placed live with hysteresis and a glide |
 | | `atom-text.md` | Indices, letters or symbols printed on atoms, near-black in a white border, covered or not |
 | | `legend.md` | A picture that is only a key: cavity colours by radius or volume (or families), atoms at their drawn size, outlined parts, arrows, the caller's text, labelled shapes (a line swatch per label); boxed, stacked |
 | | `cavity-text.md` | Words or math on cavity markers, by label or family, at the circle's centre; with `leader`, one hidden behind another goes out on a line |
@@ -92,6 +94,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `store.md` | A streamed run's pieces, kept on disk under its RunId and built once |
 | `settings/` | `component.md` | The settings component: each setting declared once, where it belongs, validation at every door, who changed it, newest-wins merging |
 | `agent/` | `channel.md` | The agent channel: one message set over Python, the shell and the Mac app; atoms as selections; the built-in manual |
+| | `documentation.md` | Every Python name, member, shell verb and flag, and `window.cavitas` member defined in the docs, with a test that fails on a missing one |
 | `panel/` | `playhead-stays-out.md` | The frame is not a setting, so the panel never moves it |
 | | `properties-tab.md` | Energies, forces and stresses in the right panel |
 | | `summary-tab.md` | The structure's basic numbers as tables: atoms, the element table, the cell, energy and the stress tensor |

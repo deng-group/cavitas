@@ -74,6 +74,9 @@ class RegionDraw {
   private readonly weights = new Float64Array(4);
   /** The fade eased between, and when: arriving from 0 to 1, leaving back to 0. */
   private motion: { from: number; to: number; began: number; duration: number; done?: () => void } | null = null;
+  /** Its own fade, arriving or leaving, and the factor a pass loop lays over every set (`RegionStage.dim`). */
+  private own = 1;
+  private dimmed = 1;
 
   constructor(public volume: RegionVolume, values: Partial<SceneUniforms>, skip: SurfaceSlots | null = null) {
     this.material = regionMaterial(values, volume.matrix, skip);
@@ -294,7 +297,8 @@ class RegionDraw {
   /** Fade the regions from `from` to `to` (0 none, 1 whole) over `duration` ms, then call `done`. */
   ease(from: number, to: number, now: number, duration: number, done?: () => void): void {
     this.motion = duration > 0 ? { from, to, began: now, duration, done } : null;
-    this.material.uniforms.regionFade.value = duration > 0 ? from : to;
+    this.own = duration > 0 ? from : to;
+    this.writeFade();
     if (duration <= 0) done?.();
   }
 
@@ -304,11 +308,27 @@ class RegionDraw {
     if (!motion) return false;
     const share = Math.min(1, (now - motion.began) / motion.duration);
     const eased = share * share * (3 - 2 * share);
-    this.material.uniforms.regionFade.value = motion.from + (motion.to - motion.from) * eased;
+    this.own = motion.from + (motion.to - motion.from) * eased;
+    this.writeFade();
     if (share < 1) return true;
     this.motion = null;
     motion.done?.();
     return false;
+  }
+
+  /** How far in this set is of its own, before a pass loop's factor. */
+  get fade(): number {
+    return this.own;
+  }
+
+  /** Lay a pass loop's factor over this set's own fade. */
+  dim(value: number): void {
+    this.dimmed = value;
+    this.writeFade();
+  }
+
+  private writeFade(): void {
+    this.material.uniforms.regionFade.value = this.own * this.dimmed;
   }
 
   dispose(): void {
@@ -339,6 +359,8 @@ export class RegionStage {
     curve: (phase: number) => number } | null = null;
   private frame: [number, number, number] = [0, 0, 0];
   private running = 0;
+  /** A pass loop's factor over every set (`viewer/pass-fade.ts`); 1 when no pass is fading. */
+  private dimmed = 1;
   private readonly listeners = new Set<() => void>();
   /** The outline of every set of regions on screen, one pass for the viewer (`gl/region-outline.ts`). */
   private readonly outline = new RegionOutlinePass();
@@ -377,7 +399,7 @@ export class RegionStage {
       const { target, values: landing } = this.stepping;
       this.stepping = null;
       this.current?.dispose();
-      this.current = new RegionDraw(target, landing, this.outline.slots);
+      this.current = this.made(new RegionDraw(target, landing, this.outline.slots));
       this.current.place(...this.frame);
       this.current.ease(1, 1, now, 0);
     }
@@ -390,15 +412,16 @@ export class RegionStage {
     if (this.current) {
       const going = this.current;
       this.leaving.push(going);
-      going.ease(going.material.uniforms.regionFade.value as number, 0, now, duration, () => {
+      going.ease(going.fade, 0, now, this.dimmed < 1 ? 0 : duration, () => {
         this.leaving = this.leaving.filter((one) => one !== going);
         going.dispose();
         this.outlined();
       });
     }
-    this.current = volume ? new RegionDraw(volume, values, this.outline.slots) : null;
+    this.current = volume ? this.made(new RegionDraw(volume, values, this.outline.slots)) : null;
     this.current?.place(...this.frame);
-    this.current?.ease(0, 1, now, duration);
+    // While a pass loop holds the display faded, a new set comes in at once: the loop's fade is what reveals it.
+    this.current?.ease(0, 1, now, this.dimmed < 1 ? 0 : duration);
     this.outlined();
       for (const listener of this.listeners) listener();
     this.animate();
@@ -420,7 +443,7 @@ export class RegionStage {
       return;
     }
     const now = performance.now();
-    const moving = new RegionDraw({ ...volume, frames: [from, to], direct: true }, values, this.outline.slots);
+    const moving = this.made(new RegionDraw({ ...volume, frames: [from, to], direct: true }, values, this.outline.slots));
     moving.place(0, 1, 0);
     moving.ease(1, 1, now, 0);
     this.current?.dispose();
@@ -429,6 +452,19 @@ export class RegionStage {
     this.outlined();
       for (const listener of this.listeners) listener();
     this.animate();
+  }
+
+  /** Lay a pass loop's fade over every set on screen and every set to come: 1 is none. */
+  dim(value: number): void {
+    if (value === this.dimmed) return;
+    this.dimmed = value;
+    for (const draw of [...this.leaving, ...(this.current ? [this.current] : [])]) draw.dim(value);
+    this.redraw();
+  }
+
+  private made(draw: RegionDraw): RegionDraw {
+    draw.dim(this.dimmed);
+    return draw;
   }
 
   place(from: number, to: number, phase: number): void {
@@ -444,7 +480,7 @@ export class RegionStage {
     this.current.place(0, 1, stepping.curve(share));
     if (share < 1) return true;
     this.stepping = null;
-    const landed = new RegionDraw(stepping.target, stepping.values, this.outline.slots);
+    const landed = this.made(new RegionDraw(stepping.target, stepping.values, this.outline.slots));
     landed.place(...this.frame);
     landed.ease(1, 1, now, 0);
     this.current.dispose();

@@ -14,7 +14,7 @@
 - Replacing a packed frame releases its internally held float mirror. Other frames, staging, handover and GPU-ring
   readiness continue to use packed bytes; CPU readback does not force unrelated slots to materialize.
 - WebGL and the general WebGPU path keep their upload/decode fallbacks, but from 2026-11-29 (`spec/rendering/md60.md`,
-  `doc/06`) a packed frame's texture reserves no float array there either: `floatsOf` makes it when WebGL or a CPU
+  the second implementation log) a packed frame's texture reserves no float array there either: `floatsOf` makes it when WebGL or a CPU
   reader first wants the floats, and the texture keeps it for later frames; WebGPU's mirror is sized by the texture.
 - Allocation capacity and resident memory are measured separately. Reduced reservation alone does not establish
   that the 2 GB renderer target is met; full playback residency and speed require controlled GPU measurement.

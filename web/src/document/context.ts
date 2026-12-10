@@ -49,19 +49,19 @@ function envelopeIn(context: PeriodicContext): Envelope {
   };
 }
 
-/**
- * Whether periodic context may be drawn for this scene at all.
- *
- * Only a sequence of frames has it: a single frame opens with it off and its switch greyed (user, 2026-11-06:
- * "single frame periodic context default off with switch disabled"). The setting itself is left as it is, so a
- * trajectory opened afterwards keeps the person's choice; every reader asks `contextShown` instead of the setting.
- */
-export function contextAllowed(document: { frames?: { count: number }; periodicContext?: { id: string } }): boolean {
+type ContextDocument = { frames?: { count: number }; periodicContext?: { id: string } };
+
+/** Whether the scene is a sequence of more than one frame, whose periodic context covers the run. */
+export function isSequence(document: ContextDocument): boolean {
   // A run's context is laid out for the run (its id names the band of frames); a still structure's is "single".
   return (document.frames?.count ?? 1) > 1 || (document.periodicContext !== undefined && document.periodicContext.id !== "single");
 }
 
-/** Periodic context as drawn: the setting, and only on a scene of more than one frame. */
-export function contextShown(settings: { showPeriodicContext: boolean }, document: { frames?: { count: number }; periodicContext?: { id: string } }): boolean {
-  return settings.showPeriodicContext && contextAllowed(document);
+/**
+ * Periodic context as drawn. A sequence's is the setting. A single frame has no run for "auto" to cover, so its periodic
+ * context is the padding copies of "manual" coverage alone (user, 2026-12-07: periodic context for single structures,
+ * with guests left out; before, a single frame had none, user 2026-11-06). Its switch, turned on, asks for "manual".
+ */
+export function contextShown(settings: { showPeriodicContext: boolean; periodicContext: "auto" | "manual" }, document: ContextDocument): boolean {
+  return settings.showPeriodicContext && (isSequence(document) || settings.periodicContext === "manual");
 }

@@ -9,6 +9,8 @@
  * another origin open a device of their own, as before.
  */
 
+import { browserGpu } from "./backend-choice";
+
 const KEY = "__cavitasGpuDevice";
 const VERSION = 1;
 
@@ -27,7 +29,7 @@ export interface Opened {
 }
 
 const open = async (): Promise<{ adapter: GPUAdapter; device: GPUDevice } | null> => {
-  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+  const adapter = await browserGpu()?.requestAdapter({ powerPreference: "high-performance" });
   if (!adapter) return null;
   const stamped = adapter.features.has("timestamp-query");
   const exactStencil = adapter.features.has("depth32float-stencil8");

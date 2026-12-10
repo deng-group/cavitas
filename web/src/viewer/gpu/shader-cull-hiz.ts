@@ -7,7 +7,7 @@
  * farthest depth under it, so a row passed over at any level has no pixel that shows: culled equals whole whatever the
  * settings, which trade only how many hidden rows are kept against how long a row is tested.
  * The walk (`keptWalk`, `gpu/shader-cull.ts`) stays the default: on the Iris Xe at the governor's floor share the descent
- * cost more than it saved (step 8 of `doc/04_md60-implementation-log.md`). `window.__CAVITAS_HIZ_CULL__`, read once at
+ * cost more than it saved (step 8 of the implementation log, a research note kept outside the repository). `window.__CAVITAS_HIZ_CULL__`, read once at
  * boot: `true` tests by the descent, an object `{ depth, small, reads }` by the descent with those settings.
  */
 import { htmlBoot } from "../../state/html-boot";

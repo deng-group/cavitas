@@ -1,4 +1,5 @@
 import { haloOf, PRINTED, type LabelMark, type LabelRun, type LabelSpec, type Measured } from "./labels";
+import type { Point } from "./label-geometry";
 
 /**
  * Text labels measured and inked onto a captured picture.
@@ -9,7 +10,7 @@ import { haloOf, PRINTED, type LabelMark, type LabelRun, type LabelSpec, type Me
  * its outline, so it reads over whatever atom it crosses; every halo of a
  * label is laid before any of its ink, so no run's halo bites into its
  * neighbour. A leader is a plain line, 0.75 px at 12 px type, with a halo of
- * its own.
+ * its own; a callout's to a bare point ends on a dot 2 px across at 12 px.
  *
  * A text with a `\n` is set in lines, each centred across the widest, one
  * line under the next at 1.2 em or further where a script reaches (`layoutLines`).
@@ -21,6 +22,8 @@ const DESCENT = 0.24;
 /** The middle of the main text above the baseline, in em: where a side label is centred on its group. */
 const MIDDLE = 0.36;
 const LEADER = 0.75 / 12;
+/** The radius of the dot at a bare point a callout names, in em. */
+const POINTER = 2 / 12;
 /** The distance from one line's baseline to the next, in em, unless their scripts need more. */
 const PITCH = 1.2;
 
@@ -161,25 +164,7 @@ export function paintLabels(
     const size = label.spec.size;
     const halo = haloOf(label.spec);
     const behind = groundOf(label.spec, ground);
-    painter.save();
-    painter.lineJoin = "round";
-    painter.lineCap = "round";
-    if (label.leader) {
-      const [[x0, y0], [x1, y1]] = label.leader;
-      const line = new Path2D();
-      line.moveTo(x0 * pixels, y0 * pixels);
-      line.lineTo(x1 * pixels, y1 * pixels);
-      const width = LEADER * size * pixels;
-      if (behind) {
-        painter.strokeStyle = behind;
-        painter.lineWidth = width + 2 * halo * size * pixels;
-        painter.stroke(line);
-      }
-      painter.strokeStyle = color;
-      painter.lineWidth = width;
-      painter.stroke(line);
-    }
-    painter.restore();
+    if (label.leader) paintLeader(painter, label.leader, label.pointer, { pixels, size, color, ground: behind, halo });
     inkRuns(painter, label.spec.runs, {
       left: label.box.left * pixels,
       baseline: (label.box.top + label.baseline) * pixels,
@@ -191,6 +176,45 @@ export function paintLabels(
       halo,
     });
   }
+}
+
+/**
+ * A leader in `color`, `LEADER` em wide at type `size`, over a border in `ground` reaching `halo` em beyond it (none when
+ * `ground` is null), and the dot at `pointer` when it names a bare point.
+ */
+export function paintLeader(
+  painter: CanvasRenderingContext2D,
+  [[x0, y0], [x1, y1]]: [Point, Point],
+  pointer: Point | null,
+  { pixels, size, color, ground, halo }: { pixels: number; size: number; color: string; ground: string | null; halo: number },
+): void {
+  const line = new Path2D();
+  line.moveTo(x0 * pixels, y0 * pixels);
+  line.lineTo(x1 * pixels, y1 * pixels);
+  const dot = new Path2D();
+  if (pointer) dot.arc(pointer[0] * pixels, pointer[1] * pixels, POINTER * size * pixels, 0, 2 * Math.PI);
+  const width = LEADER * size * pixels;
+  const border = 2 * halo * size * pixels;
+  painter.save();
+  painter.lineJoin = "round";
+  painter.lineCap = "round";
+  if (ground) {
+    painter.strokeStyle = ground;
+    painter.lineWidth = width + border;
+    painter.stroke(line);
+    if (pointer) {
+      painter.lineWidth = border;
+      painter.stroke(dot);
+    }
+  }
+  painter.strokeStyle = color;
+  painter.lineWidth = width;
+  painter.stroke(line);
+  if (pointer) {
+    painter.fillStyle = color;
+    painter.fill(dot);
+  }
+  painter.restore();
 }
 
 /** The colour of a label's border: its own `halo`, or else white on a cavity's text and the picture's ground on the rest; null for none. */

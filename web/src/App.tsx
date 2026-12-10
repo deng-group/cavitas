@@ -41,6 +41,7 @@ export function App() {
   const runtime = useRuntime();
   const handle = useViewerHandle();
   const background = useScene((state) => state.settings.background);
+  const ground = useScene((state) => (state.settings.showBackground ? state.settings.background : "transparent"));
   const chrome = useMemo(() => adaptiveChrome(background), [background]);
   const immersive = useImmersive((state) => immersiveClasses(state));
   // A split's panes answer to their page's own quiet mode, which brings every pane's controls back together.
@@ -73,7 +74,7 @@ export function App() {
     // The canvas colour too: whatever shows behind the scene for a frame, while
     // the drawing buffer catches up with a host that just grew, is the scene's
     // own background rather than the theme's white.
-    for (const [name, value] of Object.entries({ ...chrome.variables, "--color-canvas": background })) {
+    for (const [name, value] of Object.entries({ ...chrome.variables, "--color-canvas": ground })) {
       previous.set(name, root.style.getPropertyValue(name));
       root.style.setProperty(name, value);
     }
@@ -86,7 +87,7 @@ export function App() {
         else root.style.removeProperty(name);
       }
     };
-  }, [chrome.appearance, chrome.variables, background]);
+  }, [chrome.appearance, chrome.variables, ground]);
 
   // A window dragged narrower than the surfaces that are open have room for
   // gives the scene back rather than leaving the picture under a pane. They

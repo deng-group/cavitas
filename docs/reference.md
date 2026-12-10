@@ -23,7 +23,7 @@ your notebook stack updates. It draws inline in classic Jupyter, JupyterLab, VS
 Code notebooks and Colab, in a browser popup from a plain script, and over an
 SSH tunnel from a compute server — see [Viewing from another
 machine](#viewing-from-another-machine) for the worked example. Installing the
-package is the whole installation: `pip install "cavitas[viewer,widget]"` (from a
+package is the whole installation: `pip install cavitas`, with the extras `viewer` and `widget` for the full notebook panel (from a
 checkout, `pip install -e ".[viewer,widget]"`). Two optional openers, under
 `web/extensions/`, open a structure or trajectory file by double-click: one in
 JupyterLab's file browser, one as a VS Code editor.
@@ -76,7 +76,7 @@ This file is the long reference.
 
 ## What you need
 
-- Python 3.11 or 3.12
+- Python 3.11 or newer
 - A periodic framework readable by pymatgen, normally a CIF
 - A rigid guest from ASE's molecule collection, an XYZ/CIF file, or `ase.Atoms`
 - A framework, either empty or with finite guest molecules that can be detected
@@ -323,6 +323,27 @@ screen too narrow to hold both it starts collapsed so the scene is what opens;
 where a floating panel would take more than 45% of the viewer's width or need
 more than 85% of its height, it opens as the whole viewer rather than a card;
 `panel_open=True` overrides that as it does anywhere else.
+
+**The scene stands beside the open panel.** Opening the panel glides the
+picture into the free space left of it, smaller where that space is narrower
+than it is tall, and closing it glides the picture back; a page that opens with
+its panel shows the structure beside it from the start. Only the picture moves:
+the camera, `camera_angles`, `camera_offset`, `camera_zoom` and the Scene app's
+fields stay as they are, a pan made meanwhile stays, and a saved picture
+(Save PNG, `capture`, `save_frames`) carries no room for the panel.
+`frame_beside_panel=False` lets the panel float over the scene instead.
+
+**The panel can open on a page.** It opens where it was last left, or on its
+home screen; `panel_place="properties"` opens it on that page instead, on every
+run, as a `title=` outranks a remembered caption. It takes `"home"`,
+`"cavities"`, `"structure"`, `"selection"`, `"summary"`, `"properties"`,
+`"scene"`, `"export"`, `"settings"` and the pages under Settings,
+`"preferences"`, `"interaction"`, `"cache"` and `"widgets"`, and it opens the
+panel, so it needs no `panel_open=True` (and refuses `panel_open=False`). Any
+other spelling is refused with the accepted ones, and so is `"properties"` on a
+view that carries no per-frame energies, forces or stresses. A split's panes
+each take their own. On an exported page, `window.cavitas.setPanel(true,
+"properties")` does the same.
 
 The button immediately left of the panel control opens the current scene in a
 separate synchronized browser window. It starts turned to the camera angles of
@@ -2703,6 +2724,14 @@ pressing for. The other two are named in the call:
 `playback_mode="ping-pong"` walks `1 … n … 1` without inventing an endpoint
 outside the sequence.
 
+**A loop can play as passes.** `loop_rest=(1.2, 1.8)` holds the first and the
+last frame of each pass, `loop_fade=0.7` fades the guests, their edges and the
+cavity display in at a pass's start and out at its end, `loop_ease=True`
+crosses the frames as one glide eased at both ends, and `loop_cycle=[...]`
+applies one dict of figure settings (`show_cavities`, `cavity_mode`, ...) a
+pass while faded. They play on the clock the play button drives, so the button
+shows them playing and pauses them; see `spec/rendering/pass-loop.md`.
+
 **A rate the renderer cannot meet drops frames rather than stretching the
 sequence**, so a hundred frames at ten a second take ten seconds on any machine,
 which is the convention NGL, VMD and PyMOL all use. The popover says the rate
@@ -3126,7 +3155,8 @@ other way: the scene and the orientation gizmo stay, and every control goes.
 The page also carries a small named handle for a driver of your own —
 `window.cavitas` with `frames`, `members`, `setFrame`, `setMember`, `setPanel`,
 `setList`, `setChrome`, `caption`, `capture` and `settled` — so an external recorder does
-not have to guess at selectors. `await window.cavitas.settled()` resolves once the
+not have to guess at selectors. `setPanel(open, place)` takes the places
+`panel_place=` takes, and `"cloud"`. `await window.cavitas.settled()` resolves once the
 picture has stopped changing (the scene built and framed, its programs compiled,
 nothing drawn for a few frames), which is what `save_frames`, `save_movie` and
 `save_trace` wait on before a capture instead of a fixed pause.
@@ -3344,11 +3374,12 @@ and `View` take the same five, and the panel sets the same things:
 | `light` | `(24, 30)`: degrees right and up, from the camera | |
 | `theme` | `"light"`, `"dark"`, `"print"`: colours written once; keywords beside it win | |
 | `size` | `(1280, 960)` pixels | `"85mm"` or `("85mm", "60mm")` with `dpi=600` |
+| `length_scale` | `40` canvas pixels to the ångström | `"2mm"`, `"0.2cm"`, `"0.08in"` or `"5.7pt"` with `dpi=600`: one ångström's printed length, in place of the zoom |
 | `margin` | `8`: pixels around a cropped picture | |
 | `center_box` | `True`: equal blank space left and right of the lattice box in a cropped picture | |
 
-A picture draws the structure at half the fitted size unless `camera_zoom=` says
-otherwise, so the title and the axis display stand in proportion; in a cropped
+A picture draws the structure at half the fitted size unless `camera_zoom=` or
+`length_scale=` says otherwise, so the title and the axis display stand in proportion; in a cropped
 picture the axis display stands past that corner of the structure, clear of every
 atom. An axis seen end on is drawn ⊙ (out of the page) or ⊗ (into it).
 
@@ -3947,8 +3978,11 @@ reports only its total says nothing about which plate somebody is waiting for.
 
 ## Public API
 
-Everything importable from `cavitas`. Anything not listed here is internal, and
-may move without notice.
+Everything importable from `cavitas`, and from the subpackages `cavitas.agent`, `cavitas.cavity`, `cavitas.checks`,
+`cavitas.export`, `cavitas.figures`, `cavitas.settings` and `cavitas.studio`. Anything not listed here is internal, and
+may move without notice. The tables below group the names by task; [Every name,
+alphabetised](#every-name-alphabetised) defines each one: its signature, what it returns and what it refuses. The
+shell verbs and the page's `window.cavitas` handle are defined in [docs/agent.md](agent.md#every-verb).
 
 **Describing a store**
 
@@ -3964,10 +3998,11 @@ may move without notice.
 | --- | --- |
 | `scan_tolerances` | One search per structure, then the cavity grouping recomputed at every tolerance on a ladder |
 | `ToleranceRow` | One structure at one tolerance: its space group, family sizes and the labels that tolerance would write |
-| `TOLERANCES` | The ladder scanned by default |
-| `PANEL_TOLERANCES` | That ladder with one looser rung, which is what a scene carries for its panel |
-| `grouping_ladder` | Every rung's grouping of cavities already found, without searching again |
-| `stable_from` | Where each structure's grouping settles: the smallest tolerance whose answer holds to the top |
+| `cavity.TOLERANCES` | The ladder scanned by default |
+| `cavity.PANEL_TOLERANCES` | That ladder with one looser rung, which is what a scene carries for its panel |
+| `cavity.grouping_ladder` | Every rung's grouping of cavities already found, without searching again |
+| `cavity.stable_from` | Where each structure's grouping settles: the smallest tolerance whose answer holds to the top |
+| `cavity.scan_structure` | One structure at every tolerance on the ladder |
 | `draw_tolerances` | The plate over those rows, with `tolerance.csv` and `tolerance.json` beside it |
 | `Scanned` | What the scan found and where the plate went; its `repr` is the sentence to pass on |
 
@@ -4063,8 +4098,15 @@ may move without notice.
 | --- | --- |
 | `show` | The one verb: a structure, a set of them, or a sequence of frames |
 | `View` | The prepared scene returned by `show` and constructed directly for deferred delivery |
+| `save_frames` | Write each frame as a still figure, as the panel's Export tab does |
 | `save_movie` | Write a sequence as a GIF, a video, or numbered frames |
 | `save_trace` | Write a whole band as one still: what moved, stacked in place |
+| `trace_band` | Draw a band as one still at the poses a reader can tell apart, choosing them for you |
+| `read_band` | A band's images, a directory of `NN.cif` or a list, read as one sequence |
+| `band_body` | The molecule a band's poses are judged on |
+| `band_poses` | The frames whose molecule stands clear of the last one drawn |
+| `snap_camera` | The camera angles of the nearest look straight down an axis |
+| `stills` | One page held open for as many pictures as a script takes of it |
 | `save_axes` | Write the axis display alone, as a key for figures drawn without it |
 | `check_capture` | Time each step of one picture and measure how far faster variants (`antialias=False`, opaque) are from the reference |
 
@@ -4092,6 +4134,7 @@ may move without notice.
 | `show` | Build and deliver a `View` in one call |
 | `Split` | Several views side by side, on one playhead; `show=` picks the panes drawn at first, `align=` places a pane's frames on the playhead, `distribute=` spreads them (`"leading"` or `"normalize"`) |
 | `Trajectory` | A structure and a `(frames, sites, 3)` coordinate array (a memmap will do), shown as its frames with bonds perceived once |
+| `Controls` | A page with no structure that plays, steps and turns every page of a link group |
 | `embed_features` | What a small sealed embed (`View.embed`, `View.embed_parts`) can carry: each feature's characters, what it needs and when `features="auto"` takes it |
 
 **The viewer's parts, from `cavitas.studio`**
@@ -4108,6 +4151,2622 @@ of them.
 | `PanelTransport` | The interface a channel back from the panel implements |
 | `SequenceCutWarning` | Raised when a set handed over as one sequence is drawn as several |
 | `trace_document` | The scene `save_trace` draws, as a document, for `show` or a scene file |
+| `build_scene_document` | One structure, its cavities and guests, as the scene document a page draws |
+| `scene_page` | One scene document inside the built application, as a page |
+
+**The cavity engine, from `cavitas.cavity`** ([cavity-component.md](cavity-component.md))
+
+| Name | What it is |
+| --- | --- |
+| `from_ase` | The map of an ASE `Atoms` object's framework: its widest points and the windows between them |
+| `Map` | The same from a cell, fractional coordinates and atomic numbers |
+| `cavities` | Cut a map at a probe, depth and separation into cavities |
+| `Cavities` | What that cut gives: the table, the windows, the grid labels, one sphere per cavity |
+| `batch` | The cavities of every frame of a run, in parallel |
+| `ase_frames` | Frames from ASE `Atoms` objects, with the same guest atoms left out of every one |
+| `Policy` | The constants that decide what a map is |
+
+**Checks, from `cavitas.checks`** ([agent.md](agent.md))
+
+| Name | What it is |
+| --- | --- |
+| `run` | Every chosen check on every frame a view carries |
+| `run_checks` | The same on symbols, a lattice and frames of coordinates |
+| `check_structure` | The same on one pymatgen `Structure` |
+| `CHECKS` | The nine checks by name |
+| `Check` | One of them |
+| `Finding` | One thing a check found, with the atoms that show it |
+| `CheckPolicy` | Every check's thresholds, as a versioned, content-hashed record |
+| `DEFAULT_POLICY` | The thresholds used unless a policy is given |
+
+**The agent channel, from `cavitas.agent`** ([agent.md](agent.md))
+
+| Name | What it is |
+| --- | --- |
+| `ViewAgent` | The message set `view.agent` returns |
+| `agent_of` | A view's one channel |
+| `Selection` | One atom as it crosses the channel: run, frame, site, image |
+| `Refused` | The error the channel raises: what was missing and the command that supplies it |
+| `run_id` | The `RunId` of a run's inputs |
+
+**The corpus export, from `cavitas.export`** ([Exporting a corpus](#exporting-a-corpus))
+
+| Name | What it is |
+| --- | --- |
+| `export` | Export every structure of a corpus and write the store |
+| `plan_for` | An export plan for a guest, with the search sized to it |
+| `ExportPlan` | Everything besides the structure that decides a record |
+| `ExportReport` | What the export did |
+| `Outcome` | What became of one structure |
+| `StructureBytes` | One structure as the bytes it came in, with its name |
+| `read_directory` | Every matching structure file under a directory |
+| `read_jsonl` | Every record of a `poses.jsonl` |
+| `structure_format` | The format that reads a path |
+| `materialise_documents` | One `<stem>.guest_pose.json` per structure, for `optimade-maker` |
+| `chemiscope_input` | The records as a chemiscope input |
+
+**Settings, from `cavitas.settings`** ([settings.md](settings.md))
+
+| Name | What it is |
+| --- | --- |
+| `check`, `check_value` | A change checked against the declaration, refused whole naming every bad key |
+| `Checked`, `Refusal`, `SettingsRefused` | What a check returns and raises |
+| `keys`, `defaults`, `schema`, `SCHEMA_PATH` | The declared settings, their opening values and the built declaration |
+| `is_setting`, `python_name`, `by_python_name` | A setting's name and its Python keyword |
+| `scope`, `place`, `travels`, `travelling_keys` | Where a setting lives and whether it crosses a link |
+| `Ledger`, `Clock`, `MergeReport`, `stamp_key`, `byline` | Who changed what, and newest-wins merging across a link |
+
+`cavitas.figures.default` is the presentation every plate reads, at its built-in values.
+
+### Every name, alphabetised
+
+One entry per name: its signature with every parameter's type and default, what it does, what it returns, and what
+it refuses. A name written `sub.name` is imported from that subpackage (`from cavitas import cavity`, then
+`cavity.from_ase(...)`); every other name is imported from `cavitas`. A class's constructor takes its fields, in the
+order shown; its table lists its public methods and properties. Rows that begin "Called by the server a served page
+talks to" are the routes a page's requests arrive on, public so a transport can bind them, and not meant to be called
+by hand. `tests/test_docs_coverage.py` fails when a public name, member or parameter has no entry here.
+
+#### `active_directions`
+
+```python
+active_directions(
+    point: np.ndarray,
+    atom_coords: np.ndarray,
+    atom_radii: np.ndarray,
+    tolerance: float,
+) -> tuple[float, np.ndarray]
+```
+
+Clearance at `point` and unit vectors towards the atoms attaining it.
+
+`point` and `atom_coords` are Cartesian. `tolerance` widens the active set to absorb the numerical spread of a degenerate tangency; the verdict is insensitive to it over at least 0.001 to 0.05 A. Returns `tuple[float, np.ndarray]`.
+
+#### `adjust_guest`
+
+```python
+adjust_guest(
+    structure: Any,
+    cavity: str,
+    *,
+    angles: Sequence[float] = (0.0, 0.0, 0.0),
+    shift: Sequence[float] = (0.0, 0.0, 0.0),
+    cavities: Iterable[Cavity] = (),
+    guests: Iterable[ExistingGuest] | None = None,
+    bonding: Bonding | str | None = None,
+    bonds: Iterable[Bond] | None = None,
+    cavity_distance: float | None = None,
+) -> Any
+```
+
+Turn and move the guest already sitting in one cavity.
+
+This is what the panel's pose fields do, said in Python: `angles` is an extrinsic x-y-z triple in degrees about the guest's own centre of mass, and `shift` moves that centre from the cavity's, in angstroms. Both are measured from the structure as it arrived, so `angles=(0, 0, 0)` and `shift=(0, 0, 0)` return exactly the file that was read.
+
+The guest is named by its cavity, which means the cavities have to be the ones its labels came from — pass the analysis the panel was built with. A fresh structure is returned; the one handed in is not touched.
+
+Refuses: `KeyError` no guest sits in cavity {cavity}; the structure's guests sit in: {named}.
+
+#### `agent.agent_of`
+
+```python
+agent.agent_of(view: Any) -> ViewAgent
+```
+
+The view's one channel, made the first time it is asked for. Returns `ViewAgent`.
+
+#### `agent.Refused`
+
+```python
+agent.Refused(missing: str, fix: str)
+```
+
+The one error the agent channel raises: `missing` says what was missing and `fix` the command that supplies it. Its text is `"{missing}. Fix: {fix}"`; the shell prints the two as `cavitas VERB: missing` and `  fix: ...` on stderr and exits 2.
+
+| Member | What it does |
+| --- | --- |
+| `agent.Refused.to_json()` | The refusal as the channel answers it: `{"ok": False, "error": missing, "fix": fix}`. Returns `dict[str, Any]`. |
+
+#### `agent.run_id`
+
+```python
+agent.run_id(inputs: Iterable[tuple[str, int]]) -> str
+```
+
+The RunId over `(sha256 hex, byte length)` of each input, in order: the stream store's own formula. Returns `str`.
+
+#### `agent.Selection`
+
+```python
+agent.Selection(run: str, frame: int, site: int, image: tuple[int, int, int] = (0, 0, 0))
+```
+
+One atom as it crosses the agent channel: the run's `RunId` (the SHA-256 of the bytes the view was read from), the 0-based `frame`, the 0-based `site` in the file's own order, and the periodic copy `image`, in whole lattice vectors from the home cell. On the command line it is written `SITE[@FRAME][+i,j,k]`.
+
+| Member | What it does |
+| --- | --- |
+| `agent.Selection.from_json(record)` | A selection from `{"run", "frame", "site", "image"}`; `image` defaults to the home cell. Returns `Selection`. Refuses: `ValueError` a selection's image is three whole lattice vectors; not {record.get('image')}. |
+| `agent.Selection.to_json()` | `{"run": RunId, "frame": F, "site": S, "image": [i, j, k]}`. Returns `dict[str, Any]`. |
+
+#### `agent.ViewAgent`
+
+```python
+agent.ViewAgent(view: Any)
+```
+
+The agent channel's message set for one view (`docs/agent.md`); `view.agent` returns the view's one instance. The shell verbs send the same messages. Inside a running notebook cell, `set`, `show` and `annotate` are queued until the cell ends, and `state`, `covering`, `capture` and `signoff` are refused: run those from a shell.
+
+| Member | What it does |
+| --- | --- |
+| `view.agent.annotate(**marks)` | Arrows, text and atom text, as `arrows=`, `text=` and `atom_text=` take them, on every picture. Returns `dict[str, Any]`. |
+| `view.agent.answer(message)` | Called by the server a served page talks to, not by hand: take one message from a page and say what it gets back. Returns `dict[str, Any]`. |
+| `view.agent.call(method, params)` | One message of the set by its name, as the shell sends it. |
+| `view.agent.capture(size=None)` | The view as its page holds it (camera, settings, picked atoms and marks), drawn exactly at `size` CSS pixels (default 1200 x 900) as opaque PNG bytes. Needs playwright and its Chromium. Returns `bytes`. |
+| `view.agent.checks(names=None)` | Run `cavitas.checks.run` on the view, every check or the `names` given, and keep the findings for the next `signoff`. Each finding is `{check, severity, message, evidence: [Selection]}`. Returns `list[dict[str, Any]]`. |
+| `view.agent.covering(target, margin=0, margin_angstrom=0)` | What stands in front of `target` on the page now, measured against its camera, canvas and drawn scene (`spec/figure/covering.md`): the same result `cavitas.covering` works out without a browser. Returns `dict[str, Any]`. |
+| `view.agent.describe()` | The view as `cavitas viewing` lists it: `view` id, `title`, `run`, `frames`, `sites`, and each open page with its channel and how long since it was heard. Returns `dict[str, Any]`. |
+| `view.agent.keywords()` | Every keyword `set` takes, as the page declares it: name, kind, type, default and help. Returns `list[dict[str, Any]]`. |
+| `view.agent.layers(operation, id, description=None, patch=None)` | Set, atomically update or remove a public engine layer in this view. Returns `dict[str, Any]`. |
+| `view.agent.run` | The view's `RunId`: the SHA-256 over the bytes it was read from. Returns `str`. |
+| `view.agent.selection()` | The atoms the human picked last, as the page told it. Returns `list[Selection]`. |
+| `view.agent.send(method, params, timeout=10.0)` | Hand one command to the view's open pages and return the first reply, waiting at most `timeout` seconds. Returns `dict[str, Any]`. Refuses: `Refused` no page of view {self.view.instance_id} is open; `Refused` a notebook frame answers only after the running cell ends. |
+| `view.agent.set(frame=None, camera=None, settings=None, options=None, **keywords)` | Move the playhead, the camera (`angles`, `offset`, `zoom`) or settings, as a hand would. `options` and any other keyword are `View`'s own typed keywords, by the same names (`set(stick_radius=0.2, cavity_overrides={"A": {"color": "#c33"}}, camera_view="z")`): the page checks every one before applying any, and refuses a name or value it does not take (`keywords()` lists them). Returns `dict[str, Any]`. Refuses: `Refused` view.set was given nothing to set; `Refused` no setting is called {', '.join(unknown)}. |
+| `view.agent.show(selections, mode='highlight')` | Pick these atoms on the page; `frame` also moves the playhead to their frame. A selection is a `Selection`, its JSON, or `"SITE[@FRAME][+i,j,k]"` on this view's run. Returns `dict[str, Any]`. Refuses: `Refused` view.show takes mode {', '.join(SHOW_MODES)}; not {mode}; `Refused` isolate needs the page to hide every atom outside a selection, which it cannot yet; `Refused` these selections name run {foreign[0][:12]}, and this view shows run {self.run[:12]}. |
+| `view.agent.signoff(decision, note='', out=None)` | Write a JSON record of who decided what, when, about which run, looking at which view and having seen which findings. `out` is the file; else `$CAVITAS_SIGNOFFS`, `cavitas.json`'s `"signoffs"`, or `./cavitas-signoffs`. Returns `{"path", "record"}`. |
+| `view.agent.state()` | The frame, camera, settings that differ from the defaults, selection and frame card the page holds. Returns `dict[str, Any]`. |
+| `view.agent.view` | The `View` this channel speaks for. Refuses: `Refused` the view this channel spoke for has been closed. |
+
+#### `analyze_cavities`
+
+```python
+analyze_cavities(
+    structure: Any,
+    *,
+    top_k: int | None = 3,
+    excluded_indices: Iterable[int] = (),
+    auto_exclude_guests: bool = False,
+    bonding: Bonding | str | None = None,
+    bonds: Iterable[Bond] | None = None,
+    guest: str | None = None,
+    min_radius: float | None = None,
+    min_separation: float = 2.0,
+    plane: str | None = None,
+    plane_position: float = 0.0,
+    plane_tolerance: float = 0.3,
+    refine: bool = True,
+    require_maximum: bool = True,
+    stationarity_tolerance: float = 0.01,
+    backend: str = 'native',
+    label_symprec: float = 0.01,
+    label_position_tolerance: float = 0.1,
+    label_angle_symprec: float = 5.0,
+    check_hydrogens: bool = True,
+    accuracy: str = 'exact',
+    narrowing: float = 0.4,
+    region_probe: float | None = None,
+    radii: str = 'pymatgen',
+    depth: float | None = None,
+    separation: float | None = None,
+) -> CavityAnalysis
+```
+
+Find cavities once and return a reusable, provenance-carrying result.
+
+`check_hydrogens` looks at the X–H distances before searching and warns when they cluster on their X-ray values, because a riding-model hydrogen leaves every radius this returns too large in the same direction. It is a warning about the input and not a property of the search, so it is not part of `CavitySearchSettings` and does not change what is found. See `cavitas.hydrogen`.
+
+`accuracy` is `"exact"`, `"medium"` or `"low"`; see `CavitySearchSettings.accuracy`. `narrowing` and `region_probe` tune what is one cavity and how far its region reaches; see `CavitySearchSettings.narrowing` and `CavitySearchSettings.region_probe`. Returns `CavityAnalysis`.
+
+#### `ascent_score`
+
+```python
+ascent_score(directions: np.ndarray) -> float
+```
+
+Largest s admitting a direction v with u_i . v <= -s for every u_i.
+
+A positive value exhibits an ascent direction, so the point is not a local maximum. Zero means the origin is enclosed by the active directions. Returns `float`.
+
+Refuses: `RuntimeError` stationarity test failed to solve: {result.message}.
+
+#### `band_body`
+
+```python
+band_body(frames: FrameSet, share: float = 0.5) -> tuple[int, ...]
+```
+
+The molecule the poses are judged on and stacked from.
+
+The guest, where the frames name one; else the whole molecule holding the atom that travels furthest; else every atom travelling at least `share` of that furthest. Measuring everything that moves instead averages a guest with the framework hydrogens breathing behind it, and a 5.7 angstrom walk then reads as 1.9. Returns `tuple[int, ...]`.
+
+#### `band_poses`
+
+```python
+band_poses(frames: FrameSet, body: Sequence[int], shift: float = 1.2, turn: float = 35.0) -> tuple[int, ...]
+```
+
+The frames whose body stands clear of the last one drawn, both ends included.
+
+A pose is drawn once its centre has moved `shift` angstroms or it has turned `turn` degrees since the last pose drawn. The last frame is always drawn; if it stands too close to the pose before it, it replaces that pose. Returns `tuple[int, ...]`.
+
+#### `BatchCavity`
+
+```python
+BatchCavity(label: str, free_radius: float, admits: bool | None)
+```
+
+One cavity in a `BatchRow`: its `label`, its `free_radius` in Å, and whether the named guest fits (`admits`; `None` when no guest was named).
+
+#### `BatchRow`
+
+```python
+BatchRow(file: str, cavities: tuple[BatchCavity, ...] = (), hydrogen: str = '', error: str = '')
+```
+
+One structure's line of the table, whether or not it could be read.
+
+| Member | What it does |
+| --- | --- |
+| `BatchRow.as_columns()` | This row as the strings the table is written from. Returns `dict[str, str]`. |
+| `BatchRow.status` | `"ok"`, or `"failed"` when the structure could not be read (`error` says why). Returns `str`. |
+
+#### `Bonding`
+
+```python
+Bonding(
+    schema: int = 1,
+    radii: str = 'cordero-2008',
+    scale: float = 1.3,
+    offset: float = 0.0,
+    min_length: float = 0.4,
+    metal_metal: bool = False,
+    pairs: dict[str, float] = {},
+)
+```
+
+One complete and digestible bond-perception decision.
+
+Generated cutoffs are `scale * (radius_a + radius_b) + offset`, floored at `min_length`. An entry in `pairs` is an absolute cutoff in angstroms and wins over that generated value, including for a metal pair. With `metal_metal=False` any other pair of metals has cutoff zero.
+
+Schema zero is reserved for reading recipes written before this object existed. It reproduces their pymatgen hybrid rule and their 3.0 A search cap; new bonding files always use schema one.
+
+| Member | What it does |
+| --- | --- |
+| `Bonding.cutoff(first, second)` | Return this pair's absolute cutoff in angstroms, or zero if excluded. Returns `float`. Refuses: `ValueError` bonding radii {self.radii} have no value for {', '.join(dict.fromkeys(missing))}. |
+| `Bonding.description` | Compact text for provenance displays. Returns `str`. |
+| `Bonding.from_json(text)` | Read and validate one bonding document, refusing unknown fields. Returns `Bonding`. Refuses: `ValueError` a bonding document must be a JSON object; `ValueError` unknown bonding fields: {', '.join(unknown)}. |
+| `Bonding.legacy_pymatgen(*, tolerance=0.2, max_length=3.0)` | The pre-schema pymatgen hybrid rule, only for recipe migration. Returns `Bonding`. Refuses: `ValueError` legacy bond tolerance must not be negative; `ValueError` legacy bond max length must be positive. |
+| `Bonding.max_cutoff(elements=None)` | Largest cutoff for `elements`, derived from this rule itself. Returns `float`. |
+| `Bonding.read(path)` | Read a bonding decision from `path`. Returns `Bonding`. |
+| `Bonding.sha256` | Digest over canonical JSON, independent of mapping insertion order. Returns `str`. |
+| `Bonding.to_dict()` | Plain data in the canonical public schema. Returns `dict[str, Any]`. |
+| `Bonding.to_json(*, indent=2)` | Serialize this decision; compact output is its digest input. Returns `str`. |
+| `Bonding.vesta_2019()` | VESTA's 2019 pair table; unlisted pairs have no practical reach. Returns `Bonding`. |
+
+#### `BONDING_SCHEMA`
+
+The bonding JSON schema version this release writes and reads: `1`.
+
+#### `box_cuts`
+
+```python
+box_cuts(source: Any, box: Any = None, *, frame: int = 0) -> dict[str, Any]
+```
+
+Where a lattice box cuts a structure, without drawing it.
+
+`source` is what `cavitas.View` takes (a structure, a list of frames) or a view. `box` is what `View(box=...)` takes: `None` for the stored cell, `{"corner": (u, v, w)}` (fractional), `{"sites": [i, j]}` (atom indices from 0, standing on the low faces), with `"offset"` (fraction of a cell) and `"tolerance"` (angstroms, default 1). `frame` picks one frame of a sequence.
+
+Returns a dict: `box` (the resolved box and its `corner`); `atoms`, one row per site with the lattice `image` it is drawn in, its `fractional` position there, whether it was `moved` across a face (by the tolerance, or to stand with the rest of its guest molecule) and how far past one it stands (`beyond_A`); `cut`, every drawn bond the box cuts, with both sites, their `images` and the `faces` it leaves by as seen from its first site (`"a+"` past the high face along a); and `summary` counts. Every atom is drawn once, so `atoms` lists every site.
+
+#### `build_recipe`
+
+```python
+build_recipe(
+    result: InsertionResult | MultiInsertionResult,
+    *,
+    guest: str | Path,
+    poses: Mapping[str, Mapping[str, Iterable[float]]] | None = None,
+) -> Recipe
+```
+
+Record what produced `result`, so the same structure can be made again.
+
+The insertion must have been given a `cavitas.CavityAnalysis`: the settings and the structure fingerprint live there, and an insertion handed a bare cavity list has no provenance to record.
+
+`guest` is asked for rather than read off the result because a guest may arrive as an `ase.Atoms` built in the session, and an object built in a session is exactly what a recipe cannot promise to rebuild. Name the g2 molecule or the file instead.
+
+`poses` overrides the pose of any cavity it names, in the form the panel reports — `{"A1": {"angles": (...), "shift": (...)}}` — which is how a hand adjustment made in the viewer reaches the record. Returns `Recipe`.
+
+Refuses: `ValueError` this insertion carries no cavity analysis, so there is nothing to replay it from. Pass cavity_analysis=analyze_cavities(...) to insert_guest.
+
+#### `Cavity`
+
+```python
+Cavity(
+    fractional_coords: tuple[float, float, float],
+    cartesian_coords: tuple[float, float, float],
+    free_radius: float,
+    nearest_site_index: int,
+    label: str = '',
+    tag: str = '',
+)
+```
+
+A local maximum of atom-surface clearance in a periodic structure.
+
+| Member | What it does |
+| --- | --- |
+| `Cavity.free_diameter` | Twice `free_radius`, in Å. Returns `float`. |
+
+#### `cavity.ase_frames`
+
+```python
+cavity.ase_frames(images, excluded=())
+```
+
+Frames from ASE Atoms objects, with the same guest atoms left out of every one.
+
+#### `cavity.batch`
+
+```python
+cavity.batch(frames, probe, depth=None, separation=None, spacing=0.3, policy=Policy(), processes=None)
+```
+
+The cavities of every frame, in frame order: a `Cavities` per frame, or the exception that frame raised. `processes` is the CPU budget (available cores, capped at sixteen by default). With the new native API, frames share a Rayon pool in this process. Without it, spawned workers each use one geometry thread.
+
+#### `cavity.Cavities`
+
+```python
+cavity.Cavities(
+    probe: float,
+    depth: float,
+    separation: float | None,
+    space_group: str,
+    table: list,
+    windows: list,
+    labels: numpy.ndarray,
+    symmetry_conflicts: int = 0,
+    close_calls: list = [],
+    seconds: float = 0.0,
+)
+```
+
+The cavities of one map for one probe, depth threshold and separation radius.
+
+| Member | What it does |
+| --- | --- |
+| `cavity.Cavities.spheres` | One sphere per cavity, at its widest point: (label, cartesian centre, radius). |
+
+#### `cavity.cavities`
+
+```python
+cavity.cavities(map_, probe, depth=None, separation=None, spacing=0.3)
+```
+
+Cut the map: spaces where a guest centre has at least `probe` clearance, separated where the window out of a space lies below the space's widest point by at least the fraction `depth` of how far that point rises above the probe (the policy's fraction when None), joined across windows of at least `separation` (off when None), and joined where two widest points are nearer than two probe radii. Grid labels are on the stored cell at `spacing`, -1 where no guest centre fits.
+
+The whole map is merged before the probe cuts it, so a bulge whose neck is a hair narrower than the probe (it stands less than the policy's noise depth above the neck) stays with its space instead of becoming a cavity of its own. Only passages a guest centre can cross, and that would join the spaces on either side, count towards channels: a window too deep to join a space to its own copy in the next cell leaves it a pocket, as it is in a supercell, where the copy is a cavity of its own.
+
+#### `cavity.from_ase`
+
+```python
+cavity.from_ase(atoms, excluded=(), policy=Policy(), workers=-1)
+```
+
+The map of an ASE Atoms object's framework; `excluded` lists guest atom indices.
+
+#### `cavity.grouping_ladder`
+
+```python
+cavity.grouping_ladder(
+    structure: Any,
+    cavities: Iterable[Any],
+    *,
+    excluded_indices: Iterable[int] = (),
+    tolerances: Iterable[float] = (0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0),
+    position_tolerance: float = 0.1,
+    angle_symprec: float = 5.0,
+) -> list[dict]
+```
+
+Every rung's grouping of cavities already found, and the labels it writes.
+
+The tolerance changes nothing about the search -- that is the whole finding of this module -- so a scene that has paid for its cavities can carry every grouping they admit for about five milliseconds a rung, and a reader moving a tolerance is then reading a table rather than starting a search. It is the same call the scan makes, without the space group and without the repeated search the scan does not make either.
+
+`cavities` are the ones already found, in the order they are reported, and `excluded_indices` are the sites the framework leaves out. Both have to be what the search itself used: a grouping computed over a framework that still holds its guests is a P1 grouping at every tolerance. Returns `list[dict]`.
+
+#### `cavity.Map`
+
+```python
+cavity.Map(cell, frac, numbers, excluded=(), policy=Policy(), workers=-1)
+```
+
+Nodes (the widest points of the empty space, one per lattice orbit) and the windows between them.
+
+A window is where the passage between two spaces is narrowest: the point in the plane of three atoms equally far from their three surfaces, taken for every three neighbouring atoms. From just either side of it clearance rises to a widest point, so the window joins the two widest points reached by walking uphill from it, with its own clearance. Every empty sphere touching four atoms walks uphill too, which places each tetrahedron in a space.
+
+cell: 3x3 lattice vectors as rows, angstrom. frac: (n, 3) fractional coordinates. numbers: (n,) atomic numbers. excluded: indices of atoms that are not framework (guests), left out of the map. workers: processes for the geometry queries (-1 automatic, at most 16; 1 when frames are already built in parallel).
+
+Refuses: `ValueError` radii must be one of {', '.join(RADII)}; got {policy.radii}; `ValueError` no {policy.radii} radius for atomic numbers {missing}.
+
+| Member | What it does |
+| --- | --- |
+| `cavity.Map.cavities(probe, depth=None, separation=None, spacing=0.3)` | Cut the map: spaces where a guest centre has at least `probe` clearance, separated where the window out of a space lies below the space's widest point by at least the fraction `depth` of how far that point rises above the probe (the policy's fraction when None), joined across windows of at least `separation` (off when None), and joined where two widest points are nearer than two probe radii. Grid labels are on the stored cell at `spacing`, -1 where no guest centre fits. |
+| `cavity.Map.containing_nodes(points, chunk=20000)` | The node of the tetrahedron containing each point: the 8 nearest tetrahedra first, then 32 for the rest. |
+| `cavity.Map.grid(spacing, floor=-inf)` | Grid points on the stored cell, their clearance, and the node of the tetrahedron containing each point with clearance at least `floor` (-1 outside every tetrahedron, -2 for points below every floor asked so far). Points are located once, the first time a floor reaches them. |
+| `cavity.Map.node_images(nodes)` | A KD-tree over the given nodes and their 26 neighbouring lattice copies, and which node each point is. |
+| `cavity.Map.operations()` | The crystal's whole space group, from spglib's standardized cell, as (A, b) acting on this cell's fractional coordinates (x -> A x + b): a supercell keeps every operation of its crystal, including those that do not map its own cell edges onto each other, and the standardized cell's lattice translations, which in a supercell move one copy of a pore onto another. |
+| `cavity.Map.standard()` | spglib's dataset for this cell (standardization included), at the policy's tolerance. |
+| `cavity.Map.symmetry()` | Space-group rotations, translations and the symbol, from spglib at the policy's tolerance. |
+
+#### `cavity.PANEL_TOLERANCES`
+
+`TOLERANCES` with one looser rung, `1.0`: the rungs a scene carries so its panel can regroup cavities without asking Python again.
+
+#### `cavity.Policy`
+
+```python
+cavity.Policy(
+    radii: str = 'alvarez',
+    core_A: float = 4.0,
+    margin_A: float = 10.0,
+    same_point_A: float = 0.05,
+    snap_A: float = 0.1,
+    gate_step_A: float = 0.02,
+    seed_reach_A: float = 1.0,
+    line_step_A: float = 0.02,
+    symprec: float = 0.1,
+    noise_depth_A: float = 0.05,
+    depth_fraction: float = 0.3333333333333333,
+    close_call_fraction: float = 0.03,
+    close_call_A: float = 0.02,
+)
+```
+
+The constants that decide what the map is. Change one and the map is a different map.
+
+#### `cavity.scan_structure`
+
+```python
+cavity.scan_structure(
+    structure: Any,
+    *,
+    locator: str = '',
+    settings: CavitySearchSettings | None = None,
+    tolerances: Iterable[float] = (0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3),
+) -> list[ToleranceRow]
+```
+
+One structure at every tolerance: its space group, families and labels.
+
+`settings` is the search the labels would be written by. Its own `label_symprec` is ignored here -- the ladder replaces it -- and everything else about the search, the guest it is sized to and whether the guests are excluded from the framework, is honoured exactly, because a scan of a different search than the one somebody runs answers a different question. Returns `list[ToleranceRow]`.
+
+#### `cavity.stable_from`
+
+```python
+cavity.stable_from(rows: Iterable[ToleranceRow]) -> dict
+```
+
+`locator -> the smallest tolerance whose answer holds to the top of the ladder`.
+
+Read downwards from the loosest tolerance while the family signature is still the one the loosest gives. That plateau is what a material's own tolerance looks like, and its lower edge is the smallest value that reaches it. A structure whose signature changes at every step has no plateau and reports the loosest tolerance scanned, which is the truthful answer: nothing below it was stable. Returns `dict`.
+
+#### `cavity.TOLERANCES`
+
+The symmetry tolerances `scan_tolerances` scans by default, in Å: `(1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 1e-1, 3e-1)`.
+
+#### `CavityAnalysis`
+
+```python
+CavityAnalysis(
+    cavities: tuple[Cavity, ...],
+    settings: CavitySearchSettings,
+    structure_fingerprint: str,
+    backend_resolved: str = 'native',
+    groups: tuple[int, ...] | None = None,
+    regions: RegionMap | None = None,
+)
+```
+
+An immutable cavity menu tied to its source structure and search settings.
+
+| Member | What it does |
+| --- | --- |
+| `CavityAnalysis.matches(structure)` | Whether `structure` is the one this analysis describes. Returns `bool`. |
+
+#### `CavitySearchSettings`
+
+```python
+CavitySearchSettings(
+    top_k: int | None = 3,
+    excluded_indices: tuple[int, ...] = (),
+    guest: str | None = None,
+    min_radius: float | None = None,
+    min_separation: float = 2.0,
+    plane: str | None = None,
+    plane_position: float = 0.0,
+    plane_tolerance: float = 0.3,
+    refine: bool = True,
+    require_maximum: bool = True,
+    stationarity_tolerance: float = 0.01,
+    backend: str = 'native',
+    auto_exclude_guests: bool = False,
+    bonding: Bonding = Bonding(),
+    bonds: tuple[Bond, ...] | None = None,
+    label_symprec: float = 0.01,
+    label_position_tolerance: float = 0.1,
+    label_angle_symprec: float = 5.0,
+    accuracy: str = 'exact',
+    narrowing: float = 0.4,
+    radii: str = 'pymatgen',
+    region_probe: float | None = None,
+    depth: float | None = None,
+    separation: float | None = None,
+)
+```
+
+All inputs that determine a cavity search.
+
+| Member | What it does |
+| --- | --- |
+| `CavitySearchSettings.find(structure)` | Run these settings against `structure` and retain their provenance: the cavity component maps the structure's empty space and gives one sphere per cavity at its widest point, and each cavity's region. Returns `CavityAnalysis`. |
+| `CavitySearchSettings.find_previous(structure)` | The cavity search as it ran before the cavity component (`from cavitas import cavity`), kept for comparing the two until it is removed. Returns `CavityAnalysis`. |
+
+#### `check_capture`
+
+```python
+check_capture(
+    target: Any,
+    *,
+    frame: int | None = None,
+    variants: Mapping[str, Mapping[str, Any]] | None = None,
+    size: Any = None,
+    dpi: float | None = None,
+    scale: int = 2,
+    transparent: bool | None = None,
+    **options: Any,
+) -> list[dict[str, Any]]
+```
+
+One row per variant: `variant`, `document_s`, `page_s`, `step_s`, `still_s`, `total_s`, `transparent`, `antialias`, `width`, `height`, `max_difference`, `mean_difference`, `changed_share`.
+
+`target` is what `cavitas.save_frames` takes. Given a built `cavitas.View`, a variant may change only the page's keywords (`antialias`, `arrows`, `arrow_legend`, `text`, `atom_text`, `cavity_text`, `legend`) and `transparent`; give the structure or trajectory to vary anything else. `frame` picks the frame of a sequence; the first variant is the reference every other one is measured against. Returns `list[dict[str, Any]]`.
+
+Refuses: `ValueError` variants= names no variant; give a dict such as {'reference': {}, 'fast': {'antialias': False}}; `ValueError` variant {name} is a dict of picture keywords; not {overrides}; `ValueError` variant {name} changes {', '.join(unchanged)}, which a built View cannot take again; give check_capture the structure or trajectory instead.
+
+#### `check_hydrogen_positions`
+
+```python
+check_hydrogen_positions(
+    structure: Any,
+    *,
+    tolerance: float = 0.05,
+    max_bond_length: float = 1.4,
+    warn: bool = True,
+) -> HydrogenReport
+```
+
+Report whether the X–H distances cluster on their X-ray values.
+
+A kind of bond is flagged when its median distance sits within `tolerance` of the X-ray value *and* falls short of the neutron value by more than the same tolerance. Both halves matter: the first says the distances came from a riding model, and the second says the difference is large enough to change a clearance.
+
+`warn` emits the report as a `HydrogenPlacementWarning`, which is the default because a structure whose clearances are all wrong in one direction should say so without being asked. Returns `HydrogenReport`.
+
+#### `checks.Check`
+
+```python
+checks.Check(
+    name: str,
+    severity: str,
+    description: str,
+    test: Callable[..., Any],
+    against_first_frame: bool = False,
+)
+```
+
+One named check: its `name`, `severity` (`"error"` or `"warning"`), a one-line `description`, the `test` that runs it, and whether it compares each frame with the first (`against_first_frame`).
+
+#### `checks.check_structure`
+
+```python
+checks.check_structure(structure: Any, *, run: str, **options: Any) -> list[Finding]
+```
+
+`run_checks` on one pymatgen `Structure`, its only frame. Returns `list[Finding]`.
+
+#### `checks.CheckPolicy`
+
+```python
+checks.CheckPolicy(
+    schema: int = 1,
+    overlap_tolerance: float = 1.0,
+    overlap_radii: str = 'mofchecker',
+    maximum_coordination: Mapping[str, int] = {'C': 4, 'N': 4},
+    metal_bonds_excuse: bool = True,
+    carbon_bend_tolerance: float = 10.0,
+    metal_coordination: Mapping[str, tuple[int, int]] = {'Li': (4, 12), 'Na': (4, 12), 'K': (4, 12), 'Rb': (4, 12), 'Cs': (4, 12), 'Fr': (4, 12), 'Be': (4, 12), 'Mg': (4, 12), 'Ca': (4, 12), 'Sr': (4, 12), 'Ba': (4, 12), 'Ra': (4, 12), 'La': (4, 12), 'Ce': (4, 12), 'Pr': (4, 12), 'Nd': (4, 12), 'Pm': (4, 12), 'Sm': (4, 12), 'Eu': (4, 12), 'Gd': (4, 12), 'Tb': (4, 12), 'Dy': (4, 12), 'Ho': (4, 12), 'Er': (4, 12), 'Tm': (4, 12), 'Yb': (4, 12), 'Lu': (4, 12), 'Ac': (4, 12), 'Th': (4, 12), 'Pa': (4, 12), 'U': (4, 12), 'Np': (4, 12), 'Pu': (4, 12), 'Am': (4, 12), 'Cm': (4, 12), 'Bk': (4, 12), 'Cf': (4, 12), 'Es': (4, 12), 'Fm': (4, 12), 'Md': (4, 12), 'No': (4, 12), 'Lr': (4, 12)},
+    default_metal_coordination: tuple[int, int] = (1, 12),
+    stretch_factor: float = 1.0,
+    evidence_limit: int = 50,
+)
+```
+
+The thresholds of every named check.
+
+`overlap_tolerance` scales `min(r1, r2)` of the `overlap_radii` table: two sites closer than that overlap. `maximum_coordination` caps an element's bonds; with `metal_bonds_excuse` a site bonded to a metal is not held to it. `carbon_bend_tolerance` is how far from straight, in degrees, a two-bonded carbon may bend before it is missing a neighbour. `metal_coordination` gives a metal's possible bond counts, and `default_metal_coordination` those of any metal it does not name. `stretch_factor` times a bond's cutoff is the longest the bond may become in a later frame. `evidence_limit` is how many findings one check reports per frame before it reports only how many more there were.
+
+| Member | What it does |
+| --- | --- |
+| `checks.CheckPolicy.from_json(text)` | A policy read from JSON; an unknown field is refused by name. Returns `CheckPolicy`. Refuses: `ValueError` a check policy must be a JSON object; `ValueError` unknown check policy fields: {', '.join(unknown)}. |
+| `checks.CheckPolicy.metal_range(symbol)` | The `(lowest, highest)` coordination allowed for metal `symbol`: its own entry, else `default_metal_coordination`. Returns `tuple[int, int]`. |
+| `checks.CheckPolicy.sha256` | The SHA-256 of the policy's compact canonical JSON, which travels with every set of findings. Returns `str`. |
+| `checks.CheckPolicy.to_dict()` | Every field as plain data, mappings sorted. Returns `dict[str, Any]`. |
+| `checks.CheckPolicy.to_json(*, indent=2)` | The policy as JSON, keys sorted; `indent=None` gives the compact form the digest is taken over. Returns `str`. |
+
+#### `checks.CHECKS`
+
+The nine checks by name, in the order they run: `atomic-overlap`, `isolated-atom`, `over-coordinated`, `under-coordinated`, `hydrogen-coordination`, `metal-coordination`, `terminal-oxo`, `broken-molecule`, `stretched-bond`.
+
+#### `checks.DEFAULT_POLICY`
+
+`CheckPolicy()`: the thresholds every check uses unless a policy is given.
+
+#### `checks.Finding`
+
+```python
+checks.Finding(check: str, severity: str, message: str, evidence: tuple[Selection, ...])
+```
+
+One thing a check found, with the atoms that show it.
+
+| Member | What it does |
+| --- | --- |
+| `checks.Finding.record()` | The agent channel's shape: `{check, severity, message, evidence: [Selection]}`. Returns `dict[str, Any]`. |
+| `checks.Finding.to_json()` | `record()` with each evidence selection written as JSON. Returns `dict[str, Any]`. |
+
+#### `checks.run`
+
+```python
+checks.run(
+    view: Any,
+    names: Iterable[str] | None = None,
+    *,
+    policy: CheckPolicy = CheckPolicy(),
+    bonding: Any = None,
+) -> list[dict[str, Any]]
+```
+
+Every chosen check on every frame the view carries, each finding `{check, severity, message, evidence}`.
+
+Bonds are perceived with the rule the view was built with, unless `bonding` names another. Evidence is a list of `cavitas.agent.identity.Selection` of the view's own run. Returns `list[dict[str, Any]]`.
+
+#### `checks.run_checks`
+
+```python
+checks.run_checks(
+    symbols: Sequence[str],
+    lattice: Any,
+    frames: Iterable[np.ndarray],
+    *,
+    run: str,
+    names: Iterable[str] | None = None,
+    policy: CheckPolicy = CheckPolicy(),
+    bonding: Bonding | str | None = None,
+    periodic: Sequence[bool] = (True, True, True),
+) -> list[Finding]
+```
+
+Every chosen check on every frame, in frame order and then check order.
+
+`frames` yields each frame's `(sites, 3)` cartesian angstroms, the first frame first; its bonds are what the trajectory checks hold later frames to. `run` is the run's identity (`spec/rust/columns.md`), carried by every selection. Returns `list[Finding]`.
+
+Refuses: `ValueError` frame {number} has shape {cartesian.shape}; every frame is ({len(symbols)}, 3).
+
+#### `ConfigurationSet`
+
+```python
+ConfigurationSet(
+    configurations: tuple[GuestConfiguration, ...],
+    discarded: tuple[DiscardedConfiguration, ...],
+    operations: tuple[SymmetryOperation, ...],
+    naive_count: int,
+    orientation_count: int,
+    angular_spacing: float,
+    position_tolerance: float,
+    angle_tolerance: float,
+)
+```
+
+Every distinct arrangement, everything folded into one, and the group used.
+
+| Member | What it does |
+| --- | --- |
+| `ConfigurationSet.operation_for(discarded)` | The operation relating one dropped arrangement to the one that was kept. Returns `SymmetryOperation`. |
+
+#### `Controls`
+
+```python
+Controls(link_group: str, *, link_scope: str | None = None, link: bool | str | Iterable[str] | None = True)
+```
+
+A page with no structure that drives every page of a link group.
+
+It plays and pauses the group, moves its frame and rate, turns every page's camera home or down a, b or c of the page's own cell, and bonds or frees each channel (rotation, pan, zoom, playhead) for every page. It shows where the group stands: the frame, the frame count (the longest page's) and how many pages are open.
+
+| Member | What it does |
+| --- | --- |
+| `Controls.export(path, player=None)` | Write the control page as a folder, or one file for a `.html` path; `player` as for `View.export`. Returns `Path`. |
+
+#### `covering`
+
+```python
+covering(
+    source: Any,
+    target: Any,
+    *,
+    camera_angles: Sequence[float] | None = None,
+    camera_offset: Sequence[float] | None = None,
+    camera_zoom: float | None = None,
+    size: tuple[int, int] = (1200, 900),
+    margin: float = 0,
+    margin_angstrom: float = 0,
+    **view_keywords: Any,
+) -> dict[str, Any]
+```
+
+What stands in front of `target` in a still of `source`, worked out without a browser.
+
+`source` is a `cavitas.View` or anything it takes, with its keywords (`cavities=[]`, `shapes=`, `box=`, `parts=`, `projection=`...). The camera is the frame card's: `camera_angles`, `camera_offset` and `camera_zoom`, each defaulting to the view's own, measured from the framing a still of `size` CSS pixels opens at with nothing beside the canvas. `target` is a site index, `{"site": i, "image": [a, b, c]}`, `{"sites": [...]}`, `{"part": name}`, `{"shape": index | label | "all"}`, or a list of these; its footprint is grown by `margin` CSS px and `margin_angstrom` Å.
+
+Returns `covering`, one record a covering object (`kind` and what it is: `site`, `image`, `element`, `part`, `copy` for an atom; `sites`, `images`, `attached` for a bond; `shape`, `label`, `text` for a shape) with `pixels` and `fraction` of the target's footprint it covers, `front_pixels` where it is the nearest surface, and `in_front` (Å); `sites`, the covering atoms' sites once each; `target`, `camera`, `size`, `projection` and `margin_px`. `spec/figure/covering.md` says the rest.
+
+Refuses: `TypeError` {', '.join(sorted(view_keywords))} cannot change a built View; build it with them; `ValueError` cavitas.covering works out a single structure; for a sequence or a set ask the page: view.covering, cavitas covering, or page.covering on cavitas.stills; `ValueError` cavitas.covering does not cut the scene; ask the page (view.covering) or leave cut= out; `ValueError` cavitas.covering does not draw cavity markers: give cavities=[] or show_cavities=False, or ask the page (view.covering).
+
+#### `DEFAULT_BONDING`
+
+`Bonding()`: Cordero 2008 covalent radii x 1.3, no metal-metal bonds, no pair overrides.
+
+#### `Density`
+
+```python
+Density(grid: Any = None, *, cell: Any, origin: Sequence[float] | None = None, samples: Any = None)
+```
+
+A probability density over a periodic cell, for `View(..., volume=)` (`docs/density.md`): a `grid` of values in Å⁻³ on the cell (3-D, at least 2 points a side, periodic), `samples` (an `(N, 3)` array of cartesian points, observations rather than a field), or both. `cell` is the 3 x 3 lattice in Å, rows a, b, c; `origin` the cartesian point the grid starts at (default the cell's origin).
+
+Refuses: `ValueError` a Density needs a grid, samples, or both; `ValueError` origin must be 3 finite numbers (Å); `ValueError` grid must be 3-D with at least 2 points a side, not shape {values.shape}; `ValueError` grid holds a value that is not finite.
+
+| Member | What it does |
+| --- | --- |
+| `Density.cloud(*, source=None, density=None, scale='linear', seed=0)` | Fractional dots in `[0, 1)³` and their source (`volume-cloud.md`): `density` dots, their number per volume following the density (`scale="linear"`) or its logarithm over `LOG_DECADES` (`"log"`). Returns `tuple[np.ndarray, str]`. Refuses: `ValueError` scale is 'linear' or 'log', not {scale}; `ValueError` source='samples' needs samples; this Density holds a grid alone; `ValueError` scale='log' weighs a grid; raw samples are observations, so they take scale='linear'. |
+| `Density.enclosed(levels, cuts=4)` | Exact probability above each level on the six-tetrahedron field. `cuts` remains accepted for compatibility; no quadrature is needed. Returns `list[float]`. |
+| `Density.maximum()` | The fractional point of the grid's global maximum; equal maxima resolve to the lowest flat index. Returns `np.ndarray`. |
+| `Density.origin_fractional` | The grid's origin in fractional coordinates. Returns `np.ndarray`. |
+| `Density.peak` | The largest grid value. Refuses a Density that holds samples alone. Returns `float`. |
+| `Density.section(plane=None, levels=(0.1, 0.5), refine=4)` | The density on a lattice plane and its contour lines (`figure/density-contours.md`). Returns `dict[str, Any]`. Refuses: `ValueError` plane takes hkl and through, not {', '.join(sorted(unknown))}; `ValueError` plane hkl must be three integers, not all zero; not {plane.get('hkl')}; `ValueError` plane through is 'maximum' or a fractional point, not {through}. |
+| `Density.shape` | The grid's points along a, b and c. Refuses a Density that holds samples alone. Returns `tuple[int, int, int]`. |
+| `Density.surface(fraction)` | Triangles of the surface at `fraction` of the peak: fractional corners `(T, 3, 3)` in `[0, 1)³` and cartesian unit normals `(T, 3, 3)`. Returns `tuple[np.ndarray, np.ndarray]`. |
+| `Density.surfaces(levels=(0.1, 0.5))` | One record per level, a fraction of the peak: `fraction`, `value`, the probability `enclosed` above it, and the surface's triangles and normals as `surface` gives them. Returns `list[dict[str, Any]]`. |
+| `Density.value(fractional)` | The density (Å⁻³) at fractional points, by periodic six-tetrahedron interpolation. Returns `np.ndarray`. |
+
+#### `describe`
+
+```python
+describe(source, out, by=(), presentation=None, progress=None) -> Description
+```
+
+Draw the plates over one export store and write the document beside them.
+
+`source` is a directory `cavitas export -o` wrote; `out` is where the figures go. `by` names one or two grouping columns and, given none, the store decides -- it wrote those columns and knows how many values each holds.
+
+`progress` shows a bar on stderr, defaulting to on where stderr is a terminal. Not decoration: reading the tables is fast and rendering is not -- four composites and their standalone panels are two dozen files at 600 dpi -- so an operator watching a silent command has no way to tell it from a hung one. Returns `Description`.
+
+#### `Description`
+
+```python
+Description(
+    directory: str,
+    document: str,
+    by: tuple,
+    poses: int,
+    structures: int,
+    settings_sha256: str,
+    presentation_version: str,
+    report: dict,
+)
+```
+
+What was drawn, where, and from which search.
+
+The return value is the message. Whoever calls this may not be able to open a PDF -- it is usually a compute node over SSH -- so the `repr` is the sentence to pass on, and it cannot be paraphrased wrong because there is nothing to paraphrase.
+
+| Member | What it does |
+| --- | --- |
+| `Description.asdict()` | The whole report `describe.json` holds, as a dict. Returns `dict`. |
+| `Description.files` | Every file written, in the order the plates were drawn. Returns `list`. |
+
+#### `DiscardedConfiguration`
+
+```python
+DiscardedConfiguration(placements: tuple[GuestPlacement, ...], representative: int, operation: int)
+```
+
+One arrangement dropped, with the operation that made it a duplicate.
+
+#### `distinct_guest_configurations`
+
+```python
+distinct_guest_configurations(
+    framework: Any,
+    guest: str | Path | Any,
+    *,
+    count: int = 1,
+    cavity_analysis: CavityAnalysis | None = None,
+    cavities: Sequence[Cavity] | None = None,
+    labels: Iterable[str] | None = None,
+    orientation_count: int = 12,
+    position_tolerance: float = 0.5,
+    angle_tolerance: float | None = None,
+    symprec: float = 0.01,
+    angle_symprec: float = 5.0,
+) -> ConfigurationSet
+```
+
+Enumerate arrangements of `count` guests, one per symmetry class.
+
+`orientation_count` is the size of the SO(3) grid before the guest's own rotations are quotiented out of it, and it is the same generator an insertion search uses, so an orientation reported here can be asked for by name.
+
+`angle_tolerance` decides when two orientations are the same one, in degrees. It defaults to half the grid's own angular spacing, which is the only value tied to anything: two grid orientations sit about one spacing apart, so half of it can never merge two of them, while still catching an orientation a symmetry operation has carried *near* one. Set it higher and genuinely different orientations start to merge. `position_tolerance` is in angstroms and is separate on purpose — a single combined tolerance accepts a match where the centre lands and the orientation does not.
+
+This is geometry and nothing else. No arrangement here is claimed to be favourable, only distinct. Returns `ConfigurationSet`.
+
+Refuses: `ValueError` count must be between 1 and the {len(chosen)} cavities offered.
+
+#### `draw_tolerances`
+
+```python
+draw_tolerances(rows, out, presentation=None, progress=None) -> Scanned
+```
+
+The tolerance plate over the rows `cavitas.scan_tolerances` returned.
+
+Separate from `describe` because the two answer different questions from different inputs: that one describes a corpus of records, this one describes what a *setting* does to a corpus of structures. Sharing one entry point would mean one of the two dispatching on what it was handed. Returns `Scanned`.
+
+Refuses: `ValueError` there is nothing to draw: the scan produced no rows, which means no structure was read. Point it at a directory holding the structures to scan, and name the pattern if they are not *.cif.
+
+#### `embed_features`
+
+```python
+embed_features() -> list[dict[str, Any]]
+```
+
+What an embed can carry: the core, then each feature in the order a page runs them, with its characters, the features it needs and when `features="auto"` takes it. Returns `list[dict[str, Any]]`.
+
+#### `euler_angles`
+
+```python
+euler_angles(rotation: np.ndarray) -> tuple[float, float, float]
+```
+
+The `(x, y, z)` Euler triple of a rotation matrix, in degrees.
+
+Inverse of `rotation_from_angles`. At a gimbal lock, where the y angle reaches +-90 degrees and only the sum or difference of the other two is determined, the x angle is reported as zero and the z angle carries it. Returns `tuple[float, float, float]`.
+
+Refuses: `ValueError` rotation must be a 3x3 matrix.
+
+#### `ExistingGuest`
+
+```python
+ExistingGuest(
+    sites: tuple[int, ...],
+    symbols: tuple[str, ...],
+    label: str,
+    center: Vector,
+    angles: Vector,
+    shift: Vector,
+    body_offsets: tuple[Vector, ...],
+)
+```
+
+One molecule the structure already held, in the frame it can be turned in.
+
+| Member | What it does |
+| --- | --- |
+| `ExistingGuest.formula` | The molecule's elements and their counts, in Hill order. Returns `str`. |
+| `ExistingGuest.positions(angles=(0.0, 0.0, 0.0), shift=(0.0, 0.0, 0.0))` | Where this guest's atoms sit at a pose, as an `(N, 3)` array. A pose is a fresh rotation of the recorded body followed by a shift of its centre, never a rotation composed onto the placed coordinates, so typing an angle twice gives what typing it once gives and returning a field to zero returns the guest to where the structure had it. |
+
+#### `export.chemiscope_input`
+
+```python
+export.chemiscope_input(
+    entries: Iterable[Mapping[str, Any]],
+    *,
+    structures: str | Path | None = None,
+    name: str = 'cavitas guest poses',
+    description: str = '',
+) -> dict[str, Any]
+```
+
+The export's records as a chemiscope input dictionary.
+
+`entries` are the records `poses.jsonl` holds. They name their structures by locator rather than carrying them, so `structures` says where those files are; it defaults to the configured structures directory.
+
+Each cavity that took a guest becomes a pseudo-atom at the cavity centre with a sphere the size of its free radius, so the void is visible as a body in the structure panel rather than as a number beside it. The centre is recovered from the record: `translation` is the guest's centre of mass and `shift` is how far that sits from the cavity's, so their difference is the cavity. Returns `dict[str, Any]`.
+
+Refuses: `ValueError` there is nothing to write: this export produced no records.
+
+#### `export.export`
+
+```python
+export.export(
+    sources: Iterable[StructureBytes],
+    *,
+    plan: ExportPlan,
+    directory: str | Path,
+    cache: str | Path | None = None,
+    workers: int | None = None,
+    timeout: float | None = None,
+) -> ExportReport
+```
+
+Export every structure in `sources`, and write the store.
+
+`workers` defaults to `$NCPUS` -- what PBS grants the job -- then the core count. `timeout` is a per-structure limit in seconds: a structure that exceeds it is recorded as a failure and abandoned rather than allowed to hold up the corpus.
+
+`cache` defaults to the configured cache directory. Passing the same one twice is what makes the second export instant. Returns `ExportReport`.
+
+#### `export.ExportPlan`
+
+```python
+export.ExportPlan(
+    guest: str,
+    settings: CavitySearchSettings = CavitySearchSettings(),
+    collision_scale: float = 0.8908987181403393,
+    translation_spacing: float = 0.1,
+    orientation_count: int = 1000,
+    pose_kind: str = 'searched',
+)
+```
+
+Everything besides the structure that decides a record.
+
+Frozen, slotted and free of objects built in the session, so it pickles to a worker unchanged and digests into a cache key.
+
+| Member | What it does |
+| --- | --- |
+| `export.ExportPlan.guest_value` | The guest as `cavitas.insert_guest` takes it. A name that is also a readable file is that file: an operator who writes `--guest ./co2.xyz` means the file, and ASE's g2 set holds no name with a path separator or a suffix in it. Returns `str &#124; Path`. |
+| `export.ExportPlan.identity()` | The half of the cache key that does not come from the structure. Returns `SearchIdentity`. |
+
+#### `export.ExportReport`
+
+```python
+export.ExportReport(
+    structures: int = 0,
+    poses: int = 0,
+    cached: int = 0,
+    computed: int = 0,
+    failed: int = 0,
+    workers: int = 1,
+    backend_resolved: str = '',
+    settings_sha256: str = '',
+    seconds: dict[str, float] = {},
+    errors: dict[str, str] = {},
+    skipped: dict[str, str] = {},
+    files: list[str] = [],
+)
+```
+
+What the export did, written beside what it produced.
+
+#### `export.materialise_documents`
+
+```python
+export.materialise_documents(entries: Iterable[Mapping[str, Any]], directory: str | Path) -> list[Path]
+```
+
+One `<stem>.guest_pose.json` per structure, for `optimade-maker`.
+
+A view, asked for when a directory of documents is what the consumer wants. It is not how the export stores its work, for the reason in this module's docstring. Returns `list[Path]`.
+
+#### `export.Outcome`
+
+```python
+export.Outcome(locator: str, entry: dict[str, Any] | None = None, error: str = '', skipped: str = '')
+```
+
+What became of one structure, on its way back from a worker.
+
+Three endings and they are not the same: a record, a failure with its error, and a frame that simply had no pose in it. A bare host is not a broken file, and counting it as one would make a corpus of mixed loadings look like a corpus that half failed to read.
+
+#### `export.plan_for`
+
+```python
+export.plan_for(
+    guest: str,
+    *,
+    top_k: int | None = 3,
+    pose_kind: str = 'searched',
+    bonding: Bonding | str | None = None,
+    bonds: Iterable[Bond] | None = None,
+    **overrides: Any,
+) -> ExportPlan
+```
+
+An export plan for `guest`, with the search sized to it.
+
+`guest` does two jobs and both matter: it sizes the cavity floor, so the search reports cavities large enough to hold *this* molecule rather than maxima above an arbitrary number, and it is the molecule inserted.
+
+`top_k` is the package's own default of three rather than every cavity, and the reason is cost: a cavity search is about half a second and each insertion is another half, so an export of every cavity in a highly-symmetric framework costs four times one of the three widest. Pass `top_k=None` for all of them when that is what the question needs.
+
+`pose_kind="existing"` measures the guests a frame already holds instead of placing new ones, and then the cavity search must be told to look past them -- otherwise it finds the cavities of the *loaded* cell rather than of the host, and reports none of the voids the guests are sitting in. So that is set here rather than left to be remembered. Returns `ExportPlan`.
+
+Refuses: `ValueError` pose_kind is 'searched' or 'existing', not {pose_kind}.
+
+#### `export.read_directory`
+
+```python
+export.read_directory(
+    directory: str | Path,
+    *,
+    pattern: str = '*.cif',
+    recursive: bool = False,
+) -> Iterator[StructureBytes]
+```
+
+Every matching structure file under `directory`, in sorted order.
+
+`find -L` rather than `Path.rglob`: a corpus directory here is often a symlink into other storage, and neither `glob` nor `rglob` descends through one, so a recursive scan would silently find nothing. Returns `Iterator[StructureBytes]`.
+
+Refuses: `NotADirectoryError` {root} is not a directory.
+
+#### `export.read_jsonl`
+
+```python
+export.read_jsonl(path: str | Path) -> list[dict[str, Any]]
+```
+
+Every record in a `poses.jsonl`, in the order written. Returns `list[dict[str, Any]]`.
+
+#### `export.structure_format`
+
+```python
+export.structure_format(path: str | Path) -> str
+```
+
+The format that reads `path`, or a refusal naming what is accepted. Returns `str`.
+
+Refuses: `ValueError` cavitas does not read {path.name}; rename it to one of: {accepted}.
+
+#### `export.StructureBytes`
+
+```python
+export.StructureBytes(locator: str, content: bytes, format: str)
+```
+
+One structure as the bytes it came in, with the name to report it under.
+
+| Member | What it does |
+| --- | --- |
+| `export.StructureBytes.content_sha256` | The SHA-256 of `content`. Returns `str`. |
+| `export.StructureBytes.from_path(path, *, root=None)` | Read one structure file, naming it relative to `root` when given. The locator is relative so that two files of the same basename in different subdirectories do not collide -- which is the bug a bare filename key has. Returns `StructureBytes`. |
+| `export.StructureBytes.to_structure()` | The bytes read as a pymatgen `Structure`, in `format`. |
+
+#### `figures.default`
+
+```python
+figures.default(by=()) -> Presentation
+```
+
+A presentation carrying every key these plates read, at its built-in value.
+
+Fully populated on purpose. An empty `titles` tells a reader nothing about which keys exist; a file holding every key at the value it already has tells them everything, and it is the only documentation of the knobs that cannot go stale.
+
+One file for both entry points, so an operator who has styled their store's plates does not need a second file to style the tolerance scan. Returns `Presentation`.
+
+#### `find_cavities`
+
+```python
+find_cavities(
+    structure: Any,
+    *,
+    top_k: int | None = 3,
+    excluded_indices: Iterable[int] = (),
+    auto_exclude_guests: bool = False,
+    bonding: Bonding | str | None = None,
+    bonds: Iterable[Bond] | None = None,
+    guest: str | None = None,
+    min_radius: float | None = None,
+    min_separation: float = 2.0,
+    plane: str | None = None,
+    plane_position: float = 0.0,
+    plane_tolerance: float = 0.3,
+    refine: bool = True,
+    require_maximum: bool = True,
+    stationarity_tolerance: float = 0.01,
+    backend: str = 'native',
+    label_symprec: float = 0.01,
+    label_position_tolerance: float = 0.1,
+    label_angle_symprec: float = 5.0,
+    radii: str = 'pymatgen',
+) -> list[Cavity]
+```
+
+Find radical-tessellation cavity centers ranked and labelled stably.
+
+Two independent gates decide what is reported.
+
+`require_maximum` applies the first-order optimality test in `cavitas.stationarity` and discards any candidate that is not a local maximum of clearance. It introduces no threshold and removes refinement artefacts rather than small cavities.
+
+`guest` applies the second. Naming a molecule sizes `min_radius` from its kinetic diameter, so the result means "cavities large enough to hold this guest" rather than "clearance maxima above an arbitrary floor". It may still be passed explicitly to override that. Without a guest the floor falls back to 0.3 A, which reports every maximum.
+
+Note that neither gate says anything about whether a guest can *reach* a cavity from outside the crystal. Cavitas reported that as well until it was found to mislead more than it informed; see `cavitas.cavity.tessellation`.
+
+`backend` names the engine that finds the Voronoi vertices this search starts from: `'native'`, the radical tessellation, or `'auto'`, which is the same.
+
+`label_symprec`, `label_position_tolerance` and `label_angle_symprec` decide which cavities count as one symmetry family, and therefore every label this returns. They are parameters rather than constants because a label is a name other records refer to: a run whose grouping cannot be restated has labels nobody else can resolve.
+
+`label_symprec` is the distance in angstroms the space-group determination is allowed to call agreement, and it is the one tolerance here worth choosing deliberately. At 0.01 -- this default, and the same value `cavitas.cavity.symmetry.framework_operations` and the configuration enumeration use -- a relaxed or lightly perturbed cell is still read with the symmetry it was built with. Tighter, a thousandth of an angstrom of thermal noise is enough to make every cavity its own family, and the letters then rank the cavities by size instead of grouping them: well-formed labels that mean something else. Which value a material wants is a question about that material, so `cavitas.scan_tolerances` measures the whole ladder rather than this package asserting one.
+
+`auto_exclude_guests` lets an occupied CIF describe its own empty host. Finite covalently bonded components are omitted when the same structure also contains an extended periodic component. `bonding` controls that perception, or `bonds` supplies it outright as `(i, j, image)`. Explicit `excluded_indices` and automatically detected guest indices are combined. Returns `list[Cavity]`.
+
+Refuses: `ValueError` top_k must be at least 1; `ValueError` radii must not be negative; `ValueError` stationarity_tolerance must be positive; `ValueError` min_separation must be positive.
+
+#### `find_existing_guests`
+
+```python
+find_existing_guests(
+    structure: Any,
+    cavities: Iterable[Cavity] = (),
+    *,
+    coordinates: Any | None = None,
+    molecules: Iterable[Sequence[int]] | None = None,
+    bonding: Bonding | str | None = None,
+    bonds: Iterable[Bond] | None = None,
+    cavity_distance: float | None = None,
+) -> tuple[ExistingGuest, ...]
+```
+
+Describe every guest already sitting in `structure`, cavity by cavity.
+
+The molecules are the finite bonded components of an extended framework — the same ones `cavitas.find_guest_molecules` reports and `auto_exclude_guests` leaves out of a cavity search — so an occupied file describes both its host and its guests without being edited.
+
+`cavities` decides which of them can be named and turned: a guest is reported against the cavity its centre of mass falls inside, and a guest that falls inside none is still returned, with an empty label. Pass the cavities found on the same structure with `auto_exclude_guests=True`.
+
+A guest lying across a cell face is described whole. A CIF stores it in two halves, one folded back to the opposite face, and the centre of mass of those halves is a point halfway across the cell that the molecule can be turned about only into nonsense. `coordinates` and `molecules` let a caller that has already reassembled and perceived hand both back rather than pay for them twice; see `cavitas.studio.molecules.molecule_geometry`. Returns `tuple[ExistingGuest, ...]`.
+
+Refuses: `IndexError` guest site indices out of range: {invalid}; `ValueError` cavity_distance must not be negative.
+
+#### `find_guest_molecules`
+
+```python
+find_guest_molecules(
+    structure: Any,
+    *,
+    bonding: Bonding | str | None = None,
+    bonds: Iterable[Bond] | None = None,
+) -> tuple[tuple[int, ...], ...]
+```
+
+Return finite bonded components inside an extended periodic framework.
+
+A component is a guest when its bonds can be assembled into one finite molecule, while at least one other component bonds onto its own periodic image. If no extended component can be identified, nothing is guessed; this prevents a molecular crystal from being mistaken for an empty host.
+
+The returned integers are the original structure's zero-based site indices. Bond perception is deliberately configurable for unusual coordination chemistry. Returns `tuple[tuple[int, ...], ...]`.
+
+#### `format_table`
+
+```python
+format_table(rows: Iterable[BatchRow]) -> str
+```
+
+The rows as CSV, one line per structure, header first. Returns `str`.
+
+#### `group_cavities_by_symmetry`
+
+```python
+group_cavities_by_symmetry(
+    structure: Any,
+    cavities: Iterable[Cavity],
+    *,
+    excluded_indices: Iterable[int] = (),
+    symprec: float = 0.01,
+    position_tolerance: float = 0.1,
+    angle_symprec: float = 5.0,
+    operations: Sequence[tuple[np.ndarray, np.ndarray]] | None = None,
+) -> list[list[int]]
+```
+
+Group cavity indices related by framework symmetry.
+
+`operations`, as `(rotation, translation)` in fractional coordinates, replaces the space group spglib reads at `symprec`: the approximate operations of a disordered framework (`cavitas.cavity.symmetry.approximate_operations`).
+
+`symprec` is a distance in angstroms and `angle_symprec` is in degrees, the two tolerances spglib takes, with the same defaults the rest of this package hands it. Both matter and both are here: a cell whose angles have relaxed a tenth of a degree is not P1, and a grouping that could only be tuned in one of the two directions could not say so. Returns `list[list[int]]`.
+
+Refuses: `ValueError` symprec must be positive; `ValueError` position_tolerance must not be negative.
+
+#### `Guest`
+
+```python
+Guest(
+    atoms: Any,
+    symbols: tuple[str, ...],
+    offsets: np.ndarray,
+    radii: np.ndarray,
+    principal_axis: np.ndarray,
+    linear: bool,
+    centrosymmetric: bool,
+    point_group: str,
+    point_group_order: int,
+    flexible: bool,
+    longest_extent: float,
+)
+```
+
+A rigid molecule centered at its center of mass.
+
+| Member | What it does |
+| --- | --- |
+| `Guest.from_value(value)` | A guest from an ASE g2 name (`"CO2"`), a `pathlib.Path` to an xyz or CIF file, or an `ase.Atoms`, centred at its centre of mass, with its point group and longest extent. Returns `Guest`. Refuses: `ValueError` guest files must be xyz or CIF; `TypeError` guest must be an ASE g2 name, pathlib.Path, or ase.Atoms; `ValueError` guest must contain at least one atom. |
+
+#### `guest_probe_radius`
+
+```python
+guest_probe_radius(guest: str) -> float
+```
+
+Half the kinetic diameter of `guest`, in angstrom.
+
+Raises for an unlisted guest rather than guessing, because a wrong radius silently changes which cavities are reported. Returns `float`.
+
+Refuses: `KeyError` no kinetic diameter is tabulated for {guest}; known guests are {known}. Pass min_radius explicitly, or add a sourced value to KINETIC_DIAMETERS.
+
+#### `GuestConfiguration`
+
+```python
+GuestConfiguration(placements: tuple[GuestPlacement, ...], multiplicity: int)
+```
+
+One arrangement kept, and how many were folded into it.
+
+#### `GuestPlacement`
+
+```python
+GuestPlacement(cavity: str, orientation: int, angles: tuple[float, float, float])
+```
+
+One guest: the cavity it sits in and the orientation it takes there.
+
+#### `HydrogenPlacementWarning`
+
+Raised when X–H distances look like they came from an X-ray refinement.
+
+#### `HydrogenReport`
+
+```python
+HydrogenReport(
+    bonds: tuple[HydrogenBond, ...],
+    groups: tuple[HydrogenGroup, ...],
+    riding: tuple[HydrogenGroup, ...],
+)
+```
+
+What the X–H distances in one structure say about how they were placed.
+
+| Member | What it does |
+| --- | --- |
+| `HydrogenReport.message` | The warning text, naming the distances that triggered it. Empty if none. Returns `str`. |
+| `HydrogenReport.riding_model` | Whether any group's distances cluster on the X-ray value. Returns `bool`. |
+
+#### `insert_guest`
+
+```python
+insert_guest(
+    framework: Any,
+    guest: str | Path | Any,
+    *,
+    cavity: str | Iterable[str],
+    cavity_analysis: CavityAnalysis | None = None,
+    cavities: list[Cavity] | None = None,
+    collision_scale: float = 0.8908987181403393,
+    translation_spacing: float = 0.1,
+    orientation_count: int = 1000,
+    angles: Any | None = None,
+    shift: Any | None = None,
+) -> InsertionResult | MultiInsertionResult
+```
+
+Place a rigid guest in one labelled cavity, or one in each of several.
+
+`cavity_analysis` is the preferred cavity source: pass the object returned by `cavitas.analyze_cavities` and the original search is reused and checked against `framework`. `cavities` remains available for callers that already hold the legacy list returned by `cavitas.find_cavities`. Insertion never performs a hidden cavity search.
+
+`cavity` takes a single label and returns a single `InsertionResult`, exactly as before. Give it a list of labels instead and it fills them in the order written, returning a `MultiInsertionResult` whose `structure` carries every guest.
+
+Filling is sequential, not independent: each cavity is searched against the framework plus the guests already placed, so a guest also avoids its neighbours. The order therefore matters, and the tightest cavities are worth naming first, while they still have the most room to work with.
+
+`angles` is an `(x, y, z)` Euler triple in degrees and `shift` an `(x, y, z)` offset in angstroms from the cavity centre. Each pins one half of the pose: give one and the other is still searched, give both and the one pose named is measured and reported. A result carries both back in the same form, so a pose a search found can be typed straight back in. A pinned pose that clashes is reported with its negative margin and the contact that caused it, because "does this pose fit?" is answered by measuring it. Returns `InsertionResult | MultiInsertionResult`.
+
+Refuses: `ValueError` collision_scale must be positive; `ValueError` pass cavity_analysis or cavities, not both; `ValueError` cavity_analysis was produced for a different framework; `ValueError` insertion needs existing cavity results; pass cavity_analysis from analyze_cavities or cavities from find_cavities.
+
+#### `InsertionResult`
+
+```python
+InsertionResult(
+    insertable: bool,
+    margin: float,
+    closest_contact: tuple[float, str, str],
+    axis: tuple[float, float, float],
+    angles: tuple[float, float, float],
+    shift: tuple[float, float, float],
+    tilt_tolerance: float,
+    resolution: SearchResolution,
+    translation_spacing: float,
+    orientation_count: int,
+    warnings: list[str],
+    structure: Any | None,
+    cavity: Cavity,
+    rotation: np.ndarray,
+    translation: tuple[float, float, float],
+    cavities: tuple[Cavity, ...] = (),
+    cavity_analysis: CavityAnalysis | None = None,
+    guest_indices: tuple[int, ...] = (),
+    inserted_guest_indices: tuple[int, ...] = (),
+    pose_kind: str = 'searched',
+)
+```
+
+One placement of a rigid guest in one cavity. `insertable` is `True` when the best sampled pose has a non-negative collision `margin` (Å); `closest_contact` is the real distance and the guest and framework elements setting it; `axis`, `angles` and `shift` are the pose (the longest principal axis, an `(x, y, z)` Euler triple in degrees, the offset from the cavity centre in Å); `tilt_tolerance` the smallest tested tilt before the pose clashes; `resolution` the spacing actually searched; `structure` the framework with the guest in it when insertable, else `None`. `cavity` is the cavity filled, `rotation` and `translation` the pose as a matrix and a cartesian vector, `guest_indices` and `inserted_guest_indices` the guest sites, and `pose_kind` is `"searched"` or `"existing"`. A negative result means no valid pose was found at the reported sampling, not that none exists.
+
+| Member | What it does |
+| --- | --- |
+| `InsertionResult.guest_body_offsets` | Each guest atom's offset from the centre of mass, turn undone. This is the body frame `rotation` acts on, so it is the other half of the pose: the matrix says nothing without the offsets it multiplies. Recovered rather than stored because the guest itself is not retained -- it may have been an `ase.Atoms` built in the session -- and the placed coordinates carry the same information exactly. Right-multiplying by the rotation is its inverse, a rotation matrix being orthogonal. Returns `np.ndarray`. |
+
+#### `is_local_maximum`
+
+```python
+is_local_maximum(point: np.ndarray, atom_coords: np.ndarray, atom_radii: np.ndarray, tolerance: float) -> bool
+```
+
+Whether `point` is a local maximum of clearance. Returns `bool`.
+
+#### `KINETIC_DIAMETERS`
+
+Kinetic diameters in Å, keyed by ASE g2 name (`"He": 2.6`, `"CO2": 3.3`, ...); half of one sizes a search to that guest (`guest_probe_radius`).
+
+#### `load_structure`
+
+```python
+load_structure(
+    path: str | Path,
+    *,
+    guest: str | None = None,
+    cavities: bool = True,
+    top_k: int | None = None,
+    auto_exclude_guests: bool = True,
+    primitive: bool = False,
+    bonding: Bonding | str | None = None,
+    bonds: Any = None,
+    **search: Any,
+) -> LoadedStructure
+```
+
+Read one structure file and describe what is in it.
+
+Naming a `guest` sizes the search to it, so the result means "cavities that admit CO2" rather than "clearance maxima above an arbitrary floor". Without one, one detected molecular species with a known kinetic diameter supplies it automatically; mixed, unknown, or absent guests leave the search unsized. `cavities=False` skips the search altogether, for a file that is only being looked at.
+
+Any other keyword is `cavitas.analyze_cavities`'s — `min_radius`, `plane`, `backend` and the rest — and is passed to it unchanged. Returns `LoadedStructure`.
+
+#### `LoadedStructure`
+
+```python
+LoadedStructure(
+    path: Path,
+    structure: Structure,
+    analysis: CavityAnalysis | None,
+    guest_indices: tuple[int, ...],
+)
+```
+
+A structure read from a file, with what was found in it.
+
+The reading is kept whole because each part is only meaningful about the others: an analysis describes one structure and refuses to be read against another, and the guest sites are indices into that same structure. A caller composes this record with `cavitas.View` when it wants a scene.
+
+#### `Loading`
+
+```python
+Loading(count: int, filled: tuple[str, ...], skipped: tuple[str, ...], result: MultiInsertionResult)
+```
+
+One rung of the series: how many guests were asked for, and what came of it.
+
+| Member | What it does |
+| --- | --- |
+| `Loading.structure` | The framework with this rung's guests in it, or None when none were placed. Returns `Any &#124; None`. |
+
+#### `loading_series`
+
+```python
+loading_series(
+    framework: Any,
+    guest: str | Path | Any,
+    *,
+    cavity: Iterable[str],
+    loadings: Iterable[int] | None = None,
+    cavity_analysis: CavityAnalysis | None = None,
+    cavities: list[Cavity] | None = None,
+    collision_scale: float = 0.8908987181403393,
+    translation_spacing: float = 0.1,
+    orientation_count: int = 1000,
+) -> tuple[Loading, ...]
+```
+
+Fill an ordered list of cavities and report the series of loadings along it.
+
+`cavity` is the order the cavities are filled in, and it is the order that decides the answer: the tightest cavities are worth naming first, while they still have the most room to work with.
+
+`loadings` names how many of them each rung uses, counted from the front of that list. It defaults to every loading from one guest up to the whole list. Duplicates are dropped and the order asked for is the order returned.
+
+The structure at loading three is the structure `insert_guest(cavity=labels[:3])` produces, exactly — the deeper run is where it comes from, and a sequential fill's prefix is the shallower fill. Returns `tuple[Loading, ...]`.
+
+#### `measure_guest`
+
+```python
+measure_guest(
+    structure: Any,
+    guest: ExistingGuest,
+    *,
+    cavity: Cavity | None = None,
+    collision_scale: float = 0.8908987181403393,
+) -> InsertionResult
+```
+
+Measure a guest the structure already holds, where it already sits.
+
+`structure` is the frame as it was read, guests and all. This guest's own sites are taken out of what it is measured against and **every other guest is left in**, because a neighbouring molecule is as much of an obstacle as a wall and the number is supposed to say how tight this pose is.
+
+`cavity` is the cavity to report it in, which the caller resolves from `guest.label`; a guest sitting in no reported cavity is still measurable and gets an empty label. Returns `InsertionResult`.
+
+Refuses: `ValueError` this guest has no sites, so there is nothing to measure.
+
+#### `MultiInsertionResult`
+
+```python
+MultiInsertionResult(
+    insertable: bool,
+    results: tuple[InsertionResult, ...],
+    structure: Any | None,
+    warnings: list[str] = [],
+    cavities: tuple[Cavity, ...] = (),
+    cavity_analysis: CavityAnalysis | None = None,
+    guest_indices: tuple[int, ...] = (),
+)
+```
+
+What came of filling several cavities in one call.
+
+The cavities are filled in the order they were named, and each search sees the guests already placed as part of the framework, so the guests avoid one another and not just the walls. A cavity that admits no pose is reported and skipped; the ones after it are still tried.
+
+#### `normalise_hydrogens`
+
+```python
+normalise_hydrogens(structure: Any, *, max_bond_length: float = 1.4) -> Any
+```
+
+Extend every X–H bond to its neutron distance, keeping its direction.
+
+Only the scalar distance changes. Applying it to a riding-model structure moves the reported free radii down, because a hydrogen that reaches further into a channel narrows it.
+
+A structure with no recognised X–H bonds is returned as a copy, unchanged.
+
+#### `Placement`
+
+```python
+Placement(cavity: str, angles: tuple[float, float, float], shift: tuple[float, float, float])
+```
+
+One guest: the cavity it went in, and the pose it was left at.
+
+#### `Presentation`
+
+```python
+Presentation(
+    name: str = 'unnamed',
+    order: tuple = (),
+    labels: dict = {},
+    accent: str = '',
+    rest: tuple = ('#22211F', '#6E6D66', '#8F8E86', '#C0BFB7', '#DBDAD3'),
+    titles: dict = {},
+    units: dict = {},
+    show: dict = {},
+    sizes: dict = {},
+    points: dict = {},
+)
+```
+
+What the plates call the groups, in what order, in which colours.
+
+| Member | What it does |
+| --- | --- |
+| `Presentation.accented(counts)` | Which group takes the orange: the one named, else the smallest that shows. A named group takes it whatever its size -- that is somebody's decision about their own data. Unnamed, it goes to the smallest group above `ACCENT_FLOOR`, and to the largest if nothing clears it. Returns `str`. |
+| `Presentation.asdict()` | Every field as plain data, tuples as lists: what `save` writes. Returns `dict`. |
+| `Presentation.caption(value)` | The label as the all-caps rule line says it. Mathtext is left exactly as written: `upper()` on `$\mathrm{CO_2}$` produces `$\MATHRM{CO_2}$`, which matplotlib renders as the command name. Returns `str`. |
+| `Presentation.encoding(counts, drawn=None)` | The rule line: which shade means which group, as the plate's own caption. Said in shade order rather than in drawing order, because the line is read to decode a colour and the ladder runs darkest to largest. It states the encoding rather than a finding -- what the colours mean, never what the data shows. `drawn` narrows it to the groups a plate actually carries while the shades stay assigned over the whole store, so a group keeps one colour across every plate *and* a plate never names a colour that is not on it. Returns `str`. |
+| `Presentation.label(value)` | The label a group value is drawn under: its entry in `labels`, else the value itself. Returns `str`. |
+| `Presentation.load(path)` | A presentation read from a file, with an unknown field refused by name. Refused rather than ignored: a misspelled field that is silently dropped is a file that does not do what it says, and the file is the only record of what was applied. Returns `Presentation`. Refuses: `ValueError` {path} sets {', '.join(unknown)}, which is not a presentation field. A presentation holds {', '.join(sorted(names))}; write the built-in one out with 'cavitas describe STORE --write-presentation look.json' and edit that. |
+| `Presentation.points_of(key, default)` | One entry of the type or marker scale, in points. Returns `float`. |
+| `Presentation.save(path)` | Write the presentation as JSON to `path`, keys sorted, and return the path. Returns `Path`. |
+| `Presentation.shades(counts)` | `value -> colour`: the accent to one group, the ladder by size elsewhere. Darkest to the largest, because lightness is the data. Ordered by count and then by name, so two groups of one size still take one shade each and the plate is the same plate on a second run. Returns `dict`. |
+| `Presentation.shows(key, default=True)` | Whether the panel or element `key` is drawn: its entry in `show`, else `default`. Returns `bool`. |
+| `Presentation.size_of(key, default)` | One plate's canvas height in millimetres. Returns `float`. |
+| `Presentation.sort(values)` | The given group values, in this presentation's order. Anything it does not name comes after everything it does, sorted, so a presentation written before a store grew still decides the order of the groups it knew and never hides the ones it did not. Returns `list`. |
+| `Presentation.title_of(key, default='')` | The title over one panel, or an empty string for none. Returns `str`. |
+| `Presentation.unit_of(key, default='')` | The unit written after quantity `key`: its entry in `units`, else `default`. Returns `str`. |
+| `Presentation.version` | The digest of everything in it, so a plate can name its own appearance. Returns `str`. |
+
+#### `Properties`
+
+```python
+Properties(
+    energy: Sequence[float | None] | None = None,
+    forces: Sequence[Any] | None = None,
+    fmax: Sequence[float | None] | None = None,
+    frms: Sequence[float | None] | None = None,
+    stress: Sequence[Any] | None = None,
+    x: Sequence[float] | None = None,
+    x_label: str | None = None,
+    slopes: Sequence[float | None] | None = None,
+)
+```
+
+A sequence's per-frame values, and where each frame stands along x.
+
+`energy` is eV, one per frame. `forces` is one `(sites, 3)` array per frame in eV/A, or already reduced as `fmax` and `frms`. `stress` is GPa, Voigt or 3x3 per frame. A `None` inside any of them is a frame that has no value, drawn as a gap.
+
+`x` places each frame on the plot's abscissa, strictly increasing -- a band's reaction coordinate, say -- with `x_label` naming it. `slopes` is `dE/dx` at each frame, the tangent a band's forces give; without it the curve between frames is the monotone spline, which never invents a barrier.
+
+| Member | What it does |
+| --- | --- |
+| `Properties.document(count, sites)` | The scene document's `properties` block, or `None` with nothing to plot. Returns `dict[str, Any] &#124; None`. Refuses: `ValueError` properties x must be finite and strictly increasing, one per frame. |
+| `Properties.of(value)` | `properties=` as a caller wrote it: a `Properties`, a dict of its fields, or `None`. Returns `Properties &#124; None`. Refuses: `TypeError` properties has no field {', '.join(map(repr, unknown))}; it takes {', '.join(sorted(known))}; `TypeError` properties must be a cavitas.Properties or a dict of its fields, not {type(value).__name__}. |
+| `Properties.over(base)` | These values, with `base`'s wherever this one gives none. Returns `Properties`. |
+
+#### `quiet_box`
+
+```python
+quiet_box(
+    source: Any,
+    *,
+    keep: Sequence[int] | None = None,
+    clearance: float = 1.0,
+    tolerance: float = 1.0,
+    step: float = 0.01,
+) -> dict[str, Any]
+```
+
+The box that cuts fewest bonds, and the numbers it was chosen from.
+
+Each pair of opposite faces is one plane on its axis: `planes` counts, for every fractional position `step` apart, the drawn bonds a plane there cuts (the worst frame of a sequence). The quietest positions on each axis are combined into candidate corners, and each candidate is scored by the page's own rule, tolerance included (`box_cuts`), at every frame; the box returned cuts fewest bonds, then keeps its atoms furthest from the faces. `keep` names atoms (indices from 0) that must stand at least `clearance` angstroms inside every face at every frame; when no candidate does that, `ValueError` says how close the best came.
+
+Returns `box` (`{"corner": ..., "tolerance": ...}`, ready for `View(box=...)`), `cut` (bonds it cuts at its worst frame), `frames` and `planes`.
+
+Refuses: `ValueError` no candidate box keeps atoms {list(keep or [])} {clearance} A inside every face at every frame; the closest reached {closest} A. Lower clearance= or keep fewer atoms.
+
+#### `read_band`
+
+```python
+read_band(source: Any, pattern: str = '[0-9][0-9].cif', guests: Sequence[int] = ()) -> FrameSet
+```
+
+A band's images as one sequence: a directory of `NN.cif` matched by `pattern`, or any list of paths or structures. The images are read as one run in one atom order, so a framework that moves further between images than the matching distance is not taken for unrelated structures. `guests` names the guest's sites, which `band_body` then takes as the body; a named guest's close pairs with the framework are contacts, not bonds. Returns a `FrameSet`, the frames `save_trace`, `band_body` and `band_poses` take.
+
+Refuses: `ValueError` guests= names the guest while the frames are read; these were read already, so name it there; `ValueError` no {pattern} images under {source}; pass pattern= or a list of files; `ValueError` a band needs two images or more; {len(items)} given.
+
+#### `Recipe`
+
+```python
+Recipe(
+    guest: str,
+    settings: CavitySearchSettings,
+    structure_fingerprint: str,
+    placements: tuple[Placement, ...],
+    collision_scale: float = 0.8908987181403393,
+    translation_spacing: float = 0.1,
+    orientation_count: int = 1000,
+    version: int = 2,
+)
+```
+
+Every input that determines one prepared structure, and nothing else.
+
+| Member | What it does |
+| --- | --- |
+| `Recipe.from_json(text)` | Read a recipe back, refusing a version this code does not understand. Returns `Recipe`. Refuses: `ValueError` this recipe is version {version}; cavitas writes version {RECIPE_VERSION} and reads versions 1 and 2. |
+| `Recipe.read(path)` | A recipe read from a JSON file, as `from_json` reads it. Returns `Recipe`. |
+| `Recipe.to_json(*, indent=2)` | This recipe as JSON, ready to sit beside the structure it describes. Returns `str`. |
+| `Recipe.write(path)` | Write this recipe beside whatever it describes. Returns `Path`. |
+
+#### `RECIPE_VERSION`
+
+The recipe version this code writes: `2`. It reads versions 1 and 2 and refuses any other.
+
+#### `REFERENCE_DISTANCES`
+
+X-H distances in Å by bond kind (`"C(sp2)-H"`, `"C(sp3)-H"`, `"N-H"`, `"O-H"`, ...), each `(neutron, typical X-ray)`; `check_hydrogen_positions` compares against them and `normalise_hydrogens` extends to the first.
+
+#### `replay_recipe`
+
+```python
+replay_recipe(
+    recipe: Recipe,
+    structure: Any,
+    *,
+    cavity_analysis: CavityAnalysis | None = None,
+) -> MultiInsertionResult
+```
+
+Rebuild the structure a recipe describes, or say why it cannot be.
+
+The fingerprint is checked before any work is done. Replaying against a different structure is the failure worth catching loudly, because the labels would still resolve and the answer would still look like a structure.
+
+`cavity_analysis` skips the search when the caller already holds it. It must be the analysis the recipe names; anything else is refused for the same reason. Returns `MultiInsertionResult`.
+
+Refuses: `ValueError` this recipe was made for a different structure: it names fingerprint {recipe.structure_fingerprint[:16]}... and this one is {fingerprint[:16]}; `ValueError` cavity_analysis was produced for a different framework.
+
+#### `rotation_from_angles`
+
+```python
+rotation_from_angles(angles: Any) -> np.ndarray
+```
+
+The rotation matrix of an `(x, y, z)` Euler triple, in degrees.
+
+The convention is extrinsic x-y-z: rotate about the global x axis, then the global y axis, then the global z axis, so `R = Rz @ Ry @ Rx`. It is the inverse of `euler_angles`, and the pair is what lets a pose reported by a search be typed back in. Returns `np.ndarray`.
+
+Refuses: `ValueError` angles must be an (x, y, z) triple in degrees.
+
+#### `save_axes`
+
+```python
+save_axes(
+    target: Any,
+    path: str | Path,
+    *,
+    size: Any = None,
+    dpi: float | None = None,
+    scale: int = 2,
+    **options: Any,
+) -> Path
+```
+
+Write the axis display alone, as one transparent PNG, and return where it landed.
+
+The triad is the one `save_frames` draws in a still of `target` with the same keywords -- camera, `axes` (labels, size, ink), `theme` -- pixel for pixel at the capture density, but nothing of the scene is drawn. It is cut to its painted pixels plus `margin`, so one key can stand beside several figures whose own stills leave the display out.
+
+`target` is what `save_frames` takes, or a bare cell: a 3x3 matrix, an `ase.cell.Cell` or a pymatgen `Lattice`. A `size` in millimetres puts the key at the print scale of the figure `save_frames` writes of the same `target` with the same keywords and no axis display: that figure is drawn (not written), trimmed as `save_frames` trims it, and the key is resampled by the same factor and given the same `dpi`. Returns `Path`.
+
+Refuses: `ValueError` save_axes writes one PNG, so its path ends in .png; not {destination.name}; `ValueError` save_axes draws the axis display, so axes=False leaves it nothing; give axes=True or a dict; `ValueError` size={size} fixes the key against the printed width of a figure, and a bare cell draws none; pass the structure the figure draws, or a size in pixels; `RuntimeError` the axis display painted nothing.
+
+#### `save_frames`
+
+```python
+save_frames(
+    target: Any,
+    directory: str | Path,
+    *,
+    size: Any = None,
+    dpi: float | None = None,
+    scale: int = 2,
+    frames: Iterable[int] | None = None,
+    transparent: bool | None = None,
+    crop: bool = True,
+    name: str = 'frame-{index:05d}.png',
+    **options: Any,
+) -> list[Path]
+```
+
+Write each frame as a still figure, and return the files, in order.
+
+This is the picture the panel's Export tab writes, taken once per frame: the scene's own alpha rather than whatever the page was standing on, and no axis display unless `axes=` asks for one, because a figure goes into a document whose background and whose corner belong to somebody else. Every other viewer setting is the caller's as usual, and `size`, `dpi`, `margin`, `axes`, `light` and `theme` are the figure keywords every picture call shares; see `cavitas.studio.figure`.
+
+`save_movie` to a suffixless path also leaves numbered PNGs behind, and they are deliberately a different picture -- opaque and uncropped. Reach for that one to assemble a video by hand, and this one to put a frame in a document.
+
+**The trim is one box for the sequence, not one box per frame.** Frames each trimmed to their own silhouette no longer line up, and a band of them laid out side by side would shift under the eye wherever a guest moved near an edge. So the box is the union of what every written frame draws, and every frame is cut to it. `crop=False` keeps the window's own margin instead.
+
+`name` is the file name, given `index` -- the position in what is written -- and `frame`, the frame it came from. Returns `list[Path]`.
+
+Refuses: `ValueError` save_frames writes a directory of stills, so {destination.name} cannot name it. Give a directory, or use save_movie for a single file; `ValueError` this scene carries no frames to write; pass a sequence, not one structure.
+
+#### `save_movie`
+
+```python
+save_movie(
+    target: Any,
+    path: str | Path,
+    *,
+    fps: float = 12.0,
+    size: Any = None,
+    scale: int = 2,
+    frames: Iterable[int] | None = None,
+    **options: Any,
+) -> Path
+```
+
+Write a sequence of frames to a file, and return where it landed.
+
+`target` is whatever `cavitas.View` takes, or a viewer it already built. `path`'s suffix decides the format, and they differ in what they need: `.gif` needs nothing but Pillow, `.mp4` and `.webm` need an ffmpeg on the path -- playwright's own cannot read PNG frames -- and a path with **no suffix** is a directory of numbered PNGs, which is the route out when neither of those will do.
+
+`frames` names which frames to write, for a still or a subrange; the default is all of them, in order. Each frame is the picture a still is -- the scene, its title and its axis display, never a button -- taken opaque. Returns `Path`.
+
+Refuses: `ValueError` cavitas writes {', '.join(sorted(FORMATS))}, or a directory of numbered frames when the path has no suffix. It does not write {suffix}; `ValueError` this scene carries no frames to write; pass a sequence, not one structure.
+
+#### `save_trace`
+
+```python
+save_trace(
+    target: Any,
+    path: str | Path,
+    *,
+    threshold: float | None = None,
+    most: int | None = None,
+    movers: Sequence[int] | None = None,
+    layers: int = 4,
+    keep: Iterable[int] = (),
+    ghost: float | Mapping[str, Any] = 0.6,
+    outline: str = 'none',
+    start: bool = True,
+    home: bool | Sequence[int] = True,
+    size: Any = None,
+    dpi: float | None = None,
+    scale: int = 2,
+    transparent: bool | None = None,
+    crop: bool = True,
+    **options: Any,
+) -> Path
+```
+
+Write the band as one still, and return where it landed.
+
+`threshold` is the travel in angstroms that makes an atom a mover; left out, it is read off the gap in the distribution and named in the scene's title. `most` takes that many largest movers instead, `movers` names the sites outright, and giving more than one is refused rather than ranked.
+
+`ghost` is how far the earliest layer recedes from the final one, from 0 to 1, driving opacity, size and fog together. A mapping sets any of those three by name and inherits the rest.
+
+`outline` traces nothing (`none`, the default), traces the whole stack as one shape (`merged`), or traces each layer (`frame`).
+
+`home` carries a guest that wanders out of the cell back into it, so one cell is drawn and the motion happens inside it. `home=(1, 0, 0)` says which image to carry it from; `home=False` leaves it where the sequence put it.
+
+`size`, `dpi`, `margin`, `axes`, `light` and `theme` are the figure keywords every picture call shares; see `cavitas.studio.figure`. Returns `Path`.
+
+Refuses: `ValueError` save_trace writes one image, so {destination.name or path} needs a suffix, e.g. .png.
+
+#### `scan_directory`
+
+```python
+scan_directory(
+    directory: str | Path,
+    *,
+    guest: str | None = None,
+    settings: CavitySearchSettings | None = None,
+    bonding: Bonding | str | None = None,
+    pattern: str = '*.cif',
+    recursive: bool = False,
+) -> tuple[BatchRow, ...]
+```
+
+Run one cavity search over every structure in a directory.
+
+`guest` decides the `admits` column, by comparing each free radius with half the guest's kinetic diameter. It does not narrow the search: every cavity found is reported, and the column says which of them would take the molecule. Narrow the search instead by naming the guest in `settings`.
+
+Files are taken in sorted order so two runs over the same folder produce the same table. Returns `tuple[BatchRow, ...]`.
+
+Refuses: `ValueError` scan_directory bonding disagrees with settings: settings {settings.bonding.sha256}, argument {explicit.sha256}.
+
+#### `scan_tolerances`
+
+```python
+scan_tolerances(
+    sources: Iterable[tuple[str, Any]],
+    *,
+    settings: CavitySearchSettings | None = None,
+    tolerances: Iterable[float] = (0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3),
+    progress: Callable[[str], None] | None = None,
+) -> list[ToleranceRow]
+```
+
+Every structure at every tolerance, as one flat table.
+
+`sources` is `(locator, structure)` pairs, so whoever holds the corpus decides what a structure is called and this never opens a file. `progress` is called with each locator as it finishes: a search is about a second, and a scan of a hundred structures is a minute somebody is waiting through. Returns `list[ToleranceRow]`.
+
+#### `Scanned`
+
+```python
+Scanned(
+    directory: str,
+    document: str,
+    structures: int,
+    tolerances: tuple,
+    shipped_default: float,
+    agreement: float,
+    settles: dict,
+    report: dict,
+)
+```
+
+What a tolerance scan found, and where the plate went.
+
+The return value is the message here too: the numbers somebody needs out of a scan are how many of their structures the shipped default labels the way the loosest reading does, and where the rest settle.
+
+| Member | What it does |
+| --- | --- |
+| `Scanned.asdict()` | The whole report `tolerance.json` holds, as a dict. Returns `dict`. |
+| `Scanned.files` | Every file written: each plate's figures and its table. Returns `list`. |
+
+#### `SearchQueue`
+
+```python
+SearchQueue(running: int | None = None, waiting: int | None = None)
+```
+
+A bounded number of searches running, and a bounded line for the rest.
+
+A semaphore alone would bound the running and let the line grow without limit, which is the failure that looks like success: every request is accepted, none is refused, and the page that asked first has long since given up by the time its turn comes. So the line is bounded too, and a request past the end of it is refused in a sentence rather than queued into a timeout.
+
+Turns are taken in the order they were asked for, because that is what CPython's semaphore does -- `release` notifies the condition, and the condition wakes the oldest waiter. It is a property of the implementation rather than a promise of the interface, which is worth knowing but not worth writing a second queue to guarantee: what this has to prevent is thrashing and unbounded growth, and both are prevented by the two numbers.
+
+| Member | What it does |
+| --- | --- |
+| `SearchQueue.running` | Searches doing geometry right now. Returns `int`. |
+| `SearchQueue.share()` | How many threads one query inside a running search may ask for. Every core when this search is the only one, and a share of them when it is not. Read at the moment the query starts rather than when the search did, so a search that began alone and now has company gives ground to it. Returns `int`. |
+| `SearchQueue.slot(*, pressed=True)` | Hold a running slot for the length of one search, or refuse to queue. A free slot is taken without joining the line at all, which is the common case and the one that has to cost nothing: a session showing one scene to one person queues for nothing, ever. Only a search that would have to wait is a search the line can be too long for. Returns `Iterator[Place]`. Refuses: `Busy` this session is already running {self._running} cavity searches with {self._waiting} waiting, which is as many as it holds at once. Wait for one to finish and ask again, or search fewer structures at a time. |
+| `SearchQueue.waiting` | Searches holding a place in the line. Returns `int`. |
+
+#### `SearchResolution`
+
+```python
+SearchResolution(
+    translational_spacing: float,
+    angular_spacing: float,
+    orientation_count: int,
+    translation_count: int,
+)
+```
+
+The sampling an insertion search actually used: `translational_spacing` (Å), `angular_spacing` (degrees), and how many orientations and translations it tried.
+
+#### `set_searches`
+
+```python
+set_searches(queue: SearchQueue | None)
+```
+
+Give this process a queue of its own, or clear it so the next call builds one.
+
+The built-in numbers suit a machine nobody else is on and a login node everybody is. A session that knows better -- a node reserved for one person, a viewer left open on a shared front end -- says so here rather than by editing a constant. Searches already running are unaffected: they hold slots in the queue they started under, and it lives until they let go of them.
+
+#### `settings.by_python_name`
+
+```python
+settings.by_python_name() -> dict[str, str]
+```
+
+Each Python keyword, and the setting it names. Returns `dict[str, str]`.
+
+#### `settings.byline`
+
+```python
+settings.byline(side: str, who: str) -> str
+```
+
+`"{who} on {side}"`: the name a change is recorded under. Returns `str`.
+
+#### `settings.check`
+
+```python
+settings.check(record: Any, door: Door = 'python') -> Checked
+```
+
+A partial record from any door: all of it applied, or none of it with every bad key named.
+
+A key this build does not declare is refused from the panel, Python or an agent, and kept apart in `unknown` from the link and a remembered record. The values come back as given. Returns `Checked`.
+
+#### `settings.check_value`
+
+```python
+settings.check_value(key: str, value: Any) -> Refusal | None
+```
+
+One value against its key's declaration: None when it fits. Returns `Refusal | None`.
+
+#### `settings.Checked`
+
+```python
+settings.Checked(values: dict[str, Any] = {}, unknown: dict[str, Any] = {}, refused: tuple[Refusal, ...] = ())
+```
+
+A record checked at a door: every value good (`ok`), or every bad key named in `refused`.
+
+| Member | What it does |
+| --- | --- |
+| `settings.Checked.ok` | `True` when nothing was refused. Returns `bool`. |
+| `settings.Checked.raise_if_refused()` | The values, or `SettingsRefused` naming every bad key. Returns `dict[str, Any]`. |
+
+#### `settings.Clock`
+
+```python
+settings.Clock(peer: str, now: float | None = None)
+```
+
+A hybrid logical clock for one peer: never backwards, never behind a stamp it has received.
+
+| Member | What it does |
+| --- | --- |
+| `settings.Clock.receive(seen, now=None)` | Move the clock past a stamp `{t, c, peer}` seen from another peer, so the next `tick` orders after it. |
+| `settings.Clock.tick(now=None)` | The next stamp `{t, c, peer}` for a change made here: never earlier than the last. Returns `dict[str, Any]`. |
+
+#### `settings.defaults`
+
+```python
+settings.defaults() -> dict[str, Any]
+```
+
+The value each setting opens on. Returns `dict[str, Any]`.
+
+#### `settings.is_setting`
+
+```python
+settings.is_setting(key: str) -> bool
+```
+
+Whether `key` is a setting this build declares. Returns `bool`.
+
+#### `settings.keys`
+
+```python
+settings.keys() -> list[str]
+```
+
+Every setting, in the order the declaration names them. Returns `list[str]`.
+
+#### `settings.Ledger`
+
+```python
+settings.Ledger(peer: str, now: float | None = None)
+```
+
+Each setting's value, who set it and the stamp, with newest-wins merging (`provenance.ts`'s twin).
+
+Records are plain JSON, the same shape on both sides of the link: `{"value": ..., "at": {"t", "c", "peer"}, "by": "who on side", "side": ..., "who": ...}`.
+
+| Member | What it does |
+| --- | --- |
+| `settings.Ledger.outgoing()` | What crosses the link from here: travelling keys set here, and every unknown key. Returns `dict[str, dict]`. |
+| `settings.Ledger.receive(incoming, now=None)` | Records from another peer: validated together, then each key keeps the newer record. Returns `MergeReport`. |
+| `settings.Ledger.set(changes, side, who, door='python', now=None)` | A change made on this side: every value under one new stamp, or `SettingsRefused`. Returns `dict[str, dict]`. Refuses: `ValueError` a change from the link is received, not set. |
+| `settings.Ledger.values()` | Each known setting's current value. Returns `dict[str, Any]`. |
+| `settings.Ledger.why(key)` | Why a setting is what it is: its value, who set it and when, or that nobody has. Returns `dict[str, Any]`. |
+
+#### `settings.MergeReport`
+
+```python
+settings.MergeReport(
+    applied: dict[str, Any],
+    not_applied: tuple[Refusal, ...] = (),
+    refused: tuple[Refusal, ...] = (),
+)
+```
+
+What `Ledger.receive` did: the values `applied`, the keys `not_applied` because a newer record stood, and the keys `refused` as malformed or invalid.
+
+#### `settings.place`
+
+```python
+settings.place(key: str) -> Place
+```
+
+Where it lives once machines are linked: with the scene, the Workspace, or the machine. Returns `Place`.
+
+#### `settings.python_name`
+
+```python
+settings.python_name(key: str) -> str
+```
+
+The setting's one Python keyword. Returns `str`.
+
+#### `settings.Refusal`
+
+```python
+settings.Refusal(key: str, reason: str)
+```
+
+One key refused, and why.
+
+#### `settings.schema`
+
+```python
+settings.schema() -> dict[str, Any]
+```
+
+The whole built declaration, as JSON Schema. Returns `dict[str, Any]`.
+
+#### `settings.SCHEMA_PATH`
+
+The built settings declaration (`settings.schema.json`) the package ships beside the viewer bundle.
+
+#### `settings.scope`
+
+```python
+settings.scope(key: str) -> Scope
+```
+
+What a device remembers of it and whether it reaches the device's other viewers. Returns `Scope`.
+
+#### `settings.SettingsRefused`
+
+```python
+settings.SettingsRefused(refused: tuple[Refusal, ...])
+```
+
+A record refused whole, naming each key and why.
+
+#### `settings.stamp_key`
+
+```python
+settings.stamp_key(stamp: Mapping[str, Any]) -> tuple[float, int, str]
+```
+
+A stamp `{t, c, peer}` as what orders it: the time, the counter, then the peer (`clock.ts`'s `compare`). Returns `tuple[float, int, str]`.
+
+#### `settings.travelling_keys`
+
+```python
+settings.travelling_keys() -> list[str]
+```
+
+Every key that crosses the link, in declaration order. Returns `list[str]`.
+
+#### `settings.travels`
+
+```python
+settings.travels(key: str) -> bool
+```
+
+Whether a change to it crosses the link. A key this build does not know is not answered here: False. Returns `bool`.
+
+#### `show`
+
+```python
+show(
+    target: Any,
+    *,
+    query: str | None = None,
+    of: int | None = None,
+    value: str | None = None,
+    sort: str | None = None,
+    fps: float | None = None,
+    autoplay: bool = False,
+    labels: Iterable[str] | None = None,
+    kind: str | None = None,
+    structures: str | Path | None = None,
+    cavities: Any = None,
+    guest: str | None = None,
+    embed: bool | None = None,
+    mode: str = 'auto',
+    host: str = '127.0.0.1',
+    port: int = 0,
+    block: bool = False,
+    link: str = '',
+    **options: Any,
+) -> Any
+```
+
+Prepare and present one structure, a set, or a sequence of frames, in one call: `View(target, ...)` then `.show(mode=, host=, port=, block=, link=)`. Takes `View`'s keywords (`query`, `of`, `value`, `sort`, `fps`, `autoplay`, `labels`, `kind`, `structures`, `cavities`, `guest`, `embed` and every panel keyword in `**options`) and `View.show`'s (`mode` is `"auto"`, `"notebook"`, `"popup"` or `"serve"`). Returns the `View`.
+
+Refuses: `ValueError` unknown mode {mode}; use one of: {', '.join(MODES)}.
+
+#### `SIGMA_SCALE`
+
+`2 ** (-1/6)`, about 0.8909: the factor that turns a sum of radii into a collision diameter, and the default `collision_scale`.
+
+#### `snap_camera`
+
+```python
+snap_camera(angles: Sequence[float]) -> tuple[float, float, float]
+```
+
+The camera angles of the nearest look straight down an axis.
+
+A view dragged by hand comes out as `(86.4, 1.4, 91.4)`, a crooked `(90, 0, 90)`, and every band of a set would then be crooked by a different degree. The whole rotation is snapped to the nearest of the 24 that look down an axis, rather than each angle rounded on its own, which goes wrong near a quarter turn about y. Returns `tuple[float, float, float]`.
+
+#### `Split`
+
+```python
+Split(
+    *panes: Any,
+    show: Iterable[int | str] | None = None,
+    align: Mapping[int | str, Sequence[int]] | None = None,
+    distribute: str = 'leading',
+    direction: str = 'row',
+    sizes: Sequence[float] | None = None,
+    grid: tuple[int, int] | None = None,
+    link: bool | str | Iterable[str] | None = True,
+    height: int = 620,
+    width: int | str = '100%',
+)
+```
+
+Views laid out side by side, stepped and turned together.
+
+`Split(a, b)` puts two panes in a row; `direction="column"` stacks them. A child is a `View`, another `Split` — which is how a pane comes to stand beside a column of two — or anything `View` accepts. `sizes` gives each child's share of the split. `link` is which camera channels travel between panes: `True` for rotation, pan and zoom, a subset such as `("rotation",)`, or `False` for none. It may also name `"playhead"`, which a split always shares: its panes are one playhead-linked set.
+
+`distribute` is how a series of frames is spread across the panes. `"leading"` (the default) stands frame i at i, and a shorter pane holds its last frame past its end, its badge saying "Ended". `"normalize"` spreads every pane over the whole playhead, so all stand at the same fraction of their run: on a playhead N long, a pane of n frames has frame k at k·(N − 1)/(n − 1), and between two of its frames the page draws the way from one to the next, marked as interpolated.
+
+`show` is which panes are drawn when the page opens, by index or title; every pane is by default. `align` maps a pane, by index or title, to the playhead position of each of its frames — `{"VASP": [0, 5, 10, 15]}` puts a four-image band on a sixteen-frame one — and overrides `distribute` for the panes it names.
+
+`grid=(rows, columns)` draws the shown panes row by row in that grid, in place of `direction` and `sizes`; `grid=(2, 2)` puts four panes in two rows of two. It must hold the shown panes with no row or column to spare, and the page's settings offer every other grid that does.
+
+Only the outermost split's `show`, `align`, `distribute`, `link`, `height` and `width` are read.
+
+A list is still the frames of one scene, as it is everywhere in cavitas, which is why a split is its own call rather than `show([a, b])`.
+
+Refuses: `ValueError` a Split needs its panes: Split(View(neb), View(cineb)); `ValueError` direction is {direction}; a split runs in a 'row' or a 'column'; `ValueError` distribute is {distribute}; frames are spread 'leading' or 'normalize'; `ValueError` sizes needs one positive share per pane: {len(self.children)} panes, {len(sizes)} sizes given.
+
+| Member | What it does |
+| --- | --- |
+| `Split.agent_request(request)` | Called by the server a served page talks to, not by hand: answer one agent channel message for the pane the request names. Returns `dict[str, Any]`. |
+| `Split.browse_request(request)` | Called by the server a served page talks to, not by hand: answer the save dialog's question about a directory, for the pane the request names. Returns `dict[str, Any]`. |
+| `Split.device_request(request)` | Called by the server a served page talks to, not by hand: keep the device profile the page measured, for every page opened on this machine after it. Returns `dict[str, Any]`. |
+| `Split.export(path, player=None)` | Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them. Returns `Path`. |
+| `Split.export_request(request)` | Called by the server a served page talks to, not by hand: write what a pane's Export tab asked for, and answer where it landed. Returns `dict[str, Any]`. |
+| `Split.item_request(request)` | Called by the server a served page talks to, not by hand: hand a pane one member of its set, by index. Returns `dict[str, Any]`. |
+| `Split.layout()` | The tree the page draws, with each pane named by its index. Returns `dict[str, Any]`. |
+| `Split.link_data(urls)` | Called by the server a served page talks to, not by hand: a split has no one scene to hand the cavitas app, so this is `None`; `View.link_data` gives one. Returns `dict[str, Any] &#124; None`. |
+| `Split.open_link(state=None)` | Serve this page again for a second window, and return its address. Returns `str`. |
+| `Split.open_url` | The address to open in a browser: the served URL with `127.0.0.1` written `localhost`; empty before the page is served. Returns `str`. |
+| `Split.page_bytes` | The page's length in characters; `None` was set to have it measured when first read, since measuring it writes the whole page. Returns `int`. |
+| `Split.page_html(*, return_url=None)` | Return the whole application with every pane's scene inside it, once. Returns `str`. Refuses: `ValueError` the Cavitas viewer bundle has no <head> to attach the panes to. |
+| `Split.relink()` | Serve this page on a fresh port that no forward stands on, and return the address. Returns `str`. |
+| `Split.search_request(request)` | Called by the server a served page talks to, not by hand: find the cavities of the scene a pane shows. Returns `dict[str, Any]`. |
+| `Split.serve(*, host='127.0.0.1', port=0, block=False, link='')` | Serve this page over HTTP on `host`:`port` (0: a free port) until `stop`, with the panel able to answer back; `block=True` waits until Ctrl-C; `link` asks for an address that needs no forward (as `cavitas show --link`). Returns the page itself. |
+| `Split.show(*, mode='auto', host='127.0.0.1', port=0, block=False, link='')` | Present this page: `mode` is `"auto"` (inline in a notebook, a popup window on a desktop, a served page over SSH), `"notebook"`, `"popup"` or `"serve"`; the other keywords are `serve`'s. Returns the page itself. Refuses: `ValueError` unknown display mode; use auto, notebook, popup, or serve. |
+| `Split.stop()` | Stop every server this page started, its window's included, and clear delivery state. |
+| `Split.views` | Every pane's view, in the order the layout numbers them. Returns `list[View]`. |
+| `Split.wait()` | Block until Ctrl-C on the server this page was last served on, answering `True` for one. Returns `bool`. |
+
+#### `stills`
+
+```python
+stills(
+    target: Any,
+    *,
+    size: tuple[int, int] = (1200, 1200),
+    scale: float = 1,
+    frame: int | None = None,
+    **options: Any,
+) -> Iterator[Stills]
+```
+
+A context manager: one page of `target` (a `View`, or anything it takes with its keywords in `**options`), open in headless Chromium for as many pictures as the caller takes of it, closed when the block ends. `size` is the canvas in CSS pixels, `scale` the page's own density, `frame` the frame of a sequence to stand on. The page is settled before it is handed over. Returns the context manager; `with` gives the open page, a `Stills`, whose methods are below. Needs playwright and its Chromium.
+
+```python
+with cavitas.stills(run, size=(800, 600)) as page:
+    page.step(5)
+    page.set(framework_opacity=0.3)
+    png = page.still(crop=True)
+```
+
+Refuses: `TypeError` {', '.join(sorted(options))} cannot change a built View; build it with them.
+
+| Member | What it does |
+| --- | --- |
+| `Stills.cell_box()` | (left, top, right, bottom) of the lattice box in CSS pixels: its corners as the camera projects them. Returns `tuple[float, float, float, float]`. Refuses: `RuntimeError` this page cannot say where its lattice box stands: its viewer bundle predates cellBox. |
+| `Stills.covering(target, *, margin=0, margin_angstrom=0)` | What stands in front of `target` on this page's canvas, as `cavitas.covering` reports it (`spec/figure/covering.md`), measured by the page against the camera it draws with. Returns `dict[str, Any]`. |
+| `Stills.gpu` | The WebGL renderer the browser reports; it names SwiftShader when the picture is drawn on a CPU. Returns `str`. |
+| `Stills.marks(**marks)` | Arrows, legends and text for every picture from now on, as `save_frames` takes them (`atom_text=`). A keyword given replaces what the scene had for it; one left out keeps what the last call gave. |
+| `Stills.painted()` | What the last picture inked, in its CSS pixels: `arrows` (marks, omitted, legend), `text`, `atom_text`, `cavity_text` and `legend` as the page's readbacks give them. Returns `dict[str, Any]`. |
+| `Stills.set(**style)` | Change settings the page draws live, under `cavitas.View`'s keywords (`framework_opacity=0`). Refuses: `TypeError` {', '.join(sorted(options))} cannot change on an open page; give it to cavitas.stills. |
+| `Stills.step(frame)` | Stand on `frame` of a sequence, or member `frame` of a set, and let the draw land. |
+| `Stills.still(*, transparent=True, crop=False, margin=8, density=None, axes=True, fill=False)` | One picture as PNG bytes, drawn at `density` device pixels per CSS pixel (default the page's own). `axes` True keeps the axis display as the scene sets it, False leaves it out, and `"only"` returns the display alone, cut to its own square, without drawing the scene. `fill=True` fits the painted structure inside the fixed `size` box with `margin` CSS pixels of air. Returns `bytes`. Refuses: `ValueError` axes is True, False or 'only'; not {axes}; `ValueError` fill=True needs a fixed, uncropped scene picture; `ValueError` density must be greater than zero and less than 100. |
+
+#### `studio.build_scene_document`
+
+```python
+studio.build_scene_document(
+    structure: Any,
+    *,
+    cavities: Iterable[Cavity] | None = None,
+    guest_indices: Iterable[int] = (),
+    guest_controls: Iterable[Mapping[str, Any]] = (),
+    parts: Mapping[str, Any] | None = None,
+    verify_parts: bool = True,
+    detect_guests: bool = True,
+    guest_cavity_distance: float | None = None,
+    title: str | None = None,
+    style: Mapping[str, Any] | None = None,
+    repeat: Mapping[str, Any] | None = None,
+    camera: Mapping[str, Any] | None = None,
+    bonding: Bonding | str | None = None,
+    bonds: Iterable[Bond] | None = None,
+    bond_orders: Iterable[BondOrder] | str | None = 'perceive',
+    bond_reference: Any | None = None,
+    whole_molecules: bool = True,
+    show_boundary_molecule_images: bool = True,
+    boundary_molecule_tolerance: float = 1.0,
+    polyhedra_elements: Iterable[str] | None = None,
+    polyhedra_min_vertices: int = 4,
+    polyhedra_from: str = 'contacts',
+    polyhedra_nearest: int = 6,
+    cavity_plane: str | None = 'xy',
+    cavity_plane_position: float = 0.5,
+    cavity_color_tolerance: float = 0.05,
+    boundary_cavity_tolerance: float = 0.3,
+    occupied_cavity_distance: float = 0.5,
+    collision_scale: float = 0.8908987181403393,
+    properties: Mapping[str, Any] | None = None,
+    arrows: Any = None,
+    arrow_legend: Any = None,
+    text: Any = None,
+    atom_text: Any = None,
+    cavity_text: Any = None,
+    shapes: Any = None,
+    legend: Any = None,
+    antialias: bool = True,
+) -> dict[str, Any]
+```
+
+Serialize one structure, its cavities and its guests into a scene document.
+
+`style` overrides the client's own defaults; only the keys given are sent, so a caller changes what it means to change and inherits the rest.
+
+`polyhedra_elements` names the sites a coordination polyhedron is built on; without it every metal and metalloid site is tried, and any that has fewer than `polyhedra_min_vertices` corners or whose corners are flat is left as its atoms. The hulls travel with the scene either way and the panel decides whether to draw them, so turning them on costs no round trip to Python.
+
+`polyhedra_from` decides where those corners come from. `contacts`, the default, takes the perceived bonds plus the near misses the bonding rule declined by a tenth or less -- because a cutoff is a cliff, and a distorted cell whose metal-oxygen pair lands a few thousandths of an angstrom outside it would otherwise drop a corner and draw its octahedron as a wedge. `bonds` is the older behaviour, perceived bonds only, for a picture that must not admit anything the rule refused. `nearest` takes the `polyhedra_nearest` closest neighbours outright, for a structure so distorted that even the band misses. Every hull records which rule built it, so the panel can report a weaker claim as a weaker claim.
+
+A supplied `bonds` list carries no declined contacts at all, and the bonding warning stops naming the rule: both belong to a rule that chose none of the sticks. `polyhedra_from='contacts'` then has only the supplied bonds to build on, which is what that list says the coordination is.
+
+`bond_orders` changes only how an existing bond is drawn, never what is bonded to what. By default it is `"perceive"`: every finite molecule's multiple bonds are read off the topology by what each atom is missing, so a CO2 is drawn with two double bonds and an acetylene with a triple without anything being said. Only molecules are read this way -- a metal's coordination number is not a valence, so an extended framework keeps single sticks -- and anything that does not resolve stays single. See `cavitas.valence`.
+
+Pass a list to state them instead. Each entry is `(first, second, image, order)`, or `(first, second, order)` to take whichever image that pair is bonded in, with an order from 1 through 4; order 4 is the delocalized/aromatic rendering. The named pair must already belong to the perceived or supplied topology, and nothing is inferred beside it. Prefer the shorter spelling for anything that moves: a guest bond is `(0, 0, 0)` in one frame and `(-1, 0, 0)` once the molecule crosses a face, so a list naming images is a list written for one frame. `bond_orders=None` draws every bond as a single stick.
+
+`camera` is the view the scene should open at, and is sent apart from the style because it is not one: the panel's settings are read on every draw, and the camera is read once, when the scene is first framed. Nothing is sent at all when no part of it was asked for, so the client keeps its own framing.
+
+`detect_guests` names the molecules a structure arrived with as guests, so an occupied CIF opens with its own contents drawn as guests and each one editable in the cavity it sits in. It finds the same finite molecules `auto_exclude_guests` leaves out of a cavity search, adds nothing a caller has already named, and finds nothing at all in a structure with no extended framework. `guest_cavity_distance` overrides how far such a guest's centre of mass may sit from a cavity centre and still be that cavity's; the cavity's own free radius decides when it is not given.
+
+`parts` names sets of atoms and bonds and says how each is drawn -- `parts={"co2": {"sites": "guest", "periodic_opacity": 0.0}, "nodes": [4, 5, 6]}`. Style fields are selective: anything not stated keeps the guest/framework setting that atom already inherited. An atom belongs to at most one part, and two parts claiming one atom raises rather than letting the later one quietly win. Each part records a fingerprint of every site it holds, so a part handed back to a later run is checked against the structure before it is drawn and a reordered site raises by name; `verify_parts` turns that check off for a caller who knows the indices are the ones it means. See `cavitas.studio.parts`. Returns `dict[str, Any]`.
+
+Refuses: `IndexError` guest site indices out of range: {sorted(set(invalid))}; `ValueError` antialias= is True or False; not {antialias}.
+
+#### `studio.cavity_legend_html`
+
+```python
+studio.cavity_legend_html(
+    cavities: list[Cavity],
+    colors: Iterable[str] | None = None,
+    families: list[list[int]] | None = None,
+    cavity_set_count: int = 1,
+    periodic_alpha: float | None = None,
+    visible_marker_count: int | None = None,
+    cavity_plane: str | None = None,
+    cavity_plane_position: float | None = None,
+    show_details: bool = False,
+) -> str
+```
+
+Return a standalone HTML legend using each cavity's stable label. Returns `str`.
+
+#### `studio.panel_margin`
+
+```python
+studio.panel_margin(
+    document: Mapping[str, Any],
+    label: str,
+    angles: Sequence[float],
+    shift: Sequence[float],
+    poses: Mapping[str, Mapping[str, Sequence[float]]] | None = None,
+) -> PanelContact
+```
+
+The tightest contact one guest makes at a pose, from the document alone.
+
+`poses` is where the panel currently has every *other* guest; the one being measured takes `angles` and `shift` directly. Omit it and the other guests stay where their search left them. Returns `PanelContact`.
+
+Refuses: `KeyError` no guest sits in cavity {label}; `ValueError` this scene document carries no contact radii.
+
+#### `studio.PanelContact`
+
+```python
+studio.PanelContact(margin: float, distance: float, guest: str, framework: str)
+```
+
+The tightest atom pair of one pose, as the panel reports it.
+
+#### `studio.PanelTransport`
+
+```python
+studio.PanelTransport(*args, **kwargs)
+```
+
+The interface a channel between one panel and the session that opened it implements (a notebook widget, a loopback server). It is a typing protocol: implement it, do not construct it.
+
+| Member | What it does |
+| --- | --- |
+| `studio.PanelTransport.available()` | Whether this channel can carry state in the environment as it stands. Returns `bool`. |
+| `studio.PanelTransport.bind_agent(handler)` | Called by the server a served page talks to, not by hand: take the callable that answers the agent channel's messages. |
+| `studio.PanelTransport.bind_browse(handler)` | Called by the server a served page talks to, not by hand: take the callable that answers what the page asks about the filesystem. |
+| `studio.PanelTransport.bind_device(handler)` | Called by the server a served page talks to, not by hand: take the callable that keeps the device profile the page measured. |
+| `studio.PanelTransport.bind_export(handler)` | Called by the server a served page talks to, not by hand: take the callable that writes what the page asks to have written. |
+| `studio.PanelTransport.bind_item(handler)` | Called by the server a served page talks to, not by hand: take the callable that hands over one member of a set on request. |
+| `studio.PanelTransport.bind_search(handler)` | Called by the server a served page talks to, not by hand: take the callable that finds the cavities of the scene on request. |
+| `studio.PanelTransport.receive()` | The most recent state the page reported, or None if it has said nothing. Returns `dict[str, Any] &#124; None`. |
+| `studio.PanelTransport.send(message)` | Push one message towards the page. Never blocks on an answer. |
+
+#### `studio.posed_structure`
+
+```python
+studio.posed_structure(
+    document: Mapping[str, Any],
+    poses: Mapping[str, Mapping[str, Sequence[float]]],
+    structure: Any | None = None,
+) -> Any
+```
+
+The framework with every guest moved to the pose the panel reports.
+
+`structure` is the object the scene was built from. It is applied to rather than rebuilt whenever it is available, because a document carries element symbols and a structure carries species — oxidation states, site properties, partial labels — and none of that survives a round trip through JSON.
+
+A pose is a fresh rotation of the body the search recorded, so re-applying the pose a search reported returns the guest exactly to where it left it.
+
+Refuses: `ValueError` this structure is not the one the scene document describes.
+
+#### `studio.scene_page`
+
+```python
+studio.scene_page(
+    document: Mapping[str, Any],
+    *,
+    return_url: str | None = None,
+    selection: Mapping[str, Any] | None = None,
+    pieces: Any = None,
+    urls: list[str] | None = None,
+    defer_polyhedra: bool = False,
+) -> str
+```
+
+Put one scene document inside the built application.
+
+The document is written as JSON into a script tag ahead of the application's own, so it is already on the page when the application looks for it. `</` is escaped because a closing tag inside a script's text ends that script wherever it appears, including inside a string.
+
+`return_url` is where the panel posts what it currently has, relative to wherever the page was fetched from. A page with none — one shown inline, or one written to disk — reports to whatever window is holding it instead, and a page with neither simply never speaks.
+
+`pieces` (a `cavitas.studio.codec_blocks.ScenePieces`) takes the document's large blocks out of the page, for a page that fetches them from this kernel at `urls`; without it the page carries everything. `defer_polyhedra` (with `pieces`) sends polyhedra not solved yet as none, for a live page that asks for them when it shows them (`document_codec.packed`).
+
+`selection` is a set of independent structures the page can step through, and it is written as its own global rather than inside the scene because it is not part of one: it holds a document per member, one of which is the scene already written here. A client that does not know about it still draws that scene. Returns `str`.
+
+Refuses: `ValueError` the Cavitas viewer bundle has no <head> to attach the scene to.
+
+#### `studio.SequenceCutWarning`
+
+Raised when a set handed over as one sequence is drawn as several.
+
+#### `studio.trace_document`
+
+```python
+studio.trace_document(
+    target: Any,
+    *,
+    threshold: float | None = None,
+    most: int | None = None,
+    movers: Sequence[int] | None = None,
+    layers: int = 4,
+    keep: Iterable[int] = (),
+    ghost: float | Mapping[str, Any] = 0.6,
+    outline: str = 'none',
+    start: bool = True,
+    home: bool | Sequence[int] = True,
+    bonding: Any | None = None,
+    bonds: Iterable[Bond] | None = None,
+    **options: Any,
+) -> dict[str, Any]
+```
+
+The whole band flattened into one scene document, ghosts and all.
+
+Built in two passes because the first one is the only way to learn where the scene actually draws the reference frame: molecule reassembly moves atoms by a lattice vector from where the file stored them, and a ghost laid against the stored coordinates would stand a cell away from the atom it belongs to. `FrameSet.rebased` is the same correction playback makes, for the same reason. Returns `dict[str, Any]`.
+
+Refuses: `ValueError` outline= is one of {', '.join(OUTLINES)}, not {outline}; `ValueError` a trace is one still with no frame either side to take a tangent from; draw arrows on a frame with save_frames(..., frames=[k], arrows=...); `ValueError` a trace renumbers the sites of the layers it draws, so a label's sites would name other atoms; label a frame with save_frames(..., frames=[k], text=... or atom_text=...); `ValueError` a trace draws no cavity markers to print on; print on a frame with save_frames(..., frames=[k], cavity_text=...).
+
+#### `SymmetryOperation`
+
+```python
+SymmetryOperation(
+    index: int,
+    rotation: tuple[tuple[float, float, float], ...],
+    translation: tuple[float, float, float],
+    label_map: tuple[tuple[str, str], ...],
+)
+```
+
+One space-group operation, as the record a result can carry.
+
+`rotation` and `translation` are in fractional coordinates and act as `x' = W x + w`, which is the convention spglib and pymatgen both use. `label_map` is what that does to the cavity labels, modulo lattice translations — an operation may carry a cavity onto a periodic image of another, and the image is the same cavity.
+
+| Member | What it does |
+| --- | --- |
+| `SymmetryOperation.describe()` | One line naming what this operation does, for a result to print. Returns `str`. |
+
+#### `ToleranceRow`
+
+```python
+ToleranceRow(
+    locator: str,
+    symprec: float,
+    spacegroup: str,
+    operations: int,
+    cavities: int,
+    families: int,
+    signature: str,
+    labels: str,
+)
+```
+
+One structure read at one tolerance.
+
+#### `trace_band`
+
+```python
+trace_band(
+    source: Any,
+    path: str | Path,
+    *,
+    shift: float | None = None,
+    turn: float | None = None,
+    snap: bool = True,
+    remember: str | Path | None = None,
+    **figure: Any,
+) -> Traced
+```
+
+Draw a band as one still, at the poses a reader can tell apart, and write it to `path`. `source` is a directory of `NN.cif` images, a list of paths or structures, or a `read_band` result. `shift` (Å, 1.2 by default) and `turn` (degrees, 35) are how far the molecule must slide or turn to be drawn again. `snap` squares the camera onto the nearest axis (`snap_camera`). `remember` is a JSON file that keeps each picture's settings under its file name, so a rerun with nothing given draws the same picture. Everything in `**figure` is a figure keyword or a viewer setting, passed to `save_trace`. Returns `Traced`, a named tuple of the `path` written and the frame indices of the `poses` drawn (`docs/band-trace.md`).
+
+Refuses: `ValueError` {len(poses)} poses stand clear of each other, and outline='frame' outlines at most {MAX_SILHOUETTES}. Raise shift= or turn= to draw fewer, or pass outline='merged'.
+
+#### `Trajectory`
+
+```python
+Trajectory(
+    structure: Any,
+    coordinates: Any,
+    labels: Sequence[str] | None = None,
+    stream: bool | None = None,
+    properties: Properties | None = None,
+    source: str | Path | None = None,
+)
+```
+
+One structure's frames as an array of coordinates, not as structures, for `View` or `show`. `structure` (a pymatgen `Structure` or an `ase.Atoms`) says what the atoms are: species, site order, the cell. `coordinates` is where they stand in each frame: cartesian Å shaped `(frames, sites, 3)`, in the structure's site order; anything that slices like a NumPy array will do, and a `numpy.memmap` is read in place rather than copied. Bonds are perceived once, from the first frame.
+
+`labels` is one caption per frame. `stream` is whether the frames are fetched as they play rather than carried in the page; `None` streams exactly the runs too large to embed. `properties` is each frame's energy, forces and stress (`Properties`); an extended XYZ's are read from it. `source` is the file these coordinates are the frames of, which the panel's frame card names; `read` sets it, and a file whose frame or site count differs is refused.
+
+| Member | What it does |
+| --- | --- |
+| `Trajectory.read(path, *, topology=None, labels=None, stream=None)` | A trajectory file -- an XDATCAR, an extended XYZ, an ASE `.traj`, an XTC or a DCD -- read where it lies. The file is scanned once for where its frames start and a frame is parsed only when something asks for it. An XTC or a DCD holds positions only and is read through MDAnalysis with the `topology` it was written from. With `cavitas[native]` installed, a LAMMPS dump (`.lammpstrj`, `.lammpsdump`, `.dump`) is read too, and every format but DCD is indexed and parsed by the compiled reader. See `cavitas.studio.readers`. Returns `Trajectory`. |
+
+#### `View`
+
+```python
+View(
+    target: Any,
+    *,
+    query: str | None = None,
+    of: int | None = None,
+    value: str | None = None,
+    sort: str | None = None,
+    fps: float | None = None,
+    autoplay: bool = False,
+    labels: Iterable[str] | None = None,
+    kind: str | None = None,
+    structures: str | Path | None = None,
+    cavities: Any = None,
+    guest: str | None = None,
+    embed: bool | None = None,
+    guest_indices: Iterable[int] = (),
+    parts: Mapping[str, Any] | None = None,
+    title: str | None = None,
+    width: int | str = '100%',
+    height: int = 620,
+    repeat: Mapping[str, Any] | None = None,
+    layers: Mapping[str, Any] | None = None,
+    link_group: str | None = None,
+    link_scope: str | None = None,
+    link: bool | str | Iterable[str] | None = None,
+    **options: Unpack[ViewOptions],
+)
+```
+
+A prepared scene, and the ways to present it. In a notebook a `View` as a cell's last value draws it; elsewhere `show()` presents it and `serve()` serves it. Its `document` is the scene sent to the page, `summary` one line saying what it holds and `title` its name.
+
+| Parameter | What it does |
+| --- | --- |
+| `target` | A path pymatgen or ASE reads, a pymatgen `Structure`, an `ase.Atoms`, a list of them (frames of one sequence, or a set), a `Trajectory`, a frame card, or a saved `.cavitas.json` scene |
+| `query`, `of`, `value`, `sort` | Make a list a set: what produced it (`"margin < 0.2 A"`), how many it was filtered out of, the column shown beside each member, and the column it is sorted by |
+| `fps`, `autoplay` | Frames a second for a sequence, and whether it starts playing as it opens (and loops) |
+| `labels` | One caption per frame or member |
+| `kind` | `"structure"` or `"frames"`, to settle by hand whether a list is a set or a sequence |
+| `structures` | A directory a set's members are read from on request rather than embedded |
+| `cavities` | `None` finds a single structure's cavities before it draws; `()` skips the search; a list of `Cavity` or a `CavityAnalysis` is drawn as given |
+| `guest` | Size the cavity search to a guest such as `"CO2"` |
+| `embed` | Embed every member of a set in the page (`True`) or build each on request (`False`); `None` decides by size |
+| `guest_indices` | Site indices (from 0) to treat as guest atoms |
+| `parts` | Named groups of atoms to outline (`docs/parts.md`) |
+| `title` | The view's name, shown on the page and in `cavitas viewing` |
+| `width`, `height` | The notebook frame's size: CSS width and pixel height |
+| `repeat` | How many cells are drawn (`docs/cell-and-repeat.md`) |
+| `layers` | Engine layers by id (`spec/engine/layers.md`); `view.layers` changes them later |
+| `link_group`, `link_scope`, `link` | Join pages exported apart into one group that turns and plays together: the group's name, a scope keeping two boards apart, and which channels travel (`docs/static-export.md`) |
+| `**options` | Every panel keyword (`docs/python-keywords.md`, `cavitas keywords`) and every figure keyword (`docs/figures.md`) |
+
+A keyword it does not take, or a value it cannot use, is refused naming the spelling that works.
+
+Refuses: `ValueError` link_scope= and link= say how a link group is shared; name the group with link_group= as well.
+
+| Member | What it does |
+| --- | --- |
+| `View.agent` | This view's agent channel: an `agent.ViewAgent`, whose methods are listed under it. |
+| `View.agent_request(request)` | Called by the server a served page talks to, not by hand: answer one agent channel message from the page. Returns `dict[str, Any]`. |
+| `View.bind_members(selection, *, cavities=False, guest=None, options=None)` | Called by the server a served page talks to, not by hand: remember how to build a member of this set that was not embedded, for `item_request`. |
+| `View.box` | The lattice box the panel holds, a drag by hand included: `origin`, `offset`, `tolerance` and the `corner` they make. Returns `dict[str, Any]`. |
+| `View.browse_request(request)` | Called by the server a served page talks to, not by hand: say what is in one directory here, so the panel can offer a place to save. Returns `dict[str, Any]`. |
+| `View.cavities` | The cavities as they were serialized, in the order they were given. Returns `list[dict[str, Any]]`. |
+| `View.covering(target, *, margin=0, margin_angstrom=0)` | What stands in front of `target` in this view as its open page shows it now (`spec/figure/covering.md`). Asked over the agent channel, so the page measures its own camera, canvas and drawn scene; the target forms and the result are those of `cavitas.covering`, which works the same out without a browser. From inside a running notebook cell the widget cannot answer until the cell ends: ask from a shell (`cavitas covering`) or use `cavitas.covering` there. Returns `dict[str, Any]`. |
+| `View.cut` | The cut plane the panel holds, a drag by hand included: `hkl` and `distance`, or `None`. Returns `dict[str, Any] &#124; None`. |
+| `View.cuts(frame=None)` | Where this view's box cuts, as `cavitas.box_cuts` reports it, for the box and frame on screen. `frame` defaults to the frame the page last reported (0 before it has). Returns `dict[str, Any]`. |
+| `View.device_request(request)` | Called by the server a served page talks to, not by hand: keep the device profile the page measured, for every page opened on this machine after it. Returns `dict[str, Any]`. |
+| `View.embed(path=None, *, features='auto', exclude=(), limit=16000)` | This scene as one HTML fragment of at most `limit` characters, with no library and no network, to rotate, zoom and play inside a host's sealed embed such as a claude.ai Whiteboard; written to `path` when given. `features` is `"auto"` (what the scene uses) or a list of names; `exclude` leaves names out. `cavitas.embed_features()` lists them with their characters (`spec/library/embed.md`). Returns `str`. |
+| `View.embed_parts(*, features='auto', exclude=(), limit=16000)` | This scene's embed as a page and its data apart, each of at most `limit` characters: a host that keeps an embed's own state (a claude.ai Whiteboard's `html` element takes the page as `html` and the data as `state`) carries twice what one fragment can. `features` and `exclude` as for `embed`. Returns `tuple[str, str]`. |
+| `View.export(path, player=None)` | Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them. Returns `Path`. |
+| `View.export_request(request)` | Called by the server a served page talks to, not by hand: write what the panel's Export tab asked for, and answer where it landed. Returns `dict[str, Any]`. |
+| `View.item_request(request)` | Called by the server a served page talks to, not by hand: build and hand over one member of the set, by index; the index is checked, not trusted. Returns `dict[str, Any]`. |
+| `View.layers` | The view's engine layers (`View(layers=...)`, `spec/engine/layers.md`) as a mapping of id to description: `view.layers[id] = description` sets one, `del view.layers[id]` removes one, `view.layers.update(id, patch)` changes part of one; an open page follows at once. A bad id or description is refused naming the field. |
+| `View.link_data(urls)` | Called by the server a served page talks to, not by hand: this scene as the cavitas app takes it from a linked session: the document, its large columns at `urls`, and the set it steps through. Returns `dict[str, Any] &#124; None`. |
+| `View.move_box(box=Ellipsis, *, offset=None, tolerance=None)` | Move the lattice box of this view, on screen if it is shown, and return the box. `box` is what `View(box=...)` takes: `{"corner": (u, v, w)}` (fractional), `{"sites": [i, j]}` (atom indices from 0, standing on the low faces), a tuple or a list of ints for short, or `None` for the stored cell. Left out, the box keeps its anchor. `offset` slides it by a fraction of a cell along a, b, c and `tolerance` is in angstroms; each left out keeps what the page holds now, a drag by hand included (a new `box` starts from offset 0). The page applies it as its own panel would, except that periodic context is left as it is. Returns `dict[str, Any]`. |
+| `View.move_cut(cut=Ellipsis, *, hkl=None, distance=None)` | Set the cut plane of this view, on screen if it is shown, and return it. `cut` is what `View(cut=...)` takes: `{"hkl": (h, k, l), "distance": d}`, or `None` for no cut. `hkl` and `distance` change one part; what is left out keeps what the page holds now, a drag by hand included. The page applies it as its own panel would. Returns `dict[str, Any] &#124; None`. |
+| `View.open_link(state=None)` | Serve this page again for a second window, and return its address. Returns `str`. |
+| `View.open_url` | The address to open in a browser: the served URL with `127.0.0.1` written `localhost`; empty before the page is served. Returns `str`. |
+| `View.packed` | Whether this viewer's set rides as frames of one scene. The storage Python chose for the set, read back. It decides one thing and the same thing everywhere: whether an index names a member this session can build. `memberNamed` in `web/src/state/selection.ts` is the page's half of it, and the two have to say the same thing. Returns `bool`. |
+| `View.page_bytes` | The page's length in characters; `None` was set to have it measured when first read, since measuring it writes the whole page. Returns `int`. |
+| `View.page_html(*, return_url=None)` | Return the whole application with this scene inside it. Returns `str`. |
+| `View.panel_state()` | What the panel currently has, as it reported it. Raises rather than guessing when nothing has been heard: a structure that silently dropped the user's adjustments would be worse than none. Returns `dict[str, Any]`. |
+| `View.posed_frames()` | Every image of the sequence, each with its own hand adjustments. The way a band prepared by hand comes back: move the guest in the images that need it, then take them all, in order, as pymatgen structures. Returns `list[Any]`. |
+| `View.preview_png()` | The panel's latest picture of itself as PNG bytes, if it has sent one. The same image the notebook keeps in the widget's output, handed over for a caller that wants to write it somewhere itself. Returns `bytes &#124; None`. |
+| `View.relink()` | Serve this page on a fresh port that no forward stands on, and return the address. Returns `str`. |
+| `View.save_model(filename, *, labels=False)` | Write the opening scene as a model: GLB, glTF or OBJ. The *opening* scene, deliberately. Once a panel is on screen it is the only thing that knows what is drawn -- a slider moved, a cavity hidden, a guest turned -- and its own Export tab writes that, through `cavitas.studio.panel_export.panel_scene`. This writes the picture the document describes, with no browser in the loop, which is what a script wants: it runs the same way in a notebook, over a tunnel, and in a job with no display at all. `labels=True` carries the cavity ID tags into the model as geometry, for a figure that is read away from the screen that could show them. Returns `Path &#124; tuple[Path, ...]`. |
+| `View.save_structure(filename)` | Write the structure as it stands on screen, in any format ASE writes. The file lands beside the interpreter rather than beside the browser, which over a tunnel are two different machines; the panel's own Save button is the other way round. CIF when the path carries no extension. Returns `Path`. |
+| `View.search_request(request)` | Called by the server a served page talks to, not by hand: find the cavities of the scene on screen, and hand the scene back. Returns `dict[str, Any]`. |
+| `View.serve(*, host='127.0.0.1', port=0, block=False, link='')` | Serve this page over HTTP on `host`:`port` (0: a free port) until `stop`, with the panel able to answer back; `block=True` waits until Ctrl-C; `link` asks for an address that needs no forward (as `cavitas show --link`). Prints the address, and the `ssh -L` line over SSH. Returns the view itself. |
+| `View.show(*, mode='auto', host='127.0.0.1', port=0, block=False, link='')` | Present this view: `mode` is `"auto"` (inline in a notebook, a popup window on a desktop, a served page over SSH), `"notebook"`, `"popup"` or `"serve"`; the other keywords are `serve`'s. Returns the view itself. Refuses: `ValueError` unknown display mode; use auto, notebook, popup, or serve. |
+| `View.stop()` | Stop every server this page started, its window's included, and clear delivery state. |
+| `View.to_ase(frame=None)` | The structure as it stands on screen, as `to_pymatgen` gives it, as an `ase.Atoms`. |
+| `View.to_pymatgen(frame=None)` | The structure as it stands on screen, every hand adjustment included. A scene carrying a sequence hands back the **frame on screen**, adjusted, or the frame named by `frame`. A pose belongs to the frame it was set on, so each image comes back with its own adjustments and no other's. Nothing is written back to the files the frames were read from. Refuses: `ValueError` this scene carries no frames, so there is no frame {frame}; call to_pymatgen(). |
+| `View.wait()` | Block until Ctrl-C on the server this page was last served on, answering `True` for one. Returns `bool`. |
+| `View.write(path)` | Write this scene as data, to be shown again later or elsewhere. This is the route out of a batch job. Compute in the job, write the file to shared storage, and show it from the login node -- where loopback and one forwarded port already work -- rather than needing a server on a compute node at all. It carries the documents and the frames and nothing else: no page, no bundle, so a newer cavitas draws an older file with its own viewer. `cavitas.show` reads it back by suffix, so the way to look at one is the same call as the way to look at anything else. Returns `Path`. |
 
 ## Project structure
 

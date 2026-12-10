@@ -124,8 +124,26 @@ function topWindow(): Window | null {
   }
 }
 
-/** The shared context's drawing buffer grows to the largest frame and never shrinks while frames are alive. */
+/**
+ * The shared context's drawing buffer grows to the largest frame, and shrinks back once it holds more than twice the
+ * pixels the largest frame now needs: a board zoomed in asks its frames for a denser canvas, and zoomed out again it
+ * asks for the old one, which would otherwise leave the multisampled buffer of the densest moment held for good.
+ */
 function grow(shared: Shared, local: HTMLCanvasElement): void {
+  let needWidth = local.width;
+  let needHeight = local.height;
+  for (const member of shared.members) {
+    needWidth = Math.max(needWidth, member.local.width);
+    needHeight = Math.max(needHeight, member.local.height);
+  }
+  needWidth = Math.max(GRANULE, Math.ceil(needWidth / GRANULE) * GRANULE);
+  needHeight = Math.max(GRANULE, Math.ceil(needHeight / GRANULE) * GRANULE);
+  if (shared.canvas.width * shared.canvas.height > 2 * needWidth * needHeight) {
+    shared.canvas.width = needWidth;
+    shared.canvas.height = needHeight;
+    shared.owner = null;
+    return;
+  }
   const width = Math.ceil(local.width / GRANULE) * GRANULE;
   const height = Math.ceil(local.height / GRANULE) * GRANULE;
   if (shared.canvas.width >= width && shared.canvas.height >= height) return;

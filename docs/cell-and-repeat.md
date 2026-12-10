@@ -192,9 +192,11 @@ are not cut.
 | `complete_bonds_across_faces` | `True` | One layer: the atom at the far end of each bond the box cuts, as VESTA does. |
 | `periodic_context_opacity` | `1` | How solid the added atoms are. |
 
-A single frame has no periodic context: a structure with one frame opens with it
-off and the **Periodic context** switch greyed, and the effects badge leaves it
-out. A sequence of more than one frame opens with it on, and drawn as below; in
+A single frame opens with periodic context off. Turned on, it draws every image
+within `boundary_padding` angstroms of the box, without the guests unless
+`show_guest_periodic_context=True` asks for them; from Python that is
+`periodic_context="manual"`, which the panel's switch turns on and off. With `"auto"` coverage a single frame adds nothing, as it has no run
+to cover. A sequence of more than one frame opens with it on, and drawn as below; in
 the app that includes a run whose cell changes, shown one scene a frame. The
 switch is kept for each structure: a run you turned it off on reopens with it off,
 and every other run still opens with it on.

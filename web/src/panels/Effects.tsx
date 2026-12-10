@@ -4,8 +4,8 @@ import { createPortal } from "react-dom";
 import { portalHost, useRuntime } from "../state/runtime";
 import { frameCount, frameLabel } from "../state/frame-list";
 import { usePlayback } from "../state/playback";
+import { contextShown as contextDrawn } from "../document/context";
 import { useScene } from "../state/store";
-import { contextAllowed } from "../document/context";
 import { paneHasGaps, usePane } from "../shell/pane";
 import { Appearing } from "../ui/Appearing";
 import type { Settings } from "../types";
@@ -35,13 +35,12 @@ export type SettingEffect = "cut" | "box" | "context";
  */
 export function settingEffects(
   settings: Pick<Settings, "cut" | "window" | "showPeriodicContext">,
-  contextAllowed = true,
+  contextShown = true,
 ): Record<SettingEffect, string | null> {
   return {
     cut: settings.cut ? `Cut plane ${cutName(settings)}` : null,
     box: boxChanged(settings) ? "Lattice box changed" : null,
-    // A single frame draws no periodic context whatever the setting says (`document/context.ts`).
-    context: settings.showPeriodicContext && contextAllowed ? "Periodic context on" : null,
+    context: settings.showPeriodicContext && contextShown ? "Periodic context on" : null,
   };
 }
 
@@ -66,7 +65,7 @@ type Line = { key: string; icon: typeof Scissors; said: string; open?: () => voi
 export function EffectsBadge({ floating }: { floating: boolean }) {
   const runtime = useRuntime();
   const settings = useScene((state) => state.settings);
-  const allowed = useScene((state) => contextAllowed(state.document));
+  const shown = useScene((state) => contextDrawn(state.settings, state.document));
   const { patch, openCut, openBox, openFold, setTab } = useScene((state) => state);
   const fill = usePane((state) => state.between);
   const ended = usePane((state) => state.ended);
@@ -79,7 +78,7 @@ export function EffectsBadge({ floating }: { floating: boolean }) {
   const linger = useRef(0);
   if (!settings.showChrome) return null;
 
-  const said = settingEffects(settings, allowed);
+  const said = settingEffects(settings, shown);
   const filled = fill && paneHasGaps(runtime)
     ? fill.drawn
       ? `Interpolated frame ${frameLabel(fill.from, runtime)}–${frameLabel(fill.to, runtime)}, not computed`

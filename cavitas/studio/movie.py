@@ -67,9 +67,12 @@ def save_movie(
     default is all of them, in order. Each frame is the picture a still is --
     the scene, its title and its axis display, never a button -- taken opaque.
     """
-    from .figure import canvas
+    from .figure import canvas, picture_scale
 
     width, height, scale, _across = canvas(options, size, None, scale)
+    if isinstance(options.get("length_scale"), str) and not options["length_scale"].strip().endswith("px"):
+        raise ValueError(f"length_scale={options['length_scale']!r} is a printed length, and a movie is pixels: give canvas pixels such as 40")
+    length = picture_scale(options, None, scale)
     destination = Path(path)
     suffix = destination.suffix.lower()
     kind = "frames" if not suffix else FORMATS.get(suffix)
@@ -83,7 +86,7 @@ def save_movie(
     with tempfile.TemporaryDirectory(prefix="cavitas-movie-") as scratch:
         work = Path(scratch)
         page = work / "scene.html"
-        page.write_text(_page_with_marks(viewer), encoding="utf-8")
+        page.write_text(_page_with_marks(viewer, length_scale=length), encoding="utf-8")
         written = _capture(page, work, width=width, height=height, scale=scale, frames=frames)
         if not written:
             raise ValueError("this scene carries no frames to write; pass a sequence, not one structure")
@@ -117,7 +120,7 @@ def save_frames(
     the scene's own alpha rather than whatever the page was standing on, and no
     axis display unless ``axes=`` asks for one, because a figure goes into a
     document whose background and whose corner belong to somebody else. Every
-    other viewer setting is the caller's as usual, and ``size``, ``dpi``,
+    other viewer setting is the caller's as usual, and ``size``, ``dpi``, ``length_scale``,
     ``margin``, ``axes``, ``light`` and ``theme`` are the figure keywords every
     picture call shares; see :mod:`cavitas.studio.figure`.
 
@@ -141,10 +144,11 @@ def save_frames(
             f"save_frames writes a directory of stills, so {destination.name} cannot name it. "
             "Give a directory, or use save_movie for a single file"
         )
-    from .figure import canvas, finish, margin_of, transparent_for
+    from .figure import canvas, finish, margin_of, picture_scale, scaled_canvas, stamp_dpi, transparent_for
 
     trim = _trimmer() if crop else None
     width, height, scale, across = canvas(options, size, dpi, scale)
+    length = picture_scale(options, dpi, scale)
     margin = margin_of(options)
     transparent = transparent_for(options, transparent)
     options.setdefault("axes", False)
@@ -155,7 +159,10 @@ def save_frames(
 
         options["trail"] = {**trail_spec(options["trail"]), "frame": frames[0]}
     viewer = target if hasattr(target, "page_html") else _viewer(target, fps=12.0, **options)
-    page_html = _page_with_marks(viewer, **keywords)
+    drawn_at = length if length is not None else (getattr(viewer, "document", {}).get("camera") or {}).get("scale")
+    if drawn_at is not None and crop and size is None:
+        width, height = scaled_canvas(viewer.document, drawn_at)
+    page_html = _page_with_marks(viewer, **keywords, length_scale=length)
     document = getattr(viewer, "document", {})
     marking = any(keywords[key] is not None for key in ("arrows", "text", "atom_text", "cavity_text", "legend")) or any(
         document.get(key) for key in ("arrows", "text", "atomText", "cavityText", "legend")
@@ -183,9 +190,21 @@ def save_frames(
                 if order == 0:
                     _warn_outline_fragments(tab)
     if trim is not None:
-        trim(written, transparent=transparent, padding=round(margin * scale))
+        kept = trim(written, transparent=transparent, padding=round(margin * scale))
+        if drawn_at is not None and kept is not None and _touches_edge(*kept):
+            warnings.warn(
+                f"at length_scale the structure reaches the edge of the {width} x {height} canvas, so the stills cut it "
+                "off; give a larger size=", stacklevel=2)
+    if length is not None:
+        stamp_dpi(written, dpi)
+        return written
     finish(written, across=across, dpi=dpi)
     return written
+
+
+def _touches_edge(box: tuple[int, int, int, int], size: tuple[int, int]) -> bool:
+    """Whether what the stills drew, ``box`` within pictures of ``size``, runs to a side of the canvas."""
+    return box[0] <= 0 or box[1] <= 0 or box[2] >= size[0] or box[3] >= size[1]
 
 
 def save_axes(
@@ -209,7 +228,7 @@ def save_axes(
     writes of the same ``target`` with the same keywords and no axis display: that figure is drawn (not written),
     trimmed as ``save_frames`` trims it, and the key is resampled by the same factor and given the same ``dpi``.
     """
-    from .figure import canvas, margin_of, transparent_for
+    from .figure import canvas, margin_of, picture_scale, transparent_for
     from .still_page import Stills
 
     destination = Path(path)
@@ -220,6 +239,7 @@ def save_axes(
     options["axes"] = options.get("axes", True)
     cell = _bare_cell(target)
     width, height, scale, across = canvas(options, size, dpi, scale)
+    length = picture_scale(options, dpi, scale)
     if cell is not None and across is not None:
         raise ValueError(
             f"size={size!r} fixes the key against the printed width of a figure, and a bare cell draws none; "
@@ -237,7 +257,7 @@ def save_axes(
 
     with tempfile.TemporaryDirectory(prefix="cavitas-axes-") as scratch:
         page = Path(scratch) / "scene.html"
-        page.write_text(_page_with_marks(viewer, **keywords), encoding="utf-8")
+        page.write_text(_page_with_marks(viewer, **keywords, length_scale=length), encoding="utf-8")
         with _driven(page, width=width, height=height, scale=scale, frames=None) as (tab, wanted):
             if wanted:
                 _step(tab, wanted[0])
@@ -249,7 +269,7 @@ def save_axes(
         raise RuntimeError("the axis display painted nothing")
     destination.parent.mkdir(parents=True, exist_ok=True)
     if across is None:
-        key.save(destination)
+        key.save(destination, **({"dpi": (dpi, dpi)} if length is not None and dpi is not None else {}))
         return destination
     figure = _trimmed(scene, transparent=transparent, padding=padding)
     if figure is None:
@@ -318,8 +338,13 @@ def _page_with_marks(
     cavity_text: Any = None,
     legend: Any = None,
     antialias: bool | None = None,
+    length_scale: float | None = None,
 ) -> str:
-    """The viewer's page, carrying ``arrows``, ``arrow_legend``, ``text``, ``atom_text``, ``cavity_text``, ``legend`` and ``antialias`` when the picture call names them."""
+    """The viewer's page, carrying ``arrows``, ``arrow_legend``, ``text``, ``atom_text``, ``cavity_text``, ``legend`` and ``antialias`` when the picture call names them.
+
+    ``length_scale``, in CSS pixels to the ångström, opens the camera at that scale in place of the view's zoom, so a
+    built View is drawn at the picture call's scale too.
+    """
     marks = {"arrows": arrows, "arrow_legend": arrow_legend, "text": text, "atom_text": atom_text,
              "cavity_text": cavity_text, "legend": legend}
     from .still_page import mark_fields
@@ -338,6 +363,9 @@ def _page_with_marks(
         document.pop("antialias", None)
         if not antialias:
             document["antialias"] = False
+    if length_scale is not None:
+        camera = {key: value for key, value in (document.get("camera") or {}).items() if key != "zoom"}
+        document["camera"] = {**camera, "scale": float(length_scale)}
     return scene_page(document, selection=getattr(viewer, "selection", None))
 
 

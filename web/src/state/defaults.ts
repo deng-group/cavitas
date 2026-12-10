@@ -3,6 +3,7 @@ import type { SceneDocument, Settings } from "../types";
 import { mergedWidgets } from "../settings/widget-sets";
 import { SettingsSchema } from "../settings/schema";
 import type { Remembered } from "./memory";
+import { isSequence } from "../document/context";
 import { inPane, livePanes, paneFrames, panesPage, type PanesPage } from "../shell/protocol";
 
 /**
@@ -230,12 +231,17 @@ export function resolveSettings(document: SceneDocument, remembered: Remembered,
     ...(canRemember ? remembered.snapshot?.periodic : {}),
     ...explicit,
     // Periodic context belongs to the structure, never the device: a run opens with it on unless this run was left
-    // with it off or the call names it (user, 2026-11-06: "on md perodic context is default on"); a single frame has
-    // none whatever this holds (`contextAllowed`).
+    // with it off or the call names it (user, 2026-11-06: "on md perodic context is default on"); a single frame's is
+    // drawn only with "manual" coverage (`contextShown`), so it opens off whatever this holds.
     showPeriodicContext:
       explicit.showPeriodicContext ??
       (canRemember ? remembered.snapshot?.periodic?.showPeriodicContext : undefined) ??
       DEFAULT_SETTINGS.showPeriodicContext,
+    // A single frame's periodic context leaves its guests out unless the call names them (user, 2026-12-07: "periodic
+    // context for single structures with guests left out").
+    showGuestPeriodicContext:
+      explicit.showGuestPeriodicContext ??
+      (isSequence(document) ? (shared.showGuestPeriodicContext ?? DEFAULT_SETTINGS.showGuestPeriodicContext) : false),
     // On a narrow window the surfaces are the whole window, so opening with
     // them up shows the controls and none of what they are for. The scene comes
     // first there and each surface is one press away. A caller or a remembered

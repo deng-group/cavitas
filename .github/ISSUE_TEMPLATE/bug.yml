@@ -1,0 +1,30 @@
+name: Bug report
+description: Something in cavitas does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did (code, command or clicks) and what happened, with the full error or a screenshot.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: Structure or run file
+      description: Attach the file if you can share it; a small CIF or a few frames is enough.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: cavitas, Python, operating system and browser (or the macOS app).
+      placeholder: cavitas 0.3.1, Python 3.12, macOS 15, Safari 26
+    validations:
+      required: true

@@ -251,16 +251,17 @@ def save_trace(
     cell is drawn and the motion happens inside it. ``home=(1, 0, 0)`` says which
     image to carry it from; ``home=False`` leaves it where the sequence put it.
 
-    ``size``, ``dpi``, ``margin``, ``axes``, ``light`` and ``theme`` are the
+    ``size``, ``dpi``, ``length_scale``, ``margin``, ``axes``, ``light`` and ``theme`` are the
     figure keywords every picture call shares; see :mod:`cavitas.studio.figure`.
     """
-    from .figure import canvas, finish, margin_of, transparent_for
+    from .figure import canvas, finish, margin_of, picture_scale, scaled_canvas, stamp_dpi, transparent_for
     from .movie import _driven, _page_with_marks, _still
 
     destination = Path(path)
     if not destination.suffix:
         raise ValueError(f"save_trace writes one image, so {destination.name or path} needs a suffix, e.g. .png")
     width, height, scale, across = canvas(options, size, dpi, scale)
+    length = picture_scale(options, dpi, scale)
     margin = margin_of(options)
     transparent = transparent_for(options, transparent)
     options.setdefault("axes", False)
@@ -284,14 +285,19 @@ def save_trace(
         home=home,
         **options,
     )
+    if length is not None and crop and size is None:
+        width, height = scaled_canvas(document, length)
     viewer = View._from_document(document, width=width, height=height)
     print(f"{destination.name}: {document['trace']}")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="cavitas-trace-") as scratch:
         page = Path(scratch) / "scene.html"
-        page.write_text(_page_with_marks(viewer), encoding="utf-8")
+        page.write_text(_page_with_marks(viewer, length_scale=length), encoding="utf-8")
         with _driven(page, width=width, height=height, scale=scale, frames=[]) as (tab, _frames):
             destination.write_bytes(_still(tab, transparent=transparent, crop=crop, margin=margin))
+    if length is not None:
+        stamp_dpi([destination], dpi)
+        return destination
     finish([destination], across=across, dpi=dpi)
     return destination

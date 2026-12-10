@@ -14,12 +14,17 @@ size      ``(1280, 960)`` pixels of canvas, or ``"85mm"`` / ``("85mm", "60mm")``
 margin    pixels of air kept around a cropped picture; 8 by default
 ========  ==========================================================================
 
+``length_scale`` sets how large the structure is drawn instead of the fitted framing: ``"2mm"`` (or ``cm``, ``in``,
+``pt``, with ``dpi=``) is the printed length of one ångström, and a number or ``"40px"`` is canvas pixels; see
+:func:`pixels_per_angstrom`.
+
 A bad value is refused by name, with the spelling that works.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 import warnings
 from functools import lru_cache
@@ -39,6 +44,19 @@ DEFAULT_CANVAS = (1280, 960)
 PICTURE_ZOOM = 0.5
 
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
+
+#: Inches in one of each paper unit a ``length_scale`` may be written in.
+INCHES = {"mm": 1 / MM_PER_INCH, "cm": 10 / MM_PER_INCH, "in": 1.0, "pt": 1 / 72}
+
+#: How much wider than the drawn cells' sphere the canvas of a cropped picture at a fixed scale is, so atoms standing
+#: past the cell's corners still land on it before the crop takes the empty canvas back.
+SCALED_ROOM = 1.5
+
+#: The least side, in CSS pixels, of the canvas a cropped picture at a fixed scale opens at: room for the axis display.
+SCALED_LEAST = 480
+
+LENGTH_SPELLING = ("length_scale is the length one ångström is drawn: '2mm', '0.2cm', '0.08in' or '5.7pt' with "
+                   "dpi=, or canvas pixels such as 40 or '40px'")
 
 #: The fields of the page's own ``axes`` setting that no short form spells, so
 #: a dict carrying them has already been expanded (as the panel's snippet or a
@@ -166,9 +184,11 @@ def theme_settings(theme: str) -> dict[str, Any]:
 
 
 def transparent_for(options: Mapping[str, Any], transparent: bool | None) -> bool:
-    """Whether a still has a clear ground: as asked, else as its theme says, else clear."""
+    """Whether a still has a clear ground: as asked, else clear with ``show_background=False``, else as its theme says, else clear."""
     if transparent is not None:
         return transparent
+    if options.get("show_background") is False:
+        return True
     theme = options.get("theme")
     return bool(theme_settings(theme)["image_transparent"]) if theme else True
 
@@ -202,16 +222,103 @@ def canvas(options: dict[str, Any], size: Any, dpi: float | None, scale: int) ->
     """:func:`picture_size`, taking the retired ``width=``/``height=`` spelling out of ``options``.
 
     Every picture call passes through here, so this is also where a picture's
-    default zoom is set.
+    default zoom is set. A ``length_scale`` replaces that zoom, and the picture is
+    then never resampled: its file is the canvas at ``scale`` (:func:`scaled_size`).
     """
-    options.setdefault("camera_zoom", PICTURE_ZOOM)
+    scaled = options.get("length_scale") is not None
+    if scaled and options.get("camera_zoom") is not None:
+        raise ValueError("length_scale sets how large the structure is drawn, so it replaces camera_zoom; give one of them")
+    if not scaled:
+        options.setdefault("camera_zoom", PICTURE_ZOOM)
     width, height = options.pop("width", None), options.pop("height", None)
     if width is not None or height is not None:
         if size is not None:
             raise ValueError("give size=(width, height), not width= and height= beside it")
         warnings.warn("width= and height= are written size=(width, height) now", DeprecationWarning, stacklevel=3)
         size = (width or DEFAULT_CANVAS[0], height or DEFAULT_CANVAS[1])
+    if scaled:
+        return (*scaled_size(size, dpi, scale), scale, None)
     return picture_size(size, dpi, scale=scale)
+
+
+def scaled_size(size: Any, dpi: float | None, density: int) -> tuple[int, int]:
+    """The canvas of a picture at a fixed scale, in CSS pixels: drawn at ``density`` and written as drawn.
+
+    Pixels are the canvas. Millimetres are the written picture's printed size at ``dpi``, so the canvas is that many
+    pixels over ``density``, and the file comes within ``density / 2`` pixels of it. Nothing is resampled, which
+    would change the scale.
+    """
+    if size is None:
+        return DEFAULT_CANVAS
+    sides = list(size) if isinstance(size, (list, tuple)) else [size]
+    if len(sides) == 2 and all(isinstance(side, (int, float)) and not isinstance(side, bool) for side in sides):
+        return int(sides[0]), int(sides[1])
+    if len(sides) not in (1, 2):
+        raise ValueError(f"size must be (width, height) in pixels, '85mm', or ('85mm', '60mm'); not {size!r}")
+    millimetres = [_millimetres(side) for side in sides]
+    if dpi is None or not dpi > 0:
+        raise ValueError(f"size={size!r} is in millimetres, so it needs dpi=, e.g. dpi=600")
+    if len(millimetres) == 1:
+        millimetres.append(millimetres[0] * DEFAULT_CANVAS[1] / DEFAULT_CANVAS[0])
+    width, height = (max(1, round(side / MM_PER_INCH * dpi / density)) for side in millimetres)
+    return width, height
+
+
+def pixels_per_angstrom(value: Any, dpi: float | None = None, density: float = 1) -> float:
+    """The CSS pixels one ångström is drawn across for ``length_scale=value``, in a picture drawn at ``density``.
+
+    A number or ``"40px"`` is canvas pixels, counted as ``size=(1280, 960)`` and ``margin`` count them; the file holds
+    ``density`` times as many. ``"2mm"``, ``"0.2cm"``, ``"0.08in"`` or ``"5.7pt"`` is the printed length of one
+    ångström at ``dpi``, so the written file holds exactly that length's worth of pixels at ``dpi`` to the ångström.
+    """
+    number, unit = _length(value)
+    if unit == "px":
+        return number
+    if dpi is None or not dpi > 0:
+        raise ValueError(f"length_scale={value!r} is a printed length, so it needs dpi=, e.g. dpi=600; or give canvas pixels such as 40")
+    return number * INCHES[unit] * float(dpi) / float(density)
+
+
+def picture_scale(options: dict[str, Any], dpi: float | None, density: float) -> float | None:
+    """The CSS pixels to the ångström a picture call's ``length_scale`` asks for, taken out of ``options``; None if not given."""
+    value = options.pop("length_scale", None)
+    return None if value is None else pixels_per_angstrom(value, dpi, density)
+
+
+def scaled_canvas(document: Mapping[str, Any], per_angstrom: float) -> tuple[int, int]:
+    """A square canvas, in CSS pixels, holding the drawn cells at ``per_angstrom`` with :data:`SCALED_ROOM` to spare.
+
+    For a cropped picture at a fixed scale whose ``size`` was not given: the crop then cuts the picture to what was
+    drawn, so its size follows the structure while the scale stays the one asked for.
+    """
+    from .covers import framed_sphere, resolved_settings
+
+    _centre, radius = framed_sphere(document, resolved_settings(document))
+    side = max(SCALED_LEAST, math.ceil(2 * radius * per_angstrom * SCALED_ROOM))
+    return side, side
+
+
+def stamp_dpi(paths: list[Path], dpi: float | None) -> None:
+    """Record ``dpi`` in written pictures, leaving their pixels as drawn."""
+    if dpi is None:
+        return
+    from PIL import Image
+
+    for path in paths:
+        with Image.open(path) as picture:
+            picture.load()
+            picture.save(path, dpi=(dpi, dpi))
+
+
+def _length(value: Any) -> tuple[float, str]:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if value > 0 and math.isfinite(value):
+            return float(value), "px"
+        raise ValueError(f"{LENGTH_SPELLING}; not {value!r}")
+    match = re.fullmatch(r"\s*(\d+(?:\.\d*)?|\.\d+)\s*(mm|cm|in|pt|px)\s*", value) if isinstance(value, str) else None
+    if not match or not float(match.group(1)) > 0:
+        raise ValueError(f"{LENGTH_SPELLING}; not {value!r}")
+    return float(match.group(1)), match.group(2)
 
 
 def margin_of(options: Mapping[str, Any]) -> float:

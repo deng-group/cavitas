@@ -31,6 +31,11 @@
   2026-10-17: "[...] fix these now", referring to the guessed zoom,
   manual crop and resized axis display for a 445 x 370 pt slide slot)*
 
+- One physical scale for every picture, whatever the figure's size or the
+  structure, so panels laid out side by side compare. *(user, 2026-12-10: "we
+  support fixed unit cell size disregarding figure size, for easy scientific
+  plot formatting")*
+
 ## Behaviour
 
 - Every picture — the panel's Save PNG, `window.cavitas.capture`,
@@ -108,6 +113,7 @@
   left edge at the corner inset plus the title's own padding — where the row of
   corner buttons would begin. A cropped picture sets it in a band above, level
   with the crop's margin. `showTitle` off leaves it out.
+- **A scene with no title shows no title** *(user, 2026-12-02: "edit cavitas so that when there is no title, it just dont display the title instead of having Untitled scene")*: no placeholder words, no empty frosted bar and no space kept for one, in the live viewer, the notebook widget, a static export and a still alike; the Scene tab's Title field is empty with no placeholder, and typing there brings the caption back. A title given (`title=`, a file's name, a typed one) shows as before. The page served at a session's port lists an untitled scene as "Cavitas scene", a link needing words; the browser tab stays "Cavitas" and the notebook frame's accessible name stays "Cavitas viewer".
 - `margin` (the `imageMargin` setting, default 8 px) is the air a cropped
   picture keeps, in the browser crop and in Python's trim alike.
 - `size`: `(1280, 960)` pixels of canvas, or `"85mm"` / `("85mm", "60mm")` with
@@ -118,6 +124,26 @@
   (`camera_zoom=0.5`, `PICTURE_ZOOM`) unless the call gives a zoom, so the title
   and the axis display keep their size against it *(user, 2026-09-30)*. The
   panel's Save PNG keeps the camera on screen.
+- **`length_scale` fixes the scale** *(2026-12-10)*: `"2mm"`, `"0.2cm"`, `"0.08in"`
+  or `"5.7pt"` is the printed length of one ångström at `dpi=` (refused without
+  one), and a number or `"40px"` is canvas pixels; anything else is refused with
+  those spellings (`figure.py` `pixels_per_angstrom`). The page takes it as the
+  opening camera's `scale`, CSS pixels to the ångström, and sets the depth to
+  `height / (scale * 2 * tan(FOV / 2))` from the canvas's CSS height in place of
+  the fitted framing's zoom (`camera-math.ts` `distanceForScale`, the inverse of
+  `worldPerPixel`; `covers.py` `distance_for_scale` for `cavitas.covering`). It
+  replaces `camera_zoom` and `PICTURE_ZOOM`; both given is refused. An
+  orthographic picture holds the scale at every depth, a perspective one at the
+  rotation centre. A paper unit is converted at the picture's density
+  (`scale`), and the file is the canvas as drawn: never resampled, its dpi
+  recorded; a size in millimetres is the canvas at `dpi / scale`. A cropped
+  picture with no `size` opens a square canvas `1.5 x` the diameter of the
+  sphere `Fit All` frames (`framed_sphere`), at least 480 px, and is then cut to
+  what was drawn, so its size follows the structure; `save_frames` warns when
+  what it drew reaches the canvas's edge. `View` and `stills` take canvas
+  pixels only (a page on screen has no printed size); a picture call given a
+  built `View` lays its own scale over the view's camera, dropping its zoom.
+  `save_movie` takes canvas pixels.
 - A cropped picture is cut to the drawn structure plus the axis display, which
   stands beside the structure at the corner asked for (outside it), not in a
   corner of the canvas the crop throws away.
@@ -149,7 +175,7 @@
 
 ## Where it lives
 
-`web/src/viewer/screenshot.ts`, `web/src/lib/title-type.ts`,
+`web/src/viewer/screenshot.ts`, `web/src/lib/title-type.ts`, `web/src/panels/TitleField.tsx`,
 `web/src/lib/automation.ts` (`setChrome`, `capture`, `ready`, `cellBox`,
 `setMarks`, `gpu`), `cavitas/studio/figure.py` (`size`, `dpi`, `margin`),
 `cavitas/studio/movie.py`, `cavitas/studio/still_page.py`, `cavitas/studio/trace.py`.

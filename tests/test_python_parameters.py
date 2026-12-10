@@ -23,7 +23,8 @@ FIXTURE = json.loads((REPO / "web/scripts/contacts.fixture.json").read_text(enco
 
 #: What `View.__init__` takes off `**options` itself before the builders see the rest.
 TAKEN_BY_VIEW = {"cavity_narrowing", "cavity_region_probe", "cavity_radii", "cavity_depth", "cavity_separation",
-                 "cavity_event_frames", "trail", "volume", "volume_style", "box", "center_on", "theme", "vectors"}
+                 "cavity_event_frames", "trail", "volume", "volume_style", "box", "center_on", "theme", "vectors",
+                 "panel_place"}
 
 #: Builder parameters that are filled in by `View` itself, or by the band and trace readers, never by a caller.
 INTERNAL = {"structure", "guest_controls", "style", "camera", "items", "trajectory", "indexed"}
@@ -34,12 +35,12 @@ def builder_parameters():
     from cavitas.studio.selection_members import build_selection
     from cavitas.studio.selection_view import _build_frames, _build_selection
     from cavitas.studio.trajectory import build_trajectory
-    from cavitas.studio.trajectory_view import build_streamed
+    from cavitas.studio.trajectory_view import _build_trajectory, build_streamed
     from cavitas.studio.web import View
 
     own = set(inspect.signature(View.__init__).parameters)
     names = set()
-    for builder in (build_scene_document, _build_frames, _build_selection, build_trajectory, build_streamed, build_selection):
+    for builder in (build_scene_document, _build_frames, _build_selection, build_trajectory, _build_trajectory, build_streamed, build_selection):
         for name, parameter in inspect.signature(builder).parameters.items():
             if parameter.kind in (parameter.KEYWORD_ONLY, parameter.POSITIONAL_OR_KEYWORD) and name not in own:
                 names.add(name)

@@ -12,6 +12,7 @@ import { pastThreshold, pointsRefusals, pointsWereRefused } from "./points/eligi
 import { pointsScene } from "./points/scene";
 
 import { HOME_FRAME, homeFrom, latticeBlockCentre, viewFrom, viewHoldingPoint } from "./frame";
+import { distanceForScale } from "./gl/camera-math";
 
 import { drawResting, drawStanding, holdPlayback, playbackFor } from "./playback";
 import { motionWanted } from "./blend";
@@ -452,7 +453,12 @@ export function useViewportRebuild(ctx: ViewportContext) {
         // lattice was repeated a cell further.
         else if (askedCamera) {
           const asked = { ...HOME_FRAME, ...openingCamera(ctx.runtime), ...ctx.document.camera };
-          viewer.setView(viewFrom(asked, ctx.homeRef.current, viewer.CAMERA_Z));
+          const opening = viewFrom(asked, ctx.homeRef.current, viewer.CAMERA_Z);
+          // `length_scale` sets the depth outright, from the canvas's height, in place of a zoom on the fitted framing:
+          // an ångström is that many CSS pixels whatever the structure and the canvas.
+          const scale = ctx.document.camera?.scale;
+          if (scale) opening[3] = distanceForScale(scale, viewer.getCanvas().getBoundingClientRect().height);
+          viewer.setView(opening);
           const direction = ctx.document.camera?.view;
           if (direction && !ctx.document.camera?.angles) setCameraPreset(viewer, direction);
         }

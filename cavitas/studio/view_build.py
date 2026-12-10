@@ -87,6 +87,16 @@ def _build_web(
     """
     from .web import View, search_cavities
 
+    played = []
+    for name in ("playback_mode", "loop_rest", "loop_fade", "loop_ease", "loop_cycle"):
+        if name in options:
+            played.append(name)
+    if played:
+        raise ValueError(
+            f"{' and '.join(played)} say how a sequence's frames play, and this view has none to play: it is one "
+            "structure, or a set whose structures do not correspond atom for atom; give a trajectory, a band or "
+            "structures that correspond"
+        )
     given = options.pop("properties", None)
     guest_controls: list[Mapping[str, Any]] = []
     if isinstance(target, (InsertionResult, MultiInsertionResult)):

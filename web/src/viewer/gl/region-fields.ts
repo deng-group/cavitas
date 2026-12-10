@@ -1,6 +1,7 @@
 import type { RegionGridDocument } from "../../types";
 import { blockValues } from "../../document/codec";
 import { yieldPage } from "../../lib/yield-page";
+import { browserGpu } from "../gpu/backend-choice";
 
 /**
  * A frame's region grid turned into the field the region layer marches (`region-layer.ts`), made once per grid.
@@ -413,8 +414,9 @@ let compute: Promise<Compute | null> | null = null;
 function computeDevice(): Promise<Compute | null> {
   if (compute) return compute;
   compute = (async () => {
-    if (typeof navigator === "undefined" || !navigator.gpu) return null;
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+    const gpu = browserGpu();
+    if (!gpu) return null;
+    const adapter = await gpu.requestAdapter({ powerPreference: "high-performance" });
     if (!adapter) return null;
     const device = await adapter.requestDevice();
     device.lost.then(() => { compute = null; });

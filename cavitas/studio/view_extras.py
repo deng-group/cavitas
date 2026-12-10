@@ -7,7 +7,7 @@ gains a keyword this list does not name.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any, TypedDict
 
 from .view_options import PanelOptions
@@ -133,6 +133,24 @@ class BuildOptions(TypedDict, total=False):
     vectors: Any
     """A vector at every site, drawn as an arrow from its atom (:mod:`cavitas.studio.vectors`)."""
 
+    playback_mode: str
+    """What a sequence does at its ends: "loop" (the default), "once" or "ping-pong"."""
+
+    loop_rest: float | tuple[float, float] | None
+    """Seconds a looped sequence holds its first and last frame each pass: one number for both, or (first, last)."""
+
+    loop_fade: float | None
+    """Seconds the guests, their edges and the cavity display fade out at the end of each pass and in at the start."""
+
+    loop_ease: bool
+    """Cross the frames of each pass as one glide eased at both ends, rather than at the constant rate."""
+
+    loop_cycle: Iterable[Mapping[str, Any]] | None
+    """Settings applied one a pass while faded, such as [{"show_cavities": False}, {"show_cavities": True, "cavity_mode": "regions"}]."""
+
+    panel_place: str | None
+    """The page the settings panel opens on, over the one it was last left at: "home", "cavities", "structure", "selection", "summary", "properties", "scene", "export", "settings", "preferences", "interaction", "cache" or "widgets". It opens the panel."""
+
 
     center_on: Any
     """A site to centre the lattice box on (the older spelling of box=)."""
@@ -140,3 +158,6 @@ class BuildOptions(TypedDict, total=False):
 
 class ViewOptions(PanelOptions, BuildOptions, total=False):
     """Every keyword ``cavitas.View(target, **options)`` takes."""
+
+    length_scale: float | str
+    """Canvas pixels one ångström is drawn across as the scene opens, a number or "40px", in place of camera_zoom: one scale whatever the structure and the canvas. A picture call also takes a printed length, "2mm" with dpi=."""

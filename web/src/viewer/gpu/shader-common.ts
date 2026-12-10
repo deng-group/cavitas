@@ -67,7 +67,7 @@ fn depthOf(view: vec3f) -> f32 {
 const MARGIN = 0.71;
 // At one sample a pixel is covered where its centre lies in the quad, and the quad without a margin already holds every
 // centre the stick or sphere can shade: what is left is rounding (vertices snap to 1/256 pixel or finer), so a twentieth
-// of a pixel (doc/07 item 7, 2026-11-29). Four samples keep MARGIN.
+// of a pixel (item 7 of the second rendering advice, 2026-11-29). Four samples keep MARGIN.
 const MARGIN_ONE_SAMPLE = 0.05;
 fn quadMargin() -> f32 { return select(MARGIN, MARGIN_ONE_SAMPLE, frame.samples == 1.0); }
 // The centre of a fragment's pixel in the picture's pixels, y down.

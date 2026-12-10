@@ -21,6 +21,8 @@ export interface SceneDocument {
   properties?: PropertiesDocument;
   /** A vector at every site, drawn as an arrow from its atom; see `viewer/vectors.ts`. */
   vectors?: import("../viewer/vectors").VectorsDocument;
+  /** The place the panel opens on, over the one it was last left at (`View(panel_place=...)`). */
+  panelPlace?: import("../state/store-types").PanelPlace;
   /** The link group this page shares its camera and playhead with (`spec/split/link-groups.md`). */
   linkGroup?: import("../link/protocol").LinkGroup;
   periodicContext?: PeriodicContext;

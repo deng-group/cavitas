@@ -295,7 +295,7 @@ def index_page(sessions: Sequence[LinkSession]) -> str:
     is the address worth remembering: this is what it answers with.
     """
     rows = "\n".join(
-        f'<li><a href="/{session.token}/">{escape(session.title or "untitled scene")}</a>'
+        f'<li><a href="/{session.token}/">{escape(session.title or "Cavitas scene")}</a>'
         f" <code>{session.token}</code></li>"
         for session in sessions
     )

@@ -12,10 +12,9 @@ import { hullMeshes } from "./shapes";
 import { drawnCells } from "../lib/cells";
 import { elementHex } from "../lib/colors";
 
-import { copyOpacity } from "../lib/draw-style";
 import { muted } from "../lib/color";
 
-import { groupOpacity } from "./drawn";
+import { passFade, writeOpacities } from "./pass-fade";
 
 import { AROUND_FADE_MS } from "./fade";
 import { cutPlaneOf, isPointsScene } from "./points/scene";
@@ -88,27 +87,9 @@ export function useViewportAppearance(ctx: ViewportContext) {
     // them, and the frame and the markers standing in them read it from here.
     ctx.cellsRef.current = drawnCells(ctx.document.lattice, ctx.settings.repeat, ctx.settings.periodicOpacity);
     // Through `groupOpacity` rather than spelled again here: the rule gained a
-    // framework term, and a second copy of it would have kept the old one.
-    for (const group of scene.groups) {
-      scene.opacity(
-        group.key,
-        groupOpacity(ctx.settings, ctx.document, group),
-      );
-      // The edge's own strength, faded only by the cell its guest stands in.
-      // Deliberately not by `guestOpacity`: the case the edge exists for is a
-      // guest turned down so the walls show through it, and an edge that faded
-      // with it would go at exactly the setting that needs it.
-      //
-      // A part carries its own opacity in its own spec, so all this owes such a
-      // group is the periodic fade -- the same fade, so a named part in a
-      // neighbouring cell recedes with the lattice exactly as a guest does, and
-      // an atom looks the same wherever it is drawn.
-      const periodic = copyOpacity(ctx.settings, ctx.document, group);
-      scene.edgeOpacity(
-        group.key,
-        group.part === undefined ? ctx.settings.guestEdgeOpacity * periodic : periodic,
-      );
-    }
+    // framework term, and a second copy of it would have kept the old one. A pass
+    // loop's fade (`viewer/pass-fade.ts`) rides on the guests' alpha through the same writer.
+    writeOpacities(scene, ctx.settings, ctx.document, passFade(ctx.runtime));
     ctx.showAround(scene);
     ctx.requestDraw(viewer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

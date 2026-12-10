@@ -717,10 +717,9 @@ def _rotation(q: np.ndarray) -> np.ndarray:
                      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
 
 
-def home_view(document: Mapping[str, Any], settings: Mapping[str, Any], size: tuple[int, int],
-              central_only: bool = False) -> tuple[np.ndarray, float]:
-    """``Fit All`` as a still opens on it (``fit-scene.ts`` ``cellFit``): the drawn cells alone, never what stands in them,
-    as the translation and the depth every camera number is measured from."""
+def framed_sphere(document: Mapping[str, Any], settings: Mapping[str, Any],
+                  central_only: bool = False) -> tuple[np.ndarray, float]:
+    """The sphere ``Fit All`` frames (``fit-scene.ts`` ``cellFit``): centred on the drawn cells' corners, through the farthest."""
     matrix = np.asarray(document["lattice"]["matrix"], dtype=float)
     window = settings["window"]
     origin = np.asarray(window["origin"], dtype=float) + np.asarray(window["offset"], dtype=float)
@@ -733,12 +732,26 @@ def home_view(document: Mapping[str, Any], settings: Mapping[str, Any], size: tu
             corners.append(corner @ matrix)
     corners = np.asarray(corners)
     centre = (corners.min(axis=0) + corners.max(axis=0)) / 2
-    radius = max(float(np.sqrt(((corners - centre) ** 2).sum(axis=1)).max()), MINIMUM_EXTENT)
+    return centre, max(float(np.sqrt(((corners - centre) ** 2).sum(axis=1)).max()), MINIMUM_EXTENT)
+
+
+def home_view(document: Mapping[str, Any], settings: Mapping[str, Any], size: tuple[int, int],
+              central_only: bool = False) -> tuple[np.ndarray, float]:
+    """``Fit All`` as a still opens on it (``fit-scene.ts`` ``cellFit``): the drawn cells alone, never what stands in them,
+    as the translation and the depth every camera number is measured from."""
+    centre, radius = framed_sphere(document, settings, central_only)
     vertical = math.tan(math.radians(FIELD_OF_VIEW) / 2)
     horizontal = vertical * max(size[0] / max(size[1], 1), 1e-6)
     depth = radius * FIT_MARGIN / max(min(vertical, horizontal), 1e-6)
     distance = CAMERA_Z - depth
     return -centre, max(1.0, CAMERA_Z - distance)
+
+
+def distance_for_scale(per_angstrom: float, height: float) -> float:
+    """The pull-back that draws the rotation centre at ``per_angstrom`` CSS pixels to the ångström on a canvas ``height``
+    CSS pixels tall (``camera-math.ts`` ``distanceForScale``), what ``length_scale`` sets in place of a zoom."""
+    depth = max(1.0, height) / (per_angstrom * 2 * math.tan(math.radians(FIELD_OF_VIEW) / 2))
+    return CAMERA_Z - max(1.0, depth)
 
 
 def camera_of(objects: Sequence[Mapping[str, Any]], document: Mapping[str, Any], settings: Mapping[str, Any],
@@ -749,6 +762,8 @@ def camera_of(objects: Sequence[Mapping[str, Any]], document: Mapping[str, Any],
     zoom = frame["zoom"] if frame["zoom"] and frame["zoom"] > 0 else 1
     shift = translation - np.asarray(frame["offset"], dtype=float)
     distance = CAMERA_Z - max(1.0, home_depth / zoom)
+    if frame.get("scale"):
+        distance = distance_for_scale(frame["scale"], size[1])
     rotation = _rotation(_quaternion(frame["angles"]))
     asked = max(CAMERA_Z - distance, 1.0)
     width, height = size
@@ -824,7 +839,8 @@ def covering(
     ``source`` is a :class:`cavitas.View` or anything it takes, with its keywords (``cavities=[]``, ``shapes=``,
     ``box=``, ``parts=``, ``projection=``...). The camera is the frame card's: ``camera_angles``, ``camera_offset`` and
     ``camera_zoom``, each defaulting to the view's own, measured from the framing a still of ``size`` CSS pixels opens
-    at with nothing beside the canvas. ``target`` is a site index, ``{"site": i, "image": [a, b, c]}``,
+    at with nothing beside the canvas; a view built with ``length_scale`` is drawn at that scale unless
+    ``camera_zoom`` is given. ``target`` is a site index, ``{"site": i, "image": [a, b, c]}``,
     ``{"sites": [...]}``, ``{"part": name}``, ``{"shape": index | label | "all"}``, or a list of these; its footprint is
     grown by ``margin`` CSS px and ``margin_angstrom`` Å.
 
@@ -858,6 +874,8 @@ def covering(
     frame = {"angles": list(camera_angles if camera_angles is not None else asked.get("angles", (0, 0, 0))),
              "offset": list(camera_offset if camera_offset is not None else asked.get("offset", (0, 0, 0))),
              "zoom": float(camera_zoom if camera_zoom is not None else asked.get("zoom", 1))}
+    if camera_zoom is None and asked.get("scale"):
+        frame["scale"] = float(asked["scale"])
     width, height = (int(side) for side in size)
     objects = scene_objects(document, settings)
     camera, in_camera = camera_of(objects, document, settings, frame, (width, height))

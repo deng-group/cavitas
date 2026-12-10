@@ -28,6 +28,32 @@ export interface Shape {
   near: number;
   far: number;
   front?: number | null;
+  /** A picture-plane move laid over the projection (`viewer/lens.ts`); absent or `NO_LENS` for none. */
+  lens?: Lens;
+}
+
+/**
+ * A move of the picture in its own plane, after the projection: normalised device coordinates are scaled by `scale`
+ * about the canvas's middle and moved by `x` and `y`. The camera, its view and every number the panel shows stay as
+ * they are; only where the picture lands on the canvas changes (`viewer/lens.ts`).
+ */
+export interface Lens {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+/** The picture where the projection puts it. */
+export const NO_LENS: Lens = { scale: 1, x: 0, y: 0 };
+
+const lensMatrix = new Matrix4();
+
+/** Lay `lens` over the camera's projection, as `runOnUp` lays its stretch: culling, picking and sizes in pixels read it. */
+export function applyLens(camera: Camera, lens: Lens): void {
+  if (lens.scale === 1 && lens.x === 0 && lens.y === 0) return;
+  lensMatrix.set(lens.scale, 0, 0, lens.x, 0, lens.scale, 0, lens.y, 0, 0, 1, 0, 0, 0, 0, 1);
+  camera.projectionMatrix.premultiply(lensMatrix);
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
 /** Where the camera stands: its depth from the rotation centre, its z in the scene, its field of view in degrees. */
@@ -110,6 +136,7 @@ export function fit(camera: PerspectiveCamera | OrthographicCamera, distance: nu
     perspective.far = far;
   }
   camera.updateProjectionMatrix();
+  if (shape.lens) applyLens(camera, shape.lens);
   // The view's height in CSS pixels, beside the projection made for it: a mark sized in CSS pixels on the screen (the
   // cavity regions' outline) reads its density off the window it is drawn in against this, in a lone canvas, a pane and
   // a tiled picture alike.
@@ -122,6 +149,17 @@ export function worldPerPixel(height: number, distance: number, fov = FIELD_OF_V
   // The renderer clamps the same quantity before building its projection matrix.
   const halfHeight = Math.max(1, CAMERA_Z - distance) * Math.tan(((Math.PI / 180) * fov) / 2);
   return (2 * halfHeight) / Math.max(1, height);
+}
+
+/**
+ * The pull-back that draws the rotation centre at `pixelsPerAngstrom` CSS pixels to the ångström on a canvas `height`
+ * CSS pixels tall: the inverse of `worldPerPixel`, so a picture holds one scale whatever its structure and its size
+ * (`length_scale`, `spec/figure/picture.md`). A parallel projection draws every depth at that scale; a perspective one
+ * draws the rotation centre at it.
+ */
+export function distanceForScale(pixelsPerAngstrom: number, height: number, fov = FIELD_OF_VIEW): number {
+  const depth = Math.max(1, height) / (pixelsPerAngstrom * 2 * Math.tan(((Math.PI / 180) * fov) / 2));
+  return CAMERA_Z - Math.max(1, depth);
 }
 
 /** Turn a vector by the quaternion `q`, or by its inverse. */

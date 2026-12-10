@@ -87,7 +87,23 @@ export function regroup(document: SceneDocument, place: number): Regrouping {
     ...guest,
     label: rename.get(guest.label) ?? guest.label,
   }));
-  return { document: { ...document, cavities, guests }, rename };
+  // A region is filed under its lead cavity's label, which is how its colour, its overrides and its hiding find it, so
+  // it is renamed with the cavity and takes the cavity's new colour.
+  const colorOfLabel = new Map(cavities.map((cavity) => [cavity.label, cavity.color]));
+  const regions = document.cavityRegions;
+  const cavityRegions = regions && {
+    ...regions,
+    regions: regions.regions.map((region) => {
+      const label = rename.get(region.label) ?? region.label;
+      return {
+        ...region,
+        label,
+        members: region.members.map((member) => rename.get(member) ?? member),
+        color: colorOfLabel.get(label) ?? region.color,
+      };
+    }),
+  };
+  return { document: { ...document, cavities, guests, ...(cavityRegions ? { cavityRegions } : {}) }, rename };
 }
 
 /** A record filed by cavity label, carried across a rename. */

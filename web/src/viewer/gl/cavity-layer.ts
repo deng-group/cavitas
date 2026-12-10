@@ -167,6 +167,11 @@ export class CavityLayer {
   private unfollow(): void { this.follower.dispose(); this.band = null; this.track = null; this.damping = -1; }
 
   /** Advance markers only; the atom animation never gets restarted by this. */
+  /** Lay a pass loop's fade over every sphere marker (`viewer/pass-fade.ts`). */
+  dim(value: number): void {
+    this.batch.dim(value);
+  }
+
   tick(now: number): boolean {
     if (this.band) {
       return this.follower.tick(now);

@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cavitas"
 dynamic = ["version"]
-description = "Periodic cavity detection and deterministic rigid-guest insertion"
+description = "A fully agentic million-atom molecular viewer for crystals, MOFs, proteins, MD runs and NEB bands, with cavity detection"
 readme = "README.md"
 license = "Apache-2.0"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.11"
 keywords = [
     "molecular dynamics",
     "trajectory viewer",
@@ -45,6 +45,8 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Programming Language :: JavaScript",
     "Operating System :: OS Independent",
 ]
@@ -56,8 +58,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/deng-group/cavitas"
-Documentation = "https://github.com/deng-group/cavitas/blob/main/docs/README.md"
+Homepage = "https://cavitas.app"
+Documentation = "https://cavitas.app/docs/"
 Source = "https://github.com/deng-group/cavitas"
 Issues = "https://github.com/deng-group/cavitas/issues"
 

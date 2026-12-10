@@ -69,6 +69,13 @@ the browser fetches them once for every card. Serve that folder with a long
 cache lifetime: a new player gets a new name. This form needs HTTP(S); a
 `file://` page cannot load a module script from a file.
 
+A host that enlarges the frame holding an export (a board zoomed in, which scales the frame with a CSS transform the page cannot see) keeps the viewer sharp by posting the density it is shown at; `null` gives the page its own choice back:
+
+```js
+frame.contentWindow.postMessage({ board: "density", density: devicePixelRatio * zoom }, "*");
+frame.contentWindow.postMessage({ board: "density", density: null }, "*");
+```
+
 ## Driving an exported page
 
 An exported page carries the same automation handle a notebook's viewer does, on `window.cavitas` once the scene has
@@ -83,4 +90,5 @@ await page.evaluate(() => window.cavitas.setCamera({ angles: [0, 45, 0] }));
 await page.evaluate(() => window.cavitas.camera()); // { angles, offset, zoom }, as the Scene app's fields read
 ```
 
-`handle.automation()` returns the same object to a page that mounts cavitas itself.
+`handle.automation()` returns the same object to a page that mounts cavitas itself. Every member of the handle is
+defined in [agent.md](agent.md#the-page-handle).

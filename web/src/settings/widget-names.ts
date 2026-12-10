@@ -95,6 +95,7 @@ export const WIDGET_NAMES = {
   volumeColor: "Density colour",
   polyhedraColor: "Polyhedra hue",
   background: "Background",
+  showBackground: "Backdrop",
   projection: "Projection",
   scroll: "Two fingers",
   plainScroll: "Scroll",
@@ -122,6 +123,7 @@ export const WIDGET_NAMES = {
   showTitle: "Title",
   showChrome: "Chrome",
   chromeOnHover: "Hover controls",
+  frameBesidePanel: "Beside panel",
 } as const satisfies Record<keyof Settings, string>;
 
 /** The settings that cannot stand on the scene: each would hide or rearrange the controls it stands among. */

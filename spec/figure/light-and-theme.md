@@ -4,6 +4,7 @@
 
 - Add a lighting direction. *(user, 2026-09-30)*
 - Add a background theme setting. *(user, 2026-09-30)*
+- Add a no background mode. *(user, 2026-12-02: "add cavitas no background mode")*
 
 ## Behaviour
 
@@ -24,12 +25,28 @@
 - A still with `transparent=` left out takes its theme's ground: `dark` stills
   are opaque, the others clear. A cropped opaque picture's title band is filled
   with the background.
+- `showBackground` (Python `show_background=False`, the Canvas fold's
+  **Show background** toggle): off, no background is drawn at all. The WebGL
+  canvas clears to alpha 0 (WebGPU switches its canvas to premultiplied), and
+  the page's `html`, `body`, the ground under the scene and a static export's
+  page are transparent, so the structure stands on whatever page hosts it: a
+  card on a board, a notebook cell, a parent page's iframe. The notebook frame
+  drops its border and fill. Buttons and the panel keep their own small
+  backgrounds. `background` stays the colour the fog, the outline ink and the
+  chrome are composed for, so it is set to the host page's colour; the buffer
+  holds colour premultiplied by coverage, so an antialiased edge composites
+  over the host with no dark or white rim. A still taken with `transparent=`
+  left out is transparent, whatever the theme. A split's panes keep their
+  ground. *(2026-12-02)*
 - **The density layer** takes its one colour (`volumeColor`) and no fog; dots are unlit, surfaces half Lambert and half flat from the upper left with a small highlight, lightness by level (`rendering/volume-cloud.md`, `rendering/volume-surfaces.md`). *(2026-10-29)*
 
 ## Where it lives
 
 `web/src/viewer/shading.ts` (`lightDirectionFor`), `gl/scene.ts` (`light`),
 `web/src/state/themes.ts`, `web/vite.config.ts`, `panels/tabs/SceneTab.tsx`,
+`App.tsx` (`--color-canvas`), `viewer/viewport-clock.tsx` and
+`viewport-lifecycle.tsx` (the clear alpha), `static/player.css`,
+`cavitas/studio/page.py` (`_frame_style`),
 `cavitas/studio/figure.py` (`expand_figure`, `transparent_for`).
 
 ## Checks

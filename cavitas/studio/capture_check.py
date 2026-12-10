@@ -47,14 +47,14 @@ def check_capture(
     ``transparent``, ``antialias``, ``width``, ``height``, ``max_difference``, ``mean_difference``, ``changed_share``.
 
     ``target`` is what :func:`cavitas.save_frames` takes. Given a built :class:`cavitas.View`, a variant may change
-    only the page's keywords (``antialias``, ``arrows``, ``arrow_legend``, ``text``, ``atom_text``, ``cavity_text``, ``legend``) and ``transparent``; give the structure
+    only the page's keywords (``antialias``, ``arrows``, ``arrow_legend``, ``text``, ``atom_text``, ``cavity_text``, ``legend``), ``transparent`` and ``length_scale``; give the structure
     or trajectory to vary anything else. ``frame`` picks the frame of a sequence; the first variant is the reference
     every other one is measured against.
     """
     import numpy as np
     from PIL import Image, ImageChops
 
-    from .figure import canvas, transparent_for
+    from .figure import canvas, picture_scale, transparent_for
     from .movie import _driven, _page_with_marks, _step, _still
 
     chosen = dict(VARIANTS if variants is None else variants)
@@ -67,11 +67,13 @@ def check_capture(
         if not isinstance(overrides, Mapping):
             raise ValueError(f"variant {name!r} is a dict of picture keywords; not {overrides!r}")
         given = {"axes": False, **options, **overrides}
-        width, height, density, _ = canvas(given, given.pop("size", size), given.pop("dpi", dpi), given.pop("scale", scale))
+        printed = given.pop("dpi", dpi)
+        width, height, density, _ = canvas(given, given.pop("size", size), printed, given.pop("scale", scale))
+        length = picture_scale(given, printed, density)
         clear = transparent_for(given, given.pop("transparent", transparent))
         page_keywords = {key: given.pop(key, None) for key in PAGE_KEYWORDS}
-        if built and set(overrides) - {*PAGE_KEYWORDS, "transparent", "size", "dpi", "scale"}:
-            unchanged = sorted(set(overrides) - {*PAGE_KEYWORDS, "transparent", "size", "dpi", "scale"})
+        if built and set(overrides) - {*PAGE_KEYWORDS, "transparent", "size", "dpi", "scale", "length_scale"}:
+            unchanged = sorted(set(overrides) - {*PAGE_KEYWORDS, "transparent", "size", "dpi", "scale", "length_scale"})
             raise ValueError(
                 f"variant {name!r} changes {', '.join(unchanged)}, which a built View cannot take again; "
                 "give check_capture the structure or trajectory instead"
@@ -79,7 +81,7 @@ def check_capture(
 
         started = time.perf_counter()
         viewer = target if built else _built(target, given)
-        html = _page_with_marks(viewer, **page_keywords)
+        html = _page_with_marks(viewer, **page_keywords, length_scale=length)
         document_s = time.perf_counter() - started
         with tempfile.TemporaryDirectory(prefix="cavitas-check-") as scratch:
             page = Path(scratch) / "scene.html"

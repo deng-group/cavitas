@@ -5,8 +5,8 @@
 > DCD files, plays runs of $10^6$ atoms, puts structures side by side on one playhead, finds cavities in porous
 > frameworks, and runs deterministic geometric checks.
 
-- Install from PyPI: `pip install "cavitas[viewer,widget]"` (from a checkout: `pip install -e ".[viewer,widget]"`).
-- Python 3.11 or 3.12.
+- Install from PyPI: `pip install cavitas` (extras `viewer` and `widget` for the full notebook panel) (from a checkout: `pip install -e ".[viewer,widget]"`).
+- Python 3.11 or newer.
 - Built today:
   - one-call opening of a structure or a trajectory;
   - split views with one playhead and linked cameras;

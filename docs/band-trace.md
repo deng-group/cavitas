@@ -46,7 +46,8 @@ cavitas trace frames/neb_co2/neb_co2_sc_a -o trace/neb_co2_sc_a.png \
 
 `cavitas trace --help` lists every flag: `--shift`, `--turn`, `--no-snap`,
 `--remember`, `--axes`, `--light RIGHT UP`, `--theme`, `--size` (`1280x960`,
-`85mm`, `85mmx60mm`), `--dpi`, `--margin`, `--camera-angles X Y Z`,
+`85mm`, `85mmx60mm`), `--dpi`, `--length-scale` (`2mm` with `--dpi`, or `40px`;
+[figures.md](figures.md#one-scale-for-every-picture)), `--margin`, `--camera-angles X Y Z`,
 `--camera-zoom`, `--outline`, `--ghost`, `--title`.
 
 ### `remember`: the same picture again

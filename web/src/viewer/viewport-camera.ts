@@ -9,7 +9,8 @@ import { forEachPoint } from "./points/pick";
 
 import { frameOf, bandShift, usableBand } from "./frame";
 
-import { panBy } from "./pivot";
+import { canvasBox } from "./pivot";
+import { panned } from "./gl/camera-math";
 
 import type { Viewer } from "./gl/viewer";
 import { viewForFit } from "./gl/viewer-fit";
@@ -134,8 +135,9 @@ export function cameraLogic(ctx: ViewportContext) {
     const { settings, document } = useScene.of(ctx.runtime).getState();
     const canvas = viewer.getCanvas(), band = usableBand(canvas);
     viewer.setView(viewForFit(viewer, cellFit(document, settings, ctx.cellsRef.current, centralOnly), (band.to - band.from) / (canvas.clientHeight || 1)));
+    // In the canvas's own pixels, not the lens's: the band is measured on the canvas before any move of the picture.
     const shift = bandShift(canvas);
-    if (shift) viewer.setView(panBy(viewer, canvas, viewer.getView(), shift, 0));
+    if (shift) viewer.setView(panned(viewer.getView(), shift, 0, canvasBox(canvas).height, viewer.camera.fov));
   };
 return { pointsOf, worldPoints, reachPoints, requestDraw, reportCamera, holdPositions, fitScene };
 }

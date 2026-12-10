@@ -106,6 +106,54 @@ def test_a_trace_refuses_labels_and_names_the_call_that_draws_them():
     with pytest.raises(ValueError, match="save_frames"):
         trace_document(None, text={"CO2": [0]})
 
+CELL_DOCUMENT = {
+    **DOCUMENT,
+    "lattice": {"matrix": [[10.0, 0.0, 0.0], [0.0, 20.0, 0.0], [0.0, 0.0, 30.0]]},
+    "cavities": [{"label": "A1"}, {"label": "B2"}],
+}
+
+
+def test_a_callout_to_atoms_keeps_its_sites_and_is_marked():
+    (spec,) = label_specs({"CO2": {"sites": [1, 2], "callout": True}}, CELL_DOCUMENT)
+    assert spec["callout"] is True and spec["sites"] == [1, 2] and "target" not in spec
+
+
+def test_a_point_a_fractional_point_and_a_cavity_are_always_callouts():
+    point, fractional, cavity = label_specs(
+        [
+            {"text": "p", "point": (1, 2, 3)},
+            {"text": "f", "fractional": (0.5, 0.25, 0.1)},
+            {"text": "c", "cavity": "B2"},
+        ],
+        CELL_DOCUMENT,
+    )
+    assert point["target"] == {"point": [1.0, 2.0, 3.0]} and point["callout"] is True and point["sites"] == []
+    assert fractional["target"] == {"point": [5.0, 5.0, 3.0]} and fractional["callout"] is True
+    assert cavity["target"] == {"cavity": "B2"} and cavity["callout"] is True
+
+
+@pytest.mark.parametrize(
+    ("value", "says"),
+    [
+        ({"p": {"point": (1, 2)}}, "point= is three numbers"),
+        ({"p": {"fractional": "middle"}}, "fractional= is three numbers"),
+        ({"p": {"point": (1, 2, 3), "sites": [0]}}, "give one of them"),
+        ({"p": {"point": (1, 2, 3), "callout": False}}, "always a callout"),
+        ({"p": {"sites": [0], "callout": "yes"}}, "callout= is True or False"),
+        ({"c": {"cavity": "Z9"}}, "which this scene does not have"),
+    ],
+)
+def test_a_bad_callout_is_refused_by_name(value, says):
+    with pytest.raises(ValueError, match=says):
+        label_specs(value, CELL_DOCUMENT)
+
+
+def test_a_callout_needs_the_cell_or_the_cavities_it_names():
+    with pytest.raises(ValueError, match="needs the scene's cell"):
+        label_specs({"f": {"fractional": (0, 0, 0)}}, DOCUMENT)
+    with pytest.raises(ValueError, match="carries no cavity markers"):
+        label_specs({"c": {"cavity": "A1"}}, DOCUMENT)
+
 
 @pytest.mark.heavy
 def test_a_painted_label_stands_on_empty_canvas_beside_its_group(chromium):

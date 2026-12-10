@@ -18,6 +18,11 @@
   canvas behind the panes. Each pane is drawn into its own rectangle of it, in
   the page's one animation frame. The page learns one budget and shares it
   among the panes drawn.
+- **A pane is drawn as densely as a lone viewer of its size** (`density` in `viewer/gl/shared.ts`): the page's canvas
+  takes the ratio `drawingRatio` gives its largest pane on screen, which is the host's density when a host sets one
+  (`setHostDensity`), else the device's, at most 2 and 1.5 for a pane under half the screen, lowered where the
+  browser's buffer will not hold the canvas (`sizeWithinBuffer`). The page refits and redraws every pane when the
+  host's density changes. A pane drawn by WebGPU sizes its canvas from the same ratio (`spec/rendering/webgpu.md`).
 - **Served and notebook pages take one path.** Every pane runs in the split's
   own document, so it attaches to the page's `SharedCanvas` (keyed by the
   pane's `Runtime`) and hands it its own objects; nothing is copied or sent.
@@ -30,7 +35,9 @@
   creates is tracked so `pagehide` (or the page canvas's disposal) deletes them. The frame's `SharedCanvas` draws each
   pane into the corner of the shared buffer, as it does into its own, and copies that pane's rectangle into the
   frame's own canvas in the same task; a 2D canvas keeps what it was given, so the shared buffer need not. The
-  buffer grows to the largest frame and is released with the last one. A frame draws in one animation frame of the
+  buffer grows to the largest frame, shrinks back once it holds more than twice the pixels the largest frame needs (a
+  board zoomed out again after asking its frames for denser canvases, `spec/library/static-export.md`), and is
+  released with the last one. A frame draws in one animation frame of the
   top window, which runs every frame's due draws (`schedule`), so sixty frames are not sixty loops. A context lost
   once is asked for once (250 ms later, by the first frame to see it) and every frame's restored handlers then draw
   again. A page opened on its own, a frame of another origin (a notebook's sandbox) and a split in one document keep

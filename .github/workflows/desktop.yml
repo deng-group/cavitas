@@ -1,8 +1,10 @@
-name: Desktop build (manual, unsigned)
+name: Desktop build (unsigned)
 on:
   workflow_dispatch:
+  release:
+    types: [published]
 permissions:
-  contents: read
+  contents: write
 jobs:
   desktop:
     strategy:
@@ -11,8 +13,10 @@ jobs:
         include:
           - os: windows-latest
             bundles: nsis
+            installer: nsis/*.exe
           - os: macos-latest
             bundles: app,dmg
+            installer: dmg/*.dmg
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -44,3 +48,9 @@ jobs:
         with:
           name: cavitas-${{ matrix.os }}-unsigned
           path: rust/target/release/bundle/
+      - name: Attach the installer to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" rust/target/release/bundle/${{ matrix.installer }} --clobber

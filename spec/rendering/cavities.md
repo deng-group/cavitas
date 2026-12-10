@@ -62,8 +62,10 @@
     `silhouette` (silhouette and boundaries only) or `none`.
   - **How it looks.** `regionOutlineWidth` CSS pixels wide (1–8, default 2), the same width on any screen, in a
     split's pane and in a saved picture; centred on the edge, so it reaches outside a silhouette as well as in, with a
-    soft last pixel. `regionOutlineColor` is `auto` (the region's own colour, or the wall colour, darkened) or a
-    colour. `regionOutlineOpacity` (default 1) is its own, not the fill's, so a light fill keeps a firm line. The
+    soft last pixel. `regionOutlineColor` is `auto` (the region's own colour, or the wall colour, darkened to 30 % of
+    it: `OUTLINE_SHADE` in `web/src/viewer/surface-shading.ts`, read by the WebGL and WebGPU programs alike) or a
+    colour. *(2026-12-10: the borders of translucent size-coloured fills were not obvious at 45 %; at 30 % the line
+    reads as ink in the region's hue.)* `regionOutlineOpacity` (default 1) is its own, not the fill's, so a light fill keeps a firm line. The
     nearer surface owns an edge: its line is drawn at its depth, so an atom in front hides it and a farther surface
     never draws over a nearer one. It fades in and out with the regions, takes the depth fog, and in a played
     sequence each frame's boundaries cross over the middle of the step as the colour does.
@@ -321,6 +323,16 @@
     - The Cavities tab's per-cavity changes reach regions: a hidden cavity's region is not drawn and lets the ray
       through to what lies behind it, and a recoloured or re-opaqued cavity draws its region so. The cavity opacity
       sets the regions' opacity *(user, 2026-10-31: "cavity transparency and visibility not working")*.
+    - A region takes its lead cavity's colour under the colour scheme, from `cavityPaint` as the badge and the sphere
+      do: by group the family colour, by size the free radius read off the chosen scale, on each frame of a followed
+      sequence from that frame's cavity *(owner, 2026-12-10: the region display "coloured by cavity size with an
+      obvious, good-looking contrast"; before this a region kept the family colour Python wrote into it, so
+      `cavity_color_by="size"` and the scale reached the badges and never the fills)*. A region no cavity of the
+      scene leads keeps the colour Python wrote. Channels are one solid in `channelWallColor`, whatever the scheme.
+      A region is filed under its lead cavity's label, so when the page regroups the cavities at a grouping rung
+      (`web/src/state/grouping.ts`, `regroup`) the regions are renamed with them and take their new colour; otherwise
+      a rung that relabels the cavities (an exported ALF cell whose search labels A2, A1, B1, ... the rung reads as
+      A1 to H1) leaves every region naming another cavity or none, and the fills fall back to the family colours.
     - A region is drawn as two layers: its outer surface (the cavity wall) darker than its colour; a face the cell
       box cuts it at, and its far surface seen through it, lighter *(user: "inner and outer layer should have
       different color to show difference. outer surface can have a deeper color"; "I asked for inner outer color to be
@@ -414,7 +426,7 @@
   `fieldOf`: inside-ness smoothed over neighbours, at least 0.6 on a labelled point of a small region, beside the region number) and
   marches it along each pixel's ray inside the cell box: the first crossing of the cut level is the surface, coloured
   as its region, lit by the field's gradient, written at its own depth, drawn after every translucent layer, in the
-  lead's colour at the cavity opacity. In region mode the spheres draw no fill or rim and keep only their badge in
+  lead's colour under the colour scheme (`cavityPaint`) at the cavity opacity. In region mode the spheres draw no fill or rim and keep only their badge in
   the cell: no copy across a face or in a neighbouring cell. Scenes over 4 million grid points carry no regions and
   say why.
 - **Followed sequences**: the page asks for the frames 16 at a time (`prefetch: [start, end]`), each kept by the

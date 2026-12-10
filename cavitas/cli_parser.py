@@ -268,6 +268,7 @@ def _parser() -> argparse.ArgumentParser:
     trace.add_argument("--theme", choices=("light", "dark", "print"))
     trace.add_argument("--size", help="1280x960 pixels, or 85mm, or 85mmx60mm with --dpi")
     trace.add_argument("--dpi", type=float, help="the printed resolution a size in mm is written at")
+    trace.add_argument("--length-scale", help="the drawn length of one angstrom: 2mm (or cm, in, pt) with --dpi, or 40px")
     trace.add_argument("--margin", type=float, help="pixels of air around the cropped picture (8)")
     trace.add_argument("--camera-angles", type=float, nargs=3, metavar=("X", "Y", "Z"))
     trace.add_argument("--camera-zoom", type=float)

@@ -55,6 +55,7 @@ export const STAYS_WITH_ITS_WINDOW: ReadonlySet<string> = new Set([
   "showPanelToggle",
   "showChrome",
   "chromeOnHover",
+  "frameBesidePanel",
   "findCavitiesOnOpen",
   "widgets",
 ]);

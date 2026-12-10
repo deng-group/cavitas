@@ -50,7 +50,7 @@ showCavities: figure.scene(z.boolean().default(false)),
    */
   cavityColorBy: live.scene(z.enum(["group", "size"]).default("group")),
 /** The continuous scale a quantity is read off, for every scheme that reads one. */
-  cavityColorScale: live.scene(z.enum(["viridis", "turbo"]).default("viridis")),
+  cavityColorScale: live.scene(z.enum(["viridis", "plasma", "turbo"]).default("viridis")),
 /**
    * The part of the scale in use, as fractions of it from its first end to its
    * last. `null` is the part that stands out from the background; see

@@ -28,6 +28,15 @@ export const CULLS = htmlBoot("__CAVITAS_CULL__") !== false;
 /** Whether `auto` uses WebGPU: it does since 2026-11-27, and a viewer whose device cannot start draws with WebGL. */
 const AUTO_USES_WEBGPU = true;
 
+/**
+ * The browser's WebGPU, or undefined where `auto` does not use it: Safari and every iOS browser (all WebKit), whose WebGPU, on by default since Safari 26, crashed cavitas tabs again and again ("A problem repeatedly occurred"). The macOS app's WebKit view is not Safari and keeps WebGPU; `__CAVITAS_RENDERER__ = "webgpu"` asks for it anywhere.
+ */
+export const browserGpu = (): GPU | undefined => {
+  if (typeof navigator === "undefined") return undefined;
+  const safari = navigator.vendor === "Apple Computer, Inc." && !("__TAURI_INTERNALS__" in globalThis);
+  return safari && askedBackend() !== "webgpu" ? undefined : navigator.gpu;
+};
+
 export const wantsWebGpu = (): boolean => askedBackend() === "webgpu" || (askedBackend() === "auto" && AUTO_USES_WEBGPU);
 
 /**
@@ -36,7 +45,7 @@ export const wantsWebGpu = (): boolean => askedBackend() === "webgpu" || (askedB
  * the card at 2160 x 1290 (`spec/rendering/md60.md`, 2026-11-29). `window.__CAVITAS_WEBGL_MSAA__ = true` keeps it.
  */
 export const webGlMultisampled = (onPage: boolean): boolean =>
-  htmlBoot("__CAVITAS_WEBGL_MSAA__") === true || onPage || !wantsWebGpu() || typeof navigator === "undefined" || !navigator.gpu;
+  htmlBoot("__CAVITAS_WEBGL_MSAA__") === true || onPage || !wantsWebGpu() || !browserGpu();
 
 /**
  * Why a lone viewer cannot draw a points scene (`viewer/points/`), or null where it can: under `auto` such a scene
@@ -45,4 +54,4 @@ export const webGlMultisampled = (onPage: boolean): boolean =>
 export const pointsRefusalOf = (onPage: boolean): string | null =>
   onPage ? "a split pane on its page's canvas"
     : askedBackend() === "webgl" ? "__CAVITAS_RENDERER__ is webgl"
-      : typeof navigator === "undefined" || !navigator.gpu ? "no WebGPU in this browser" : null;
+      : !browserGpu() ? "no WebGPU in this browser" : null;

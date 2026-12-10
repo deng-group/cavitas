@@ -7,13 +7,14 @@ import { askPython, KERNEL_TIMEOUT, requestId } from "../../lib/pythonChannel";
 import type { Runtime } from "../../state/runtime";
 import { setLoading } from "../../state/loading";
 import { askedBackend } from "../gpu/backend";
+import { browserGpu } from "../gpu/backend-choice";
 import { deviceKey, keepProfile, profileOf, type DeviceProfile } from "./device-profile";
 import { testDevice, type TestStep } from "./device-test";
 import { pointsFrom } from "./eligible";
 
 /** This device's key, or null where the browser offers no WebGPU adapter. */
 export async function thisDevice(): Promise<string | null> {
-  const adapter = await globalThis.navigator?.gpu?.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
+  const adapter = await browserGpu()?.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
   return adapter ? deviceKey(adapter.info) : null;
 }
 

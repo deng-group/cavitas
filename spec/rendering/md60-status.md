@@ -22,8 +22,8 @@ This file holds the Status of `md60.md` (the demand, behaviour and rejected desi
   is not set by GPU time alone: the interval p50 stays at 18 ms and p95 at 37 (close) to 90 ms (far). A new data frame
   adds 2 ms of block boxes. The pyramid costs 0.1 ms on a moving frame; only a resting four-sample frame pays 2.5 to
   7 ms. Plan item 6 (the compute size bin) is not built: the splat path it would generalise emulates four samples and
-  reads stored shapes, while moving frames are one sample and engine groups store none (`doc/04`).
-- After the pacing and memory work, 2026-11-29 (`doc/04`): far 46.4 fps (interval p50 18.3 ms, p95 37.1), close 45.6
+  reads stored shapes, while moving frames are one sample and engine groups store none (the implementation log).
+- After the pacing and memory work, 2026-11-29 (the implementation log): far 46.4 fps (interval p50 18.3 ms, p95 37.1), close 45.6
   (p50 18.1, p95 36.7), against far 35.0 (p95 90.5) and close 44.6 (p95 36.8) before, the close one measured after
   the run was held. Intervals over 50 ms fell from about 35 to 2 to 6 in 8 s in the far view. The GPU frame is about
   18 ms at the floor share, so the median interval is held by GPU work, not by pacing: in one run where every GPU pass
@@ -33,7 +33,7 @@ This file holds the Status of `md60.md` (the demand, behaviour and rejected desi
   Open: a swap present is still twice as likely as others to take two intervals (block boxes of the new frame); a
   played present sends about 3 MB of slices (2 to 4 ms of page time); the WebGL fallback's multisampling.
 
-- After the shared effects stage and compact hulls, 2026-11-29 (`doc/04`), all the effects on (fog, outline,
+- After the shared effects stage and compact hulls, 2026-11-29 (the implementation log), all the effects on (fog, outline,
   ambient occlusion, polyhedra, unit cell, periodic context, curve playback, resting multisampling): orthographic far
   44.6 fps and close 51.8 (GPU 14.1 and 12.5 ms; ao 0.2 to 0.35, effects 0.3 to 0.4), perspective far 33.6 and close 45.5
   (GPU 21.8 and 15.1). Before, with the outline, polyhedra (not yet arrived in that run), cell and context on: far 18.4
@@ -50,13 +50,13 @@ This file holds the Status of `md60.md` (the demand, behaviour and rejected desi
   ceiling: interval p50 at about 17.8 ms and p95 under about 20 ms, about 55 fps or more in the benchmark, every effect on,
   measured warm (from 2026-11-29: after every frame of the run is held).
 - After the size bin, the tight perspective bound, the block-level size rule and the coverage range from boxes,
-  2026-11-29 (`doc/04`), every effect on: orthographic far 55.8 fps (p50 17.9, p95 18.5; GPU 5.1 ms, splat 2.8,
+  2026-11-29 (the implementation log), every effect on: orthographic far 55.8 fps (p50 17.9, p95 18.5; GPU 5.1 ms, splat 2.8,
   resolve 0.3, cull 0.35), which meets the ceiling; perspective far 50.9 and 51.5 fps over two runs (p95 36; GPU 7.9 to
   8.6 ms); orthographic close 45.4 (GPU 14.0), perspective close 38.9 and 40.3 (GPU 16.5 to 16.8). Before: 44.6, 33.6,
   51.8 and 45.5 fps. Open: the close views, held by passes that do not shrink with the share (positions 1.8 to 3.9 ms,
   cull 3.5 to 4.6) and by the quads' fragments (seeds 3.4 to 3.7 ms); the perspective far view's tail (GPU p99 17.5 ms,
   splat p99 12); hulls are still not culled by block and periodic copies still keep stored-shape rows.
-- After step 7 (Hilbert blocks with quarters, the measured curve bound, the capsule stick test), 2026-11-29 (`doc/04`),
+- After step 7 (Hilbert blocks with quarters, the measured curve bound, the capsule stick test), 2026-11-29 (the implementation log),
   every effect on, measured against the step-6 bundle back to back while the laptop ran 10 to 20 per cent slow:
   orthographic close 38.1 to 40.9 fps (GPU 15.9 to 15.4 ms, cull 4.1 to 3.75), perspective close 36.0 to 38.9 (GPU 18.5
   to 16.2, cull 4.7 to 3.7, seeds and drawn 1.0 ms less), far views unchanged within the spread (orthographic 46.1 and
@@ -66,7 +66,7 @@ This file holds the Status of `md60.md` (the demand, behaviour and rejected desi
   the size bin runs 7 to 12 ms instead of 3.4 to 3.9 (about 30 per cent of timed frames, none in blended stretches; the
   share stayed 0.35). Not built: blending only near the frustum (item 2, see Never), blending from packed frames (item
   4), the affine depth, items 3 and 5.
-- After step 8 (warm benchmark, the Hi-Z test measured and left, verdict bookkeeping by set bits), 2026-11-29 (`doc/04`),
+- After step 8 (warm benchmark, the Hi-Z test measured and left, verdict bookkeeping by set bits), 2026-11-29 (the implementation log),
   every effect on, warm, against the step-7 bundle back to back while the laptop ran slow: orthographic far 43.0 and 42.5
   fps, close 32.4 to 33.2 (GPU 18.2 to 17.0 ms, cull 5.5 to 3.7), perspective far 32.4 to 38.5, close 27.1 to 31.4 (GPU
   22.4 to 17.6, cull 6.1 to 3.9; the step-7 perspective run fell in a slower stretch). Early in the session, step 8 gave
@@ -75,7 +75,7 @@ This file holds the Status of `md60.md` (the demand, behaviour and rejected desi
   frame's 15 to 17 ms at the floor share (positions 2.0, seeds 3.8 to 4.2, about half of it vertices computing each row's
   shape four times, cull 2.8 to 3.7, drawn 1.7); the far views' doubled intervals with a 9 to 12 ms GPU frame.
 
-- After step 9 (pipelined presents, listed rows' records, tight perspective quads), 2026-11-29 (`doc/04`), every effect
+- After step 9 (pipelined presents, listed rows' records, tight perspective quads), 2026-11-29 (the implementation log), every effect
   on, orthographic, warm, step 8 against A against A+B in runs back to back while the laptop's speed moved by up to a half:
   far 39.1, 42.6 and 49.0 fps (p50 19.0, 18.5, 18.0 ms; p95 38.2, 37.2, 36.3; page tick 14.2, 9.6, 6.8 ms; upload 5.6,
   2.3, 1.6 ms a present), close 29.1, 39.0 and 40.6 fps (p95 56.1, 53.4, 40.4; GPU 20.8, 13.3, 12.6 ms). Cold far 49.5, 49.5,
@@ -85,24 +85,24 @@ This file holds the Status of `md60.md` (the demand, behaviour and rejected desi
   depth); the perspective views, the tight quad's gain and a same-session records on and off probe.
 
 - After step 10 (the gizmo without React, a data step's work made ahead, staged frames whole a present early), 2026-11-29
-  (`doc/04`): not measured warm on M2. With 3.3 to 4.5 GB free the RAM watchdog stopped every M2 run (three with polyhedra
+  (the implementation log): not measured warm on M2. With 3.3 to 4.5 GB free the RAM watchdog stopped every M2 run (three with polyhedra
   while loading; two without, at the cold close view and at the warm-up); their cold far views gave 52.1 fps (p95 28.4 ms,
   step-9 bundle) and 49.5 (p95 35.6, new), single samples. On a 104,000-site streamed run the gizmo's script time a present
   fell from 1.39 to 0.34 ms (profiled), block boxes made on a swap's present from 1.5 a swap to about none, and culled
   pictures of staged frames equal whole ones. Smaller runs do not show M2's doubled intervals. Open: warm M2 in all four
   views (perspective unmeasured since step 8) on a machine with about 4.5 GB free; the close seeds' fragments.
 
-- After step 11 (`doc/06`), 2026-11-29, every effect on: session peak 4,610 to 3,612 MB orthographic (Python 1,427 to 788,
+- After step 11 (the second implementation log), 2026-11-29, every effect on: session peak 4,610 to 3,612 MB orthographic (Python 1,427 to 788,
   renderer 2,414 to 1,954, GPU 836 to 836) and 4,523 to 4,056 in perspective (renderer 2,318 to 2,333: the far view draws
   bonds); fps unchanged (warm far 49.4 and 50.3, close 39.8 and 38.5). Open: the composer's hold (about 530 MB), the page's
   frame-store copies in the first lap (about 430 MB, collectable), hull meshes on the page (149 MB), the GPU process.
 
-- After step 12 (`doc/06`), 2026-11-29, every effect on, polyhedra at 0.85, warm, against the step-11 bundle back to back
+- After step 12 (the second implementation log), 2026-11-29, every effect on, polyhedra at 0.85, warm, against the step-11 bundle back to back
   (the display then ran at 16.7 ms an interval): orthographic far 53.0 to 60.1 fps and close 38.5 to 60.1, perspective
   far 54.0 to 60.1 and close 42.5 to 60.1, interval p95 16.8 ms in all four (33 to 50 before). The whole GPU frame, now
   timed whole (translucent pass, upscale and hull culling included): 8.2, 10.4, 9.9 and 13.2 ms; page tick 3.4 to 4.3 ms.
   At 17.8 ms an interval, the hull changes alone gave 54.6 and 52.5 fps orthographic, 50.4 and 47.4 in perspective. This
   meets the demand on this laptop. Open: the close views move at the last-resort shares (0.30, 0.25); the perspective
   close frame leaves 0.8 ms under the budget; hull culling costs 1.3 to 1.9 ms where it keeps nearly every triangle; the
-  governor's cost includes queued work; the rest of `doc/07` item 5 and its memory levers (hull meshes on the page,
+  governor's cost includes queued work; the rest of the second rendering advice item 5 and its memory levers (hull meshes on the page,
   about 150 MB) are not built.

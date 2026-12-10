@@ -41,3 +41,21 @@ and never fights a stored theme. Fog, the outline ink and the panel's own
 colours follow the background by themselves.
 
 The panel: **Scene** tab, **Canvas** fold, **Theme** buttons.
+
+## No background
+
+```python
+cavitas.View(structure, show_background=False)
+cavitas.View(structure, show_background=False).export("card.html")
+```
+
+`show_background=False` draws no background at all: the canvas clears to
+transparent and the page behind the scene is transparent too, so the structure
+sits directly on whatever page hosts the viewer (an HTML card on a board, an
+iframe, a notebook cell, where the frame also drops its border). The buttons
+and the panel keep their own backgrounds. `background_color` is still the colour
+the fog, the outline ink and the panel's colours are composed for, so set it to
+the colour of the host page when that is not white. A still saved from such a
+view is transparent unless `transparent=False` is given.
+
+The panel: **Scene** tab, **Canvas** fold, **Show background**.

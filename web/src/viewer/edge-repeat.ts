@@ -53,17 +53,19 @@ export function spanOf(repeat: AxisRepeat): CellSpan {
 }
 
 /**
- * The repeat that draws `span`: its present mode when that mode can, else whichever can. A span reaching back
- * from the cell under study further than `both` does has no repeat, and becomes the `both` of its length.
+ * The repeat that draws exactly `span`, and the whole cells the lattice box moves by for it. Every cell of the block
+ * is equal: the repeat keeps its mode where that mode draws the span from where the box stands, then tries the other
+ * modes, and a span the box's own cell has left (its face pulled in past it) moves the box by whole cells instead, so
+ * the cells under the hand stay where they are and the far face never moves.
  */
-export function repeatFor(span: CellSpan, mode: RepeatMode): AxisRepeat {
+export function repeatFor(span: CellSpan, mode: RepeatMode): AxisRepeat & { shift: number } {
   const count = span.high - span.low + 1;
   const modes: RepeatMode[] = [mode, "both", "positive", "negative"];
   for (const candidate of modes) {
     const range = repeatRange({ count, mode: candidate });
-    if (range[0] === span.low && range[range.length - 1] === span.high) return { count, mode: candidate };
+    if (range[0] === span.low && range[range.length - 1] === span.high) return { count, mode: candidate, shift: 0 };
   }
-  return { count, mode: "both" };
+  return { count, mode, shift: span.low - repeatRange({ count, mode })[0] };
 }
 
 /** The twelve outer edges of the drawn block, each with the two faces it joins. */
@@ -234,20 +236,20 @@ export function edgeCursor(edge: BlockEdge, lattice: LatticeDocument, project: (
 }
 
 /**
- * The drag of `edge`, writing the repeat through `setRepeat` each time the cell count under the hand changes.
- * `repeat` is the repeat the drag starts from.
+ * The drag of `edge`, writing the repeat through `setRepeat` each time the cell count under the hand changes, with
+ * the whole cells the lattice box moves by since the last write. `repeat` is the repeat the drag starts from.
  */
 export function edgeDrag(
   edge: BlockEdge,
   lattice: LatticeDocument,
   repeat: Repeat,
   project: (point: Vec3) => ScreenPoint,
-  setRepeat: (axis: RepeatAxis, value: AxisRepeat) => void,
+  setRepeat: (axis: RepeatAxis, value: AxisRepeat, shift: number) => void,
 ): EdgeDrag {
   const { along, faces } = screenFaces(edge, lattice, project);
   let held: ScreenFace | null = null;
   let heldCursor = arrowCursor(outwardFrom(along, faces));
-  let written: AxisRepeat | null = null;
+  let written: (AxisRepeat & { shift: number }) | null = null;
   return {
     move(dx, dy) {
       if (!held) {
@@ -258,11 +260,12 @@ export function edgeDrag(
       }
       const cells = cellsDragged(dx * held.x + dy * held.y, held.cellPx);
       const axis = REPEAT_AXES[held.axis];
+      // Spans are counted from where the box stood when the drag began; `shift` is where it stands now.
       const next = repeatFor(draggedSpan(spanOf(repeat[axis]), held.side, cells), repeat[axis].mode);
-      const last = written ?? repeat[axis];
-      if (next.count === last.count && next.mode === last.mode) return;
+      const last = written ?? { ...repeat[axis], shift: 0 };
+      if (next.count === last.count && next.mode === last.mode && next.shift === last.shift) return;
       written = next;
-      setRepeat(axis, next);
+      setRepeat(axis, { count: next.count, mode: next.mode }, next.shift - last.shift);
     },
     end() {},
     cursor: () => heldCursor,

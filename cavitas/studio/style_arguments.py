@@ -61,6 +61,7 @@ CAMERA_ARGUMENTS = {
     "camera_angles": "angles",
     "camera_offset": "offset",
     "camera_zoom": "zoom",
+    "length_scale": "scale",
     "camera_view": "view",
     "camera_fit": "fit",
 }

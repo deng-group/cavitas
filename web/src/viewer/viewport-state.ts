@@ -334,6 +334,8 @@ export function useViewportState() {
     settings.regionOutlineOpacity,
     settings.regionCrease,
     settings.cavityOpacity,
+    // The far cells' regions are painted as the near ones are, by the cavities' colour scheme.
+    cavityPaint(document, settings).key,
     settings.showPeriodicCavities,
     settings.periodicCavityOpacity,
     document?.cavityRegions?.regions.length,

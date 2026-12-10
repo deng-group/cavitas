@@ -61,10 +61,9 @@ export function TitleField() {
   // the viewer and would otherwise say it twice.
   if (!shown) return null;
 
-  // An untitled scene with the controls taken away has nothing to caption, and
-  // a placeholder reading "Untitled scene" in a figure is worse than no
-  // caption at all.
-  if (!chrome && !caption) return null;
+  // A scene with no title draws no caption, no bar and no placeholder (user, 2026-12-02: "when there is no title, it
+  // just dont display the title instead of having Untitled scene"); it is named on the Scene tab's Title field.
+  if (!caption && !editing) return null;
 
   // The box is the wrapper's, which knows where this heading begins and ends; a
   // width or a radius written here would have to guess at both twice.
@@ -88,7 +87,6 @@ export function TitleField() {
           value={title}
           spellCheck={false}
           aria-label="Scene title"
-          placeholder="Untitled scene"
           onChange={(event) => setTitle(event.target.value)}
           onBlur={() => setEditing(false)}
           onKeyDown={(event) => {
@@ -113,7 +111,7 @@ export function TitleField() {
           style={type}
         >
           <span className="truncate">
-            {title || <span className="text-ink-faint">Untitled scene</span>}
+            {title}
           </span>
         </button>
       )}

@@ -7,13 +7,21 @@ import { channels, contrastRatio } from "../lib/color";
  * a figure drawn from the same values in matplotlib agree colour for colour.
  * Viridis is perceptually uniform and reads in the same order for every kind of
  * colour vision; turbo spends more distinct hues on the same range, which is
- * what separates two radii a few tenths of an ångström apart.
+ * what separates two radii a few tenths of an ångström apart. Plasma is as
+ * uniform as viridis but stays saturated from deep blue through magenta to
+ * orange, so a translucent fill over white keeps its hue instead of washing to
+ * grey-green, and its two ends are clearly different colours.
  */
 export const SIZE_SCALES = {
   viridis: [
     "#440154", "#48186a", "#472d7b", "#424086", "#3b528b", "#33638d", "#2c728e", "#26828e",
     "#21918c", "#1fa088", "#28ae80", "#3fbc73", "#5ec962", "#84d44b", "#addc30", "#d8e219",
     "#fde725",
+  ],
+  plasma: [
+    "#0d0887", "#310597", "#4c02a1", "#6600a7", "#7e03a8", "#9511a1", "#aa2395", "#bc3587",
+    "#cc4778", "#da5a6a", "#e66c5c", "#f0804e", "#f89540", "#fdac33", "#fdc527", "#f8df25",
+    "#f0f921",
   ],
   turbo: [
     "#30123b", "#4040a2", "#466be3", "#4294ff", "#28bceb", "#18ddc2", "#32f298", "#6dfe62",

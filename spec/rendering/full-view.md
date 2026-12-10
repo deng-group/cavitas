@@ -128,6 +128,13 @@
       and that picture is the exact one; a pause of 100 ms or three frame costs between moving draws drops the costs
       measured before it but keeps the share (2026-11-29: going whole after each pause made a slow card's 90 to 110 ms
       frames);
+    - a rest does not forget the share: the next motion starts at the share the last one settled on, with its cost
+      model, and the first two moving draws after a rest are not judged on the resting picture's cost (2026-12-07,
+      user: "when rotating the structure, the frame rate would jump. avoid this"; starting each drag whole and stepping
+      down again after a window was a burst of slow frames at the start of every drag, 19 slow frames in six two-second
+      strokes on a card whose whole frame costs 30 ms, against 1 after, in `scripts/governor.test.ts`'s stroke model);
+      the first motion of a scene is judged at once on the whole frame drawn before it, rather than drawn whole for a
+      window;
     - an exact draw (a still, an export, a tile, a Python picture, a check) is always at full density;
     - a second after a scene's first whole frame, one frame at the floor share is drawn and the whole frame again in
       the same task, so the card compiles the smaller frame's pipelines before the first drag rather than in it (a weak

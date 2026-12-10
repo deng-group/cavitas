@@ -59,7 +59,7 @@ def validate_repeat(repeat: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 #: The camera keys a caller may ask for, and what each one is measured against.
-CAMERA_KEYS = ("angles", "offset", "zoom", "view", "fit")
+CAMERA_KEYS = ("angles", "offset", "zoom", "scale", "view", "fit")
 
 
 def validate_camera(camera: Mapping[str, Any]) -> dict[str, Any]:
@@ -70,7 +70,8 @@ def validate_camera(camera: Mapping[str, Any]) -> dict[str, Any]:
     part of the camera alone" rather than "put it at the origin". ``angles`` are
     extrinsic x-y-z degrees, the same convention :func:`cavitas.rotation_from_angles`
     and every guest pose use; ``offset`` is in angstroms; ``zoom`` multiplies the
-    opening framing, so 2 is twice as close.
+    opening framing, so 2 is twice as close. ``scale`` (``View(length_scale=...)``) replaces ``zoom``: CSS pixels one
+    ångström is drawn across at the rotation centre, whatever the canvas and the structure.
     """
     unknown = sorted(set(camera) - set(CAMERA_KEYS))
     if unknown:
@@ -90,6 +91,11 @@ def validate_camera(camera: Mapping[str, Any]) -> dict[str, Any]:
         if zoom <= 0:
             raise ValueError("camera 'zoom' must be greater than zero")
         resolved["zoom"] = zoom
+    scale = camera.get("scale")
+    if scale is not None:
+        if zoom is not None:
+            raise ValueError("length_scale sets how large the structure is drawn, so it replaces camera_zoom; give one of them")
+        resolved["scale"] = _view_scale(scale)
     for key, choices in (("view", ("x", "y", "z", "iso")), ("fit", ("all", "central"))):
         if key not in camera:
             continue
@@ -97,6 +103,19 @@ def validate_camera(camera: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError(f"camera_{key} must be {', '.join(repr(choice) for choice in choices)}, not {camera[key]!r}")
         resolved[key] = camera[key]
     return resolved
+
+
+def _view_scale(value: Any) -> float:
+    """``length_scale`` as a live view takes it: canvas pixels, since a view on screen has no printed size."""
+    from .figure import _length
+
+    number, unit = _length(value)
+    if unit != "px":
+        raise ValueError(
+            f"length_scale={value!r} is a printed length, which a View on screen has none of: give it canvas pixels "
+            "such as 40, or pass the printed length with dpi= to save_frames, save_trace or trace_band"
+        )
+    return number
 
 
 def repeat_range(count: int, mode: str) -> list[int]:

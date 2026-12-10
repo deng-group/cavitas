@@ -2,6 +2,7 @@ import { holdsPoints, isWithin, itemsOf, ordered, type Found } from "./scene-ite
 import { screenEffectsOf } from "./screen-effects-view";
 import { htmlBoot } from "../../state/html-boot";
 import { GOVERNOR_STEPS } from "../gl/governor";
+import { drawnPixels } from "../gl/density";
 /**
  * A WebGL renderer that hands a scene to WebGPU when WebGPU can draw all of it
  * (`spec/rendering/webgpu.md`).
@@ -289,14 +290,15 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
       }
       drawnWhileUploading = false;
       for (const item of found) item.modelView.multiplyMatrices(gl.camera.matrixWorldInverse, item.mesh.matrixWorld);
+      const surface = drawnPixels(gl.canvas, gl.paneRatio());
       laid = {
         items: timed("items", () => ordered([...screen.items], gl.camera)),
         view: {
           projection: gl.camera.projectionMatrix,
-          width: exact ? gl.canvas.width : Math.max(1, Math.round(gl.canvas.width * (wrapped.drawShare ?? 1))),
-          height: exact ? gl.canvas.height : Math.max(1, Math.round(gl.canvas.height * (wrapped.drawShare ?? 1))),
+          width: exact ? surface.width : Math.max(1, Math.round(surface.width * (wrapped.drawShare ?? 1))),
+          height: exact ? surface.height : Math.max(1, Math.round(surface.height * (wrapped.drawShare ?? 1))),
           share: exact ? 1 : wrapped.drawShare ?? 1,
-          surface: { width: gl.canvas.width, height: gl.canvas.height },
+          surface,
           progressive: !exact,
           farLattice: found.find((item) => item.mesh.userData.lattice)?.mesh.userData.lattice as number[][] | undefined,
           cssHeight: gl.camera.userData.cssHeight as number | undefined,

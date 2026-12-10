@@ -279,8 +279,8 @@ describe("a guest copied by periodic context", () => {
   });
 });
 
-describe("a single frame, which has no periodic context", () => {
-  it("still completes the bonds a face cuts, and pads nothing", () => {
+describe("a single frame", () => {
+  it("completes the bonds a face cuts, and pads nothing with auto coverage, which has no run to cover", () => {
     // O 0.7-O 0.3 | C 9.9-O 9.5 along a 10 A cell: each end of the C-O bond across the high face stays home with its
     // own neighbour, so only completion draws that bond: the O's copy at 1,0,0 and the C's at -1,0,0.
     const document = {
@@ -293,8 +293,25 @@ describe("a single frame, which has no periodic context", () => {
     const added = (settings: Settings) => drawnGroups(document, settings).groups.flatMap((group) => group.entries)
       .filter((entry) => entry.image!.some((value) => value !== 0)).map((entry) => `${entry.site}@${entry.image}`).sort();
     expect(added(SettingsSchema.parse({}))).toContain("0@1,0,0");
-    expect(added(SettingsSchema.parse({}))).toEqual(added(SettingsSchema.parse({ periodicContext: "manual", boundaryPadding: 3 })));
+    expect(added(SettingsSchema.parse({}))).toEqual(added(SettingsSchema.parse({ boundaryPadding: 3 })));
     expect(added(SettingsSchema.parse({ completeBondsAcrossFaces: false }))).toEqual([]);
+  });
+
+  it("pads within the padding with manual coverage, leaving guests out unless asked", () => {
+    // O 0.3, C 9.9, O 9.5, O 0.7 along a 10 A cell; the O at 9.5 is a guest.
+    const document = {
+      ...scene(), guests: [], guestIndices: [2],
+      sites: [["O", 0.3], ["C", 9.9], ["O", 9.5], ["O", 0.7]].map(([symbol, x]) => ({
+        symbol, cartesian: [x, 5, 5] as Vec3, fractional: [Number(x) / 10, 0.5, 0.5] as Vec3 })),
+      bonds: [], crossBonds: [],
+    } as unknown as SceneDocument;
+    const added = (settings: Settings) => drawnGroups(document, settings).groups.flatMap((group) => group.entries)
+      .filter((entry) => entry.image!.some((value) => value !== 0)).map((entry) => `${entry.site}@${entry.image}`).sort();
+    const on = { showPeriodicContext: true, periodicContext: "manual", boundaryPadding: 1, showGuestPeriodicContext: false };
+    expect(added(SettingsSchema.parse(on))).toEqual(["0@1,0,0", "1@-1,0,0", "3@1,0,0"]);
+    expect(added(SettingsSchema.parse({ ...on, showGuestPeriodicContext: true }))).toEqual(["0@1,0,0", "1@-1,0,0", "2@-1,0,0", "3@1,0,0"]);
+    expect(added(SettingsSchema.parse({ ...on, boundaryPadding: 0.2 }))).toEqual(["1@-1,0,0"]);
+    expect(added(SettingsSchema.parse({ ...on, showPeriodicContext: false }))).toEqual([]);
   });
 });
 

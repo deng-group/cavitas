@@ -114,6 +114,11 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
         # How many frames a split, a merge or a closing must last to be one (:class:`TrackingPolicy`).
         event_frames = options.pop("cavity_event_frames", None)
         trail = options.pop("trail", None)
+        place = options.pop("panel_place", None)
+        if place is not None:  # the page the panel opens on (cavitas/studio/panel_place.py)
+            from .panel_place import open_on_place
+
+            place = open_on_place(place, options)
         scene_keywords = {}
         for name in ("cavity_tolerance", "cavity_overrides", "poses"):
             if name in options:
@@ -163,6 +168,10 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
             from .vectors import site_count, vector_document
 
             self.document["vectors"] = vector_document(vectors, site_count(self.document))
+        if place is not None:
+            from .panel_place import place_in_scene
+
+            place_in_scene(self.document, place)
         if link_group is not None:  # pages that move together (cavitas/studio/link_group.py)
             from .link_group import group_document
 

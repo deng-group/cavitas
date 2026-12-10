@@ -136,7 +136,8 @@ export interface SceneState {
   /** Group the cavities at a different tolerance. See `state/grouping.ts`. */
   setRung(place: number): void;
   setTab(tab: PanelPlace): void;
-  setRepeat(axis: AxisName, values: Partial<AxisRepeat>): void;
+  /** Change one axis's repeat; `shift` whole cells move the lattice box along that axis in the same write (an edge drag that takes away the cell under study). */
+  setRepeat(axis: AxisName, values: Partial<AxisRepeat>, shift?: number): void;
   setOverride(label: string, values: CavityOverride): void;
   setOverrides(labels: readonly string[], values: CavityOverride): void;
   clearOverride(label: string): void;

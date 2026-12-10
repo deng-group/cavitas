@@ -1,6 +1,7 @@
 import type { Vec3 } from "../types";
 import type { Viewer } from "./gl/viewer";
 import { panned, worldPerPixel as perPixelAt } from "./gl/camera-math";
+import { lensOf, unlensed } from "./lens";
 import { multiply, rotate, trackball } from "./quaternion";
 
 export { multiply, rotate, trackball };
@@ -111,11 +112,9 @@ export function normalisedPointer(
   clientY: number,
 ): { x: number; y: number; aspect: number } {
   const box = canvasBox(canvas);
-  return {
-    x: (2 * (clientX - box.left)) / box.width - 1,
-    y: 1 - (2 * (clientY - box.top)) / box.height,
-    aspect: box.aspect,
-  };
+  // Where the projection put the point under the pointer, before the picture was moved beside the panel (`lens.ts`).
+  const { x, y } = unlensed((2 * (clientX - box.left)) / box.width - 1, 1 - (2 * (clientY - box.top)) / box.height, lensOf(canvas));
+  return { x, y, aspect: box.aspect };
 }
 
 /** How far the world moves under one screen pixel at the centre depth. */
@@ -124,7 +123,7 @@ export function worldPerPixel(
   canvas: HTMLCanvasElement,
   distance: number,
 ): number {
-  return perPixelAt(canvasBox(canvas).height, distance, viewer.camera.fov);
+  return perPixelAt(canvasBox(canvas).height, distance, viewer.camera.fov) / lensOf(canvas).scale;
 }
 
 /**
@@ -139,7 +138,8 @@ export function panBy(
   dy: number,
 ): number[] {
   if (dx === 0 && dy === 0) return view;
-  return panned(view, dx, dy, canvasBox(canvas).height, viewer.camera.fov);
+  const { scale } = lensOf(canvas);
+  return panned(view, dx / scale, dy / scale, canvasBox(canvas).height, viewer.camera.fov);
 }
 
 /**

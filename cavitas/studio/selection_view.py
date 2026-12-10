@@ -131,6 +131,7 @@ def _build_frames(
     from .web import _build_web
 
     playback: dict[str, Any] = {} if fps is None else {"fps": float(fps)}
+    given = {} if isinstance(cavities, bool) else {"cavities": cavities}
     if isinstance(target, Trajectory):
         frames, sites = int(target.coordinates.shape[0]), int(target.coordinates.shape[1])
         # Three floats an atom a frame, and base64 is four bytes for three.
@@ -139,12 +140,12 @@ def _build_frames(
         if target.stream or (target.stream is None and large):
             viewer = build_streamed(
                 target, fps=12.0 if fps is None else float(fps), autoplay=autoplay,
-                width=width, height=height, **options,
+                width=width, height=height, **given, **options,
             )
         else:
             viewer = _build_trajectory(
                 trajectory_frames(target), autoplay=autoplay, labels=labels, width=width, height=height,
-                **playback, **options,
+                **given, **playback, **options,
             )
         if source is not None:
             viewer.document["source"] = source
@@ -158,7 +159,6 @@ def _build_frames(
     if isinstance(target, FrameSet):
         # Frames that arrived already built. There is no set around them to
         # describe and nothing to decide about how they are stored.
-        given = {} if isinstance(cavities, bool) else {"cavities": cavities}
         return _build_trajectory(
             target, autoplay=autoplay, labels=labels, width=width, height=height,
             **given, **playback, **options,

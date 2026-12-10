@@ -679,6 +679,7 @@
       "type": "string",
       "enum": [
         "viridis",
+        "plasma",
         "turbo"
       ],
       "python": "cavity_color_scale"
@@ -1021,6 +1022,13 @@
       "place": "scene",
       "type": "string",
       "python": "background_color"
+    },
+    "showBackground": {
+      "default": true,
+      "scope": "live",
+      "place": "scene",
+      "type": "boolean",
+      "python": "show_background"
     },
     "projection": {
       "default": "orthographic",
@@ -1465,6 +1473,13 @@
       "place": "machine",
       "type": "boolean",
       "python": "chrome_on_hover"
+    },
+    "frameBesidePanel": {
+      "default": true,
+      "scope": "figure",
+      "place": "machine",
+      "type": "boolean",
+      "python": "frame_beside_panel"
     }
   },
   "additionalProperties": false

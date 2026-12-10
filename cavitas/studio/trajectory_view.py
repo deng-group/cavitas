@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable, Mapping
 
 import numpy as np
 
@@ -35,8 +35,11 @@ def frames_document(
     fps: float,
     autoplay: bool,
     playback_mode: str = DEFAULT_PLAYBACK_MODE,
+    loop: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The frame block of a scene document, as bytes rather than JSON numbers.
+
+    ``loop`` is the loop played as passes, from :func:`cavitas.studio.pass_loop.loop_document`; ``None`` is the plain loop.
 
     A site costs about a hundred and twelve bytes written as JSON -- a symbol
     and six floats -- and twelve as ``Float32``. Worse, the notebook path passes
@@ -91,6 +94,8 @@ def frames_document(
         "movingFramework": bool(frames.moving_framework),
         "reference": int(frames.reference_index),
     }
+    if loop is not None:
+        document["loop"] = loop
     if not frames.present.all():
         mask = np.ascontiguousarray(frames.present, dtype=np.uint8)
         document["present"] = base64.b64encode(mask.tobytes()).decode("ascii")
@@ -205,6 +210,10 @@ def _build_trajectory(
     fps: float = 12.0,
     autoplay: bool = False,
     playback_mode: str = DEFAULT_PLAYBACK_MODE,
+    loop_rest: float | tuple[float, float] | None = None,
+    loop_fade: float | None = None,
+    loop_ease: bool = False,
+    loop_cycle: Iterable[Mapping[str, Any]] | None = None,
     guest_indices: Iterable[int] | None = None,
     labels: Iterable[str] | None = None,
     cavities: Iterable[Cavity] | None = None,
@@ -232,10 +241,14 @@ def _build_trajectory(
     ``"ping-pong"`` for a reverse loop -- and it is only here. The transport on
     screen is Play, the playhead and the rate; a figure that should stop on its
     last frame says so in the call, which is the part that is written down.
+
+    ``loop_rest``, ``loop_fade``, ``loop_ease`` and ``loop_cycle`` play the loop as passes (:mod:`cavitas.studio.pass_loop`): seconds held on the first and last frame, seconds the guests and the cavity display fade out and in, one glide eased at both ends, and the settings applied one a pass.
     """
+    from .pass_loop import loop_document
     from .trajectory import MIN_FPS, build_trajectory
     from .web import View, _build_web
 
+    loop = loop_document(rest=loop_rest, fade=loop_fade, ease=loop_ease, cycle=loop_cycle, playback_mode=playback_mode)
     given = options.pop("properties", None)
     supplied_bonds = None if bonds is None else tuple(bonds)
     if isinstance(items, FrameSet):
@@ -266,7 +279,7 @@ def _build_trajectory(
 
     rebased = frames.rebased(drawn)
     viewer.document["frames"] = frames_document(
-        rebased, fps=fps, autoplay=autoplay, playback_mode=playback_mode
+        rebased, fps=fps, autoplay=autoplay, playback_mode=playback_mode, loop=loop
     )
     prepare_trajectory(viewer.document, rebased)
     _carry_properties(viewer, given, frames.properties, len(frames))

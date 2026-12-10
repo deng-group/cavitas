@@ -67,6 +67,8 @@ export interface Renderer {
   readonly camera: Camera;
   getView(): View;
   setView(view: View): void;
+  /** Fit the camera again, for a lens laid over the picture that has changed (`viewer/lens.ts`). */
+  refit(): void;
   /**
    * Measure the size rule's whole meshes against a picture `height` device pixels tall, as a tiled picture does, until
    * given null: for a picture another backend draws in tiles.

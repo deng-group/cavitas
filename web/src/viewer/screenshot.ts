@@ -7,11 +7,14 @@ import type { Block } from "./legend/blocks";
 import type { Rect, Square } from "./axes-layout";
 import type { Viewer } from "./gl/viewer";
 import { panned } from "./gl/camera-math";
+import { NO_LENS } from "./lens";
 
 export interface ScreenshotOptions {
   scale: number;
   transparent: boolean;
   background: string;
+  /** The alpha the live canvas clears to, given back once the capture is done: 0 while the background is not painted. */
+  ground?: number;
   /** Whether to trim the empty margin the window's shape leaves around the scene. */
   crop?: boolean;
   /** The caption to burn into the image, if the scene carries one. */
@@ -163,7 +166,7 @@ function caption(host: HTMLElement, words: string, background: string): Caption 
 export async function capturePng(
   viewer: Viewer,
   host: HTMLElement,
-  { scale, transparent, background, crop, title, margin = 8, overlay: display, centre = null, marks, room = 0, legend: key, density, part = "all", fill = false, fitScene: fitForCapture, tileSize = 2048 }: ScreenshotOptions,
+  { scale, transparent, background, ground = 1, crop, title, margin = 8, overlay: display, centre = null, marks, room = 0, legend: key, density, part = "all", fill = false, fitScene: fitForCapture, tileSize = 2048 }: ScreenshotOptions,
 ): Promise<string> {
   const width = host.clientWidth;
   const height = host.clientHeight;
@@ -188,6 +191,9 @@ export async function capturePng(
   let picture: HTMLCanvasElement;
   let resized = false;
   const originalView = fill ? viewer.getView() : null;
+  // A picture is the camera's, never moved aside for a panel it does not show (`lens.ts`).
+  const lens = viewer.lens();
+  viewer.setLens(NO_LENS);
   // A saved picture is drawn at the screen's own density, or the one asked
   // for, which live drawing caps to keep a frame cheap.
   const resize = () => {
@@ -234,7 +240,8 @@ export async function capturePng(
       throw new Error(`still requested ${targetWidth} x ${targetHeight} pixels but the browser returned ${picture.width} x ${picture.height}`);
   } finally {
     if (originalView) viewer.setView(originalView);
-    viewer.setBackgroundColor(background, 1);
+    viewer.setLens(lens);
+    viewer.setBackgroundColor(background, ground);
     if (enlarged) {
       host.style.width = "";
       host.style.height = "";

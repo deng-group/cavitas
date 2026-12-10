@@ -1,10 +1,11 @@
 import { motionDamping } from "../lib/cell-damping";
 import { cellOrigin } from "./origin";
 import type { SceneDocument } from "../types";
-import type { CavityOverride, Cell, Settings } from "../types";
+import type { CavityDocument, CavityOverride, Cell, Settings } from "../types";
 import { planeOf } from "./cut-plane";
 import { muted } from "../lib/color";
 import { cavitiesOnFrame, cavityTrack, searchedFrame } from "../state/cavity-track";
+import { cavityPaint } from "./cavity-paint";
 import { blockFloats } from "../document/codec";
 import type { RegionVolume } from "./gl/region-layer";
 import type { HullMesh } from "./shape-hulls";
@@ -42,13 +43,16 @@ export function regionVolume(document: SceneDocument, settings: Settings, drawn:
   const opacity = Math.max(settings.cavityOpacity, 0.05);
   const inverse = settings.cavityMode === "channels"
     ? { color: muted(settings.channelWallColor, settings.saturation), opacity } : undefined;
-  // A cavity hidden or recoloured on the Cavities tab is hidden or recoloured in its region too, and drawn at its own
-  // opacity there. Every cell but the stored one is faded, as a sphere's copies are.
-  // The channels have no list to hide one from, so every one is cut: a cavity hidden before the switch is not filled.
-  const paint = (label: string | null | undefined, color: string | null | undefined) => {
+  // A region is its lead cavity's colour under the scheme the panel chose (`cavityPaint`), as its badge is: by size,
+  // the free radius read off the scale. A cavity hidden or recoloured on the Cavities tab is hidden or recoloured in
+  // its region too, and drawn at its own opacity there. Every cell but the stored one is faded, as a sphere's copies
+  // are. The channels have no list to hide one from, so every one is cut: a cavity hidden before the switch is not filled.
+  const scheme = cavityPaint(document, settings);
+  const paint = (label: string | null | undefined, lead: CavityDocument | undefined, color: string | null | undefined) => {
     if (inverse) return { tone: "#ffffff", opacity };
     const own = label ? overrides[label] : undefined;
-    const tone = own?.hidden || !color ? null : muted(own?.color ?? color, settings.saturation);
+    const drawn = own?.color ?? (lead ? scheme.colorOf(lead) : color);
+    const tone = own?.hidden || !drawn ? null : muted(drawn, settings.saturation);
     return { tone, opacity: own?.opacity ?? opacity };
   };
   const copy = settings.periodicCavityOpacity ?? opacity * settings.periodicOpacity;
@@ -74,15 +78,19 @@ export function regionVolume(document: SceneDocument, settings: Settings, drawn:
       frames: Array.from({ length: document.frames?.count ?? perFrame.length }, (_, frame) => {
         const regions = perFrame[searchedFrame(document, frame)];
         if (!regions) return null;
-        const colorOf = new Map(cavitiesOnFrame(document, frame, motionDamping(settings)).map((cavity) => [cavity.label, cavity.color]));
-        const painted = regions.labels.map((label) => paint(label, label ? colorOf.get(label) : null));
+        const onFrame = new Map(cavitiesOnFrame(document, frame, motionDamping(settings)).map((cavity) => [cavity.label, cavity]));
+        const painted = regions.labels.map((label) => {
+          const lead = label ? onFrame.get(label) : undefined;
+          return paint(label, lead, lead?.color);
+        });
         return { grid: regions.grid, labels: regions.labels, colors: painted.map((one) => one.tone), opacities: painted.map((one) => one.opacity) };
       }),
     };
   }
   const own = document.cavityRegions;
   if (!own?.grid) return null;
-  const painted = own.regions.map((region) => paint(region.label, region.color));
+  const leads = new Map(document.cavities.map((cavity) => [cavity.label, cavity]));
+  const painted = own.regions.map((region) => paint(region.label, leads.get(region.label), region.color));
   return { matrix: document.lattice.matrix, origin:cellOrigin(settings), cells, outline, inverse, cut,
     frames: [{ grid: own.grid, colors: painted.map((one) => one.tone), opacities: painted.map((one) => one.opacity) }] };
 }

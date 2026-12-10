@@ -3,11 +3,13 @@ import { readableInk } from "../lib/color";
 import type { DrawnGroup } from "./drawn";
 import type { Ball, Lens } from "./arrows";
 import { haloOf, PRINTED, type LabelRun, type LabelSpec } from "./labels";
-import { groundOf, inkRuns, layoutLines, measureRuns } from "./label-paint";
+import { groundOf, inkRuns, layoutLines, measureLabel, measureRuns, paintLeader } from "./label-paint";
+import { calloutsDue, placeCallouts, type CalloutMemory, type LiveCallout } from "./live-callouts";
+import type { Point } from "./label-geometry";
 import { planAtomText } from "./atom-text";
 import { planCavityText, type CavitySpot } from "./cavity-text";
 import { shapeLabels } from "./placed-shapes";
-import { drawnBalls, sceneLens, textWidth, together } from "./mark-scene";
+import { drawnBalls, sceneLens, targetOf, textWidth, together } from "./mark-scene";
 import type { Viewer } from "./gl/viewer";
 
 /**
@@ -17,13 +19,15 @@ import type { Viewer } from "./gl/viewer";
  * Each stands centred on its object's anchor -- a label on the middle of its atoms, a shape's on its centre (a line's
  * on its middle), an atom's on the atom, a cavity's on its marker -- facing the screen at its own type size in CSS
  * pixels, and follows its anchor as the camera turns, zooms and pans and as frames play. There is no search for an
- * empty place and no leader here: that is the picture's (`labels.ts`). A text whose box stands wholly off the canvas,
- * or whose anchor is behind the camera, is not drawn. It is an overlay, so a covered object's text still reads.
+ * empty place and no leader for these: that is the picture's (`labels.ts`). A callout (`callout=True`) is the one that
+ * searches live: it stands out on its leader where the picture's planner puts it, kept steady from draw to draw
+ * (`live-callouts.ts`). A text whose box stands wholly off the canvas, or whose anchor is behind the camera, is not
+ * drawn. It is an overlay, so a covered object's text still reads.
  */
 
 /** One text over the live canvas: its box in CSS pixels of the canvas, and how it is inked. */
 export interface ShownText {
-  kind: "label" | "shape" | "atom" | "cavity";
+  kind: "label" | "shape" | "atom" | "cavity" | "callout";
   text: string;
   runs: LabelRun[];
   /** Its anchor on screen, CSS pixels. */
@@ -37,6 +41,9 @@ export interface ShownText {
   halo: string | null;
   haloEm: number;
   weight: number;
+  /** A callout's leader, from its box to what it names, and the dot at a bare point it names, CSS pixels. */
+  leader?: [Point, Point];
+  pointer?: Point | null;
 }
 
 export interface LiveTextScene {
@@ -47,6 +54,9 @@ export interface LiveTextScene {
   positions: SitePoints;
   /** Every cavity marker drawn, in the scene's own frame (`cavitySpots`). */
   cavities: readonly { label: string; center: Vec3; radius: number; own: boolean }[];
+  /** What the canvas remembers of its callouts between draws, and the page's clock now in ms; without them no callout is drawn. */
+  callouts?: CalloutMemory;
+  now?: number;
 }
 
 /** Whether the scene carries any text an object shows. */
@@ -55,7 +65,7 @@ export function carriesText(document: SceneDocument): boolean {
 }
 
 /** Every text the live canvas shows for the camera as it stands. */
-export function planShownText({ viewer, document, settings, groups, positions, cavities }: LiveTextScene): ShownText[] {
+export function planShownText({ viewer, document, settings, groups, positions, cavities, callouts, now = 0 }: LiveTextScene): ShownText[] {
   if (!carriesText(document)) return [];
   const { inCamera, behind, lens } = sceneLens(viewer);
   const face = getComputedStyle(window.document.body).fontFamily || "sans-serif";
@@ -65,12 +75,18 @@ export function planShownText({ viewer, document, settings, groups, positions, c
   const ink = readableInk(ground);
   const shown: ShownText[] = [];
 
+  const calloutSpecs: { key: string; spec: LabelSpec }[] = [];
+  for (const [index, spec] of (document.text ?? []).entries()) if (spec.callout) calloutSpecs.push({ key: `${index}:${spec.text}`, spec });
+  // A plan weighs callouts against every atom and bond drawn; between plans they need only their own atoms.
+  const planning = !!callouts && calloutsDue(callouts, now, calloutSpecs.map(({ key }) => key));
   const named = new Set<number>();
   for (const spec of document.text ?? []) for (const site of spec.sites) named.add(site);
   for (const spec of document.atomText ?? []) for (const site of spec.sites) named.add(site);
-  const { home, copies } = named.size
-    ? drawnBalls({ document, settings, groups, positions, inCamera, behind, only: named })
-    : { home: new Map<number, Ball>(), copies: new Map<number, Ball[]>() };
+  const { home, copies, balls, rods } = planning && calloutSpecs.length
+    ? drawnBalls({ document, settings, groups, positions, inCamera, behind })
+    : named.size
+      ? drawnBalls({ document, settings, groups, positions, inCamera, behind, only: named })
+      : { home: new Map<number, Ball>(), copies: new Map<number, Ball[]>(), balls: [], rods: [] };
 
   const centred = (kind: ShownText["kind"], spec: LabelSpec, anchor: Vec3) => {
     const at = lens.screen(anchor);
@@ -84,6 +100,7 @@ export function planShownText({ viewer, document, settings, groups, positions, c
     });
   };
   for (const spec of document.text ?? []) {
+    if (spec.callout) continue;
     const group = together(spec, home, copies);
     if (!group.length) continue;
     const middle = mean(group.map((ball) => ball.at));
@@ -115,6 +132,21 @@ export function planShownText({ viewer, document, settings, groups, positions, c
     }
     printed("cavity", planCavityText({ specs: document.cavityText, spots, lens, widthOf, marks: [] }).texts);
   }
+  if (callouts && calloutSpecs.length) {
+    const live: LiveCallout[] = [];
+    for (const { key, spec } of calloutSpecs) live.push({ key, spec, own: targetOf(spec, { home, copies, inCamera, behind, cavities }) });
+    const placed = placeCallouts(callouts, now, {
+      callouts: live, balls, rods, lens, taken: shown.map((text) => text.box), measure: (spec) => measureLabel(spec, face, ruler),
+    });
+    for (const mark of placed) {
+      const halo = groundOf(mark.spec, ground);
+      shown.push({
+        kind: "callout", text: mark.text, runs: mark.spec.runs, at: mark.leader![1], box: mark.box, baseline: mark.baseline,
+        size: mark.spec.size, color: mark.color ?? ink, halo, haloEm: halo === null ? 0 : haloOf(mark.spec), weight: 400,
+        leader: mark.leader!, pointer: mark.pointer,
+      });
+    }
+  }
   return shown.filter((text) => inView(text, lens));
 }
 
@@ -128,6 +160,7 @@ function inView({ box, haloEm, size }: ShownText, lens: Lens): boolean {
 export function paintShownText(painter: CanvasRenderingContext2D, texts: readonly ShownText[], pixels: number): void {
   const face = getComputedStyle(window.document.body).fontFamily || "sans-serif";
   for (const text of texts) {
+    if (text.leader) paintLeader(painter, text.leader, text.pointer ?? null, { pixels, size: text.size, color: text.color, ground: text.halo, halo: text.haloEm });
     inkRuns(painter, text.runs, {
       left: text.box.left * pixels,
       baseline: (text.box.top + text.baseline) * pixels,

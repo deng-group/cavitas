@@ -14,8 +14,9 @@ import { gpuTimer } from "./gpu-timer";
 import { CURVE_PASS, curvePassFor, type CurvePass } from "./curve-pass";
 import { addPhase, timed } from "../../lib/present-profile";
 import { probe } from "../../lib/probe";
-import { sizeWithinBuffer } from "./density";
+import { drawnPixels, sizeWithinBuffer } from "./density";
 import { holdWhileSeen, keepRestorable } from "./visibility";
+import { lensOf } from "../lens";
 import { fit as fitCamera, place as placeCamera, runOnUp, stance, FIELD_OF_VIEW, type Stance } from "./camera-math";
 
 import { bandOf, View, Renderer, SLAB, HAND, copyOf } from "./renderer-parts";
@@ -142,9 +143,7 @@ export function rendererFor(
 
   /** The pixels this viewer draws into: its own canvas's, or its rectangle of the page's. */
   function drawing(): { width: number; height: number } {
-    if (webgl) return { width: webgl.domElement.width, height: webgl.domElement.height };
-    const ratio = pane!.ratio();
-    return { width: Math.round(width * ratio), height: Math.round(height * ratio) };
+    return drawnPixels(webgl ? webgl.domElement : { width, height }, webgl ? null : pane!.ratio());
   }
 
   if (webgl) keepRestorable(webgl);
@@ -193,7 +192,7 @@ export function rendererFor(
   }
 
   function fit(): void {
-    const shape = { width, height, near, far, front };
+    const shape = { width, height, near, far, front, lens: lensOf(canvas) };
     stood = fitCamera(camera as PerspectiveCamera | OrthographicCamera, orientation.position.z, shape);
     if (!pane?.posed) return;
     const { position, quaternion } = orientation;
@@ -261,6 +260,8 @@ export function rendererFor(
       orientation.updateMatrixWorld();
       fit();
     },
+
+    refit: fit,
 
     projection(kind): void {
       // The imposters solve their own ray, and a parallel camera casts a

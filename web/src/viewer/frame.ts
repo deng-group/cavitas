@@ -1,6 +1,7 @@
 import { rootOf } from "../state/runtime";
 import type { Mat3, Vec3 } from "../types";
 import { multiply } from "./pivot";
+import { framesBesidePanel } from "./lens";
 
 /**
  * The camera as six angles and offsets and one zoom, rather than as a view vector.
@@ -136,7 +137,8 @@ export function usableBand(canvas: HTMLCanvasElement): { from: number; to: numbe
   const box = canvas.getBoundingClientRect();
   const root = rootOf(canvas);
   const strip = root.querySelector<HTMLElement>(".strip-frame-open .strip-pane")?.getBoundingClientRect();
-  const panel = root.querySelector<HTMLElement>(".panel-frame-open .panel-pane")?.getBoundingClientRect();
+  // A canvas that frames its scene beside the panel by a lens (`lens.ts`) frames it here as if the panel were shut.
+  const panel = framesBesidePanel(canvas) ? null : root.querySelector<HTMLElement>(".panel-frame-open .panel-pane")?.getBoundingClientRect();
   const reach = parseFloat(root.style.getPropertyValue("--shell-edge")) || 0;
   const edge = reach > (parseFloat(root.style.getPropertyValue("--shell-rail")) || 0) ? reach : 0;
   const left = Math.max(strip?.right ?? box.left, box.left + edge);

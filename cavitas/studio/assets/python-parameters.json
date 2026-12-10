@@ -605,7 +605,7 @@
       "python": "cavity_color_scale",
       "kind": "setting",
       "key": "cavityColorScale",
-      "annotation": "Literal[\"viridis\", \"turbo\"]",
+      "annotation": "Literal[\"viridis\", \"plasma\", \"turbo\"]",
       "default": "viridis",
       "scope": "live",
       "app": "Cavities",
@@ -1018,6 +1018,18 @@
       "help": "The colour the scene is drawn on."
     },
     {
+      "python": "show_background",
+      "kind": "setting",
+      "key": "showBackground",
+      "annotation": "bool",
+      "default": true,
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Show background",
+      "help": "Paint the background; off, the scene stands on the page that hosts it."
+    },
+    {
       "python": "camera_projection",
       "kind": "setting",
       "key": "projection",
@@ -1351,6 +1363,18 @@
       "group": "scene.canvas",
       "label": "Controls on hover",
       "help": "Fade the viewer's buttons out until the pointer is over the picture."
+    },
+    {
+      "python": "frame_beside_panel",
+      "kind": "setting",
+      "key": "frameBesidePanel",
+      "annotation": "bool",
+      "default": true,
+      "scope": "figure",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Frame beside panel",
+      "help": "Move the picture into the free space beside the open panel."
     },
     {
       "python": "theme",

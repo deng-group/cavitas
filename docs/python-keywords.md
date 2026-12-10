@@ -74,6 +74,7 @@ cavitas.View(
 | `transition_duration` | `float` | `600` | Transition duration | The duration of a step taken by hand, in milliseconds. |
 | `playback_path` | `Literal["curve", "straight"]` | `"curve"` | Playback path | The path drawn between the samples of a sequence. |
 | `background_color` | `str` | `"#ffffff"` | Background | The colour the scene is drawn on. |
+| `show_background` | `bool` | `True` | Show background | Paint the background; off, the scene stands on the page that hosts it. |
 | `camera_projection` | `Literal["perspective", "orthographic"]` | `"orthographic"` | Projection | Perspective shrinks what is far away; orthographic draws it head-on at one scale. |
 | `axes` | `bool \| str \| Mapping[str, Any]` | `{"show": True, "labels": "abc", "anchor": "picture", "corner": "bottom-left", "point": (0, 0, 0), "size": 0.12, "unit": "view", "margin": 12, "ink": "none"}` | Axes | Choose the directions, position and size of the axis display. |
 | `show_outline` | `bool` | `False` | Outline | Draw a contour around each atom, so overlapping spheres stay apart |
@@ -86,6 +87,7 @@ cavitas.View(
 | `show_title` | `bool` | `True` | Show title | Draw the scene title on the picture. |
 | `show_chrome` | `bool` | `True` | Show chrome | Show the viewer controls over the picture. |
 | `chrome_on_hover` | `bool` | `True` | Controls on hover | Fade the viewer's buttons out until the pointer is over the picture. |
+| `frame_beside_panel` | `bool` | `True` | Frame beside panel | Move the picture into the free space beside the open panel. |
 | `theme` | `Literal["light", "dark", "print"]` |  | Theme | Sets the background, cell edges and guest edges at once. |
 | `camera_angles` | `tuple[float, float, float]` |  | Camera | The view the scene opens at, measured from the framing it would otherwise open at. |
 | `camera_offset` | `tuple[float, float, float]` |  | Camera | The view the scene opens at, measured from the framing it would otherwise open at. |
@@ -112,7 +114,7 @@ cavitas.View(
 | `cavity_hides_behind` | `bool \| None` | `None` | Hide what is behind | Let a marker occlude the markers behind it; null follows its style. |
 | `cavity_opacity` | `float` | `0.25` | Fill | The fill of every marker; a group or cavity fill set below replaces it. |
 | `cavity_color_by` | `Literal["group", "size"]` | `"group"` | Colour by | One colour per symmetry family, or a colour read off each cavity's free radius |
-| `cavity_color_scale` | `Literal["viridis", "turbo"]` | `"viridis"` | Scale | The colours the values are read off, smallest on the left |
+| `cavity_color_scale` | `Literal["viridis", "plasma", "turbo"]` | `"viridis"` | Scale | The colours the values are read off, smallest on the left |
 | `cavity_color_range` | `tuple[float, float] \| None` | `None` | Cavity color range | The part of the colour scale in use, from its first end to its last. |
 | `cavity_size_spacing` | `Literal["linear", "log", "rank"]` | `"linear"` | Spacing | How the radii are spread along the scale; Rank separates close sizes best |
 | `cavity_size_range` | `tuple[float, float] \| None` | `None` | Cavity size range | The free radii at the two ends of the size scale. |

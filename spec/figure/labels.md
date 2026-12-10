@@ -26,6 +26,7 @@
   good design. thus for the arrow and the text, u first learn impeccable, then
   consult [...] for advice")* The decisions advised and
   taken are the placement, leader, halo and keyword rules below.
+- **Callouts: a label and a line pointing at a target, with the line and the label's place and orientation set dynamically.** *(user, 2026-12-03: "add this feature to cavitas: label + pointed line to target position with dynamic line and label position orientation. the subagent is supposed to do online research on existing algorisms of orienting the lines and the labels.")* What the target may be (atoms, a point in cartesian or fractional coordinates, a cavity marker), the keyword names and the live update rate are inferred, not the user's words.
 
 ## Behaviour
 
@@ -114,12 +115,23 @@
   `text=`. The face is waited for before the text is measured.
 - A label none of whose atoms is drawn gets nothing, and `save_frames` warns,
   naming the text and why.
+- **Callouts** (`callout=True`, or a label naming `point=` cartesian Å, `fractional=` fractions of the cell, or `cavity=` a marker's label; exactly one of `sites`, `point`, `fractional`, `cavity`, each refused by name when wrong; a point or a cavity is always a callout and `callout=False` on one is refused):
+  - Candidates are the leader places only (sixteen directions, 1, 2, 4 and 6 em out), never beside; the leader costs no fixed 0.15, only its length. With `at` the leader is always drawn.
+  - The leader is the label leader above; one to a bare point ends 2 px off it and the point is marked by a dot 2 px across at 12 px, in the label's ink over its halo. A cavity target is its marker, a disc of the marker's radius.
+  - After the sweeps, two leaders that still cross trade places, each label taking its candidate nearest the other's box, kept when the pair then costs less; up to three rounds.
+  - **Live**, every callout is placed on the canvas by the same planner, against every atom and bond drawn and every other text shown. Between plans it is held as an offset on screen from the middle of its target, so it follows the target exactly as the view turns, zooms, pans and plays, and its leader is drawn again from box to target on every draw. A plan is made again at most every 150 ms while the view moves and once when it comes to rest. In a plan, the place a callout held is cheaper by 0.12 (`STAY`), so it moves only for a clearly better place or when its own breaks a hard rule. A callout that moves glides, its offset closing by $1 - e^{-t/\tau}$:
+    - $t$: time since the last draw (ms), at most 100
+    - $\tau$: the glide's time constant, 90 ms
 - `window.cavitas.text("painted")` returns the labels the last saved picture
   inked (text, sites, box, baseline, leader, place, crowded), in the page's CSS
   pixels on the uncropped picture; `window.cavitas.text()` is the plan for
   the canvas as it stands.
 
 ## Never
+
+- A callout re-placed from scratch on every draw: it jitters as the view turns (the jitter reported for Stein and Décoret 2008 and Götzelmann et al. 2006).
+- Callouts only from a force-directed layout: it does not keep leaders from crossing.
+- Labels inside their objects with no leader (Kouřil et al. 2019): the demand is a line to the target.
 
 - A label on top of its own group's atoms.
 - A label that needs neighbouring frames: a single structure takes labels.
@@ -131,6 +143,10 @@
 
 ## Status
 
+- Live callouts are planned against every drawn atom: each plan is a pass over the drawn scene, at most every 150 ms while the view moves; on a scene of millions of atoms this is not yet capped *(from code)*.
+- The static export and the embed page draw callouts only where they share the live overlay; no separate check covers them *(from code)*.
+- The JavaScript unit checks of the callout planner and the Python refusals were written on 2026-12-03 and not yet run: no GPU node of ours was running to run them on.
+
 - `save_trace` refuses `text=`: a trace renumbers its layers' sites, so the
   sites a caller names are not the ones drawn there *(from code)*.
 - Labels and arrows do not see cavity markers: a label may stand over a
@@ -140,15 +156,29 @@
 - The face is the page's system face, not a bundled font, so measured widths
   can differ between machines, as the title's and legend's do.
 
+## References
+
+- Christensen, Marks, Shieber, "An empirical study of algorithms for point-feature label placement", ACM TOG 14(3), 1995, https://doi.org/10.1145/212332.212334 (candidate places and discrete gradient descent).
+- Bekos, Niedermann, Nöllenburg, "External Labeling Techniques: A Taxonomy and Survey", Comput. Graph. Forum 38(3), 2019, https://arxiv.org/abs/1902.01454 (leader quality criteria, crossing removal by swaps).
+- Ali, Hartmann, Strothotte, "Label Layout for Interactive 3D Illustrations", J. WSCG 13, 2005, https://dspace5old.zcu.cz/bitstream/11025/1441/1/Ali.pdf (switching labels to uncross leaders).
+- Tatzgern, Kalkofen, Grasset, Schmalstieg, "Hedgehog labeling", IEEE VR 2014, https://doi.org/10.1109/VR.2014.6802046 (hysteresis: a layout kept until a threshold is passed).
+- Madsen, Tatzgern, Madsen, Schmalstieg, Kalkofen, "Temporal Coherence Strategies for Augmented Reality Labeling", IEEE TVCG 22(4), 2016, https://doi.org/10.1109/TVCG.2016.2518318 (a limited update rate and hysteresis preferred to continuous updates).
+- Vaaraniemi, Treib, Westermann, "Temporally Coherent Real-Time Labeling of Dynamic Scenes", COM.Geo 2012, https://www.cs.cit.tum.de/fileadmin/w00cfj/cg/Research/Publications/2012/Force_Labeling/2012_Vaaraniemi_Temporally_Coherent_Real-Time_Labeling_of_Dynamic_Scenes.pdf (labels held at screen offsets from their anchors, continuous moves).
+- Stein, Décoret, "Dynamic label placement for improved interactive exploration", NPAR 2008, https://maverick.inria.fr/Publications/2008/SD08/ ; Götzelmann, Hartmann, Strothotte, "Agent-Based Annotation of Interactive 3D Visualizations", Smart Graphics 2006, https://doi.org/10.1007/11795018_3 (per-frame placement and its jitter).
+- Kouřil et al., "Labels on Levels", IEEE TVCG 25(1), 2019, https://doi.org/10.1109/TVCG.2018.2864491 (internal labels in crowded molecular scenes).
+- PyMOL `label_placement_offset` / `label_connector`, https://pymol.org/d/setting:label ; ChimeraX `label`, https://www.cgl.ucsf.edu/chimerax/docs/user/commands/label.html (manual offsets, no search).
+
 ## Where it lives
 
 `cavitas/studio/labels.py` (the keyword, the math text), `cavitas/studio/document.py`
 (`text=`), `cavitas/studio/movie.py` (`save_frames`, warnings),
-`web/src/viewer/labels.ts` (plan), `web/src/viewer/label-paint.ts` (measure and
-ink), `web/src/viewer/mark-scene.ts` (the camera, spheres and sticks the arrows
+`web/src/viewer/labels.ts` (plan, callouts, uncrossing), `web/src/viewer/label-geometry.ts` (boxes, discs, leaders), `web/src/viewer/live-callouts.ts` (live callouts: memory, update rate, hysteresis, glide), `web/src/viewer/label-paint.ts` (measure and
+ink, `paintLeader`), `web/src/viewer/mark-scene.ts` (the camera, spheres and sticks the arrows
 and labels share), `window.cavitas.text()`.
 
 ## Checks
+
+`web/scripts/callouts.test.ts`: a callout to atoms never stands beside them; a callout to a point puts its dot on the point and its leader ends 2 px off it; six callouts into one tight cluster cross no leaders and none is crowded; a held place survives a small obstacle (hysteresis) and gives way to a large one; the glide closes $1 - 1/e$ in one time constant and arrives; between plans a callout follows its target exactly and asks for a draw when the next plan is due; turning the view 2° at a time for 8° moves no callout. `tests/test_labels.py`: callouts to atoms, a point, a fractional point and a cavity, and each refusal.
 
 `web/scripts/labels.test.ts`: a lone group's label clears it by margin and
 halo, its main text centred on the group; a side taken by another atom is

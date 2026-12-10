@@ -6,7 +6,7 @@ import { currentPlayback, drawBetween } from "../viewer/playback";
 import { usePlayback, sceneFrames, frameArrival } from "../state/playback";
 import { poseContact } from "./contacts";
 import { useSelection, selectionOf } from "../state/selection";
-import { useScene } from "../state/store";
+import { PANEL_PLACES, useScene, type PanelPlace } from "../state/store";
 import { currentViewerHandle } from "../viewer/handle";
 import { EMPTY_PLAN, type MarkPlan } from "../viewer/mark-scene";
 import { marksTaken, printTimeline, timelineRow, whenComplete, type TimelineRow } from "./timeline";
@@ -77,8 +77,13 @@ export interface Automation {
   setPhase(from: number, to: number, phase: number): boolean;
   /** Put the cursor on a member of the set, counted from zero. */
   setMember(index: number): void;
-  /** Show or hide the settings panel. */
-  setPanel(open: boolean): void;
+  /**
+   * Show or hide the settings panel, and, given a place, put it there as a tap on its tile would: `setPanel(true,
+   * "properties")`. A place is one of `PANEL_PLACES` (`state/store.ts`): "home", a tile ("cavities", "structure",
+   * "selection", "summary", "properties", "scene", "export", "settings") or a page under Settings ("preferences",
+   * "interaction", "cache", "cloud", "widgets"). Any other place is refused with an error naming them.
+   */
+  setPanel(open: boolean, place?: PanelPlace): void;
   /** The panel's settings as they stand. */
   settings(): Settings;
   /** Move settings the way the panel's own controls do, so they travel as a hand's would. */
@@ -363,7 +368,14 @@ export function automationFor(runtime: Runtime): Automation {
       return playback ? drawBetween(playback, from, to, phase, runtime) : false;
     },
     setMember: (index) => useSelection.of(runtime).getState().setCursor(index),
-    setPanel: (open) => useScene.of(runtime).getState().patch({ panelOpen: open }),
+    setPanel: (open, place) => {
+      const scene = useScene.of(runtime).getState();
+      if (place !== undefined) {
+        if (!PANEL_PLACES.includes(place)) throw new Error(`setPanel: ${JSON.stringify(place)} is not a place of the panel; use one of ${PANEL_PLACES.join(", ")}`);
+        scene.setTab(place);
+      }
+      scene.patch({ panelOpen: open });
+    },
     settings: () => useScene.of(runtime).getState().settings,
     setSettings: (patch) => useScene.of(runtime).getState().patch(patch),
     camera: () => currentViewerHandle(runtime)?.camera() ?? null,

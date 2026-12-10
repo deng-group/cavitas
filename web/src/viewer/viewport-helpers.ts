@@ -112,7 +112,7 @@ export function edgeGrip(runtime: Runtime, viewer: Viewer, clientX: number, clie
   const edge = edgeUnder(runtime, viewer, clientX, clientY, reach);
   if (!edge) return null;
   const { settings, document, setRepeat } = useScene.of(runtime).getState();
-  return edgeDrag(edge, document.lattice, settings.repeat, (point) => viewer.project(point), (axis, value) => setRepeat(axis, value));
+  return edgeDrag(edge, document.lattice, settings.repeat, (point) => viewer.project(point), (axis, value, shift) => setRepeat(axis, value, shift));
 }
 
 /** The lattice box's colour while the Lattice box page is open. */

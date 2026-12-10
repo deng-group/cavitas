@@ -31,13 +31,14 @@ import { framePresence, sceneFrames, usePlayback, whenExact } from "../state/pla
 import { framesInScene } from "../state/frame-list";
 
 import { capturePng } from "./screenshot";
-import { arrowLegend, markInk, markPlan, type MarkPlan } from "./mark-scene";
+import { arrowLegend, markInk, markPlan, wantsCavities, type MarkPlan } from "./mark-scene";
 import { pagePen, pictureLegend } from "./legend/legend";
 import type { LegendReport } from "./handle";
 import { cavitySpots } from "./cavity-text";
 import { liveCovering } from "./covering-live";
 import { drawnMarkers } from "./shapes";
 import { carriesText, drawOverlay, overlayOf, planShownText, type ShownText } from "./live-text";
+import { CalloutMemory } from "./live-callouts";
 import { axesOverlay, boxMiddle, cellBounds } from "./axes-picture";
 import { outlineColor, outlineWidth } from "./outline";
 import { timed } from "../lib/present-profile";
@@ -63,6 +64,7 @@ import { EDGE_REACH_PX, EDGE_TOUCH_REACH_PX } from "./edge-repeat";
 import { currentPlayback } from "./playback";
 import { watchEngineLayers } from "./layers-adapter";
 import { layersFor } from "../state/layers";
+import { watchPanelAside } from "./panel-aside";
 
 export function useViewportLifecycle(ctx: ViewportContext) {
 
@@ -74,7 +76,9 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     const viewer = viewerFor(host, ctx.runtime, { antialias: useScene.of(ctx.runtime).getState().document?.antialias !== false });
     ctx.viewerRef.current = viewer;
     const stopWatchingContext = viewer.whenRestored(() => ctx.setRestored((count) => count + 1));
-    viewer.setBackgroundColor(useScene.of(ctx.runtime).getState().settings.background, 1);
+    const stopAside = watchPanelAside(ctx.runtime, viewer);
+    const opening =useScene.of(ctx.runtime).getState().settings;
+    viewer.setBackgroundColor(opening.background, opening.showBackground ? 1 : 0);
     const markerRoot = new Object3D();
     ctx.markerRootRef.current = markerRoot;
     ctx.cavityRef.current = new CavityLayer(markerRoot);
@@ -94,6 +98,9 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     // The canvas the objects' text is drawn on over the scene (`live-text.ts`), made when there first is some.
     let textOverlay: HTMLCanvasElement | null = null;
     let shownText: ShownText[] = [];
+    // Callouts keep their places between draws, and ask for a draw of their own to glide or to settle (`live-callouts.ts`).
+    const calloutMemory = new CalloutMemory();
+    let calloutTimer = 0;
     const marked = (document: SceneDocument): SceneDocument => ({ ...document, ...markFields });
     const legendNow = (across?: number) => {
       const { settings, document } = useScene.of(ctx.runtime).getState();
@@ -116,7 +123,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         positions: ctx.positionsRef.current,
         frames: sceneFrames(ctx.runtime),
         index,
-        cavities: shown.cavityText?.length
+        cavities: wantsCavities(shown)
           ? cavitySpots(shown, settings, cavityOverrides, ctx.cellsRef.current, index, ctx.cavityRef.current?.shifts() ?? {})
           : [],
       });
@@ -150,10 +157,14 @@ export function useViewportLifecycle(ctx: ViewportContext) {
           settings: state.settings,
           groups,
           positions: ctx.positionsRef.current,
-          cavities: shown.cavityText?.length
+          cavities: wantsCavities(shown)
             ? cavitySpots(shown, state.settings, state.cavityOverrides, ctx.cellsRef.current, index, ctx.cavityRef.current?.shifts() ?? {})
             : [],
+          callouts: calloutMemory,
+          now: performance.now(),
         });
+        window.clearTimeout(calloutTimer);
+        if (calloutMemory.again !== null) calloutTimer = window.setTimeout(() => viewer.invalidate(), calloutMemory.again);
         const extra = engineLayers.text(shownText);
         drawOverlay(textOverlay, host, shownText);
         const painter = textOverlay.getContext("2d")!, pixels = window.devicePixelRatio || 1;
@@ -271,6 +282,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         const shown = marked(document);
         return capturePng(viewer, host, {
           title: settings.showTitle ? title : "",
+          ground: settings.showBackground ? 1 : 0,
           fitScene: () => ctx.fitScene(viewer, false),
           margin: settings.imageMargin,
           overlay: axesOverlay(viewer, host, settings, shown),
@@ -398,9 +410,11 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       window.cancelAnimationFrame(ctx.markerRef.current);
       ctx.cameraRef.current = 0;
       stopWatchingContext();
+      stopAside();
       detach();
       scrollHint.dispose();
       releaseHook();
+      window.clearTimeout(calloutTimer);
       engineLayers.dispose();
       setViewerHandle(null, ctx.runtime);
       useCamera.of(ctx.runtime).getState().forget();

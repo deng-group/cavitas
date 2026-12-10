@@ -125,7 +125,7 @@ export function markPlan({ viewer, document, settings, groups, positions, frames
     ? planLabels({
         specs: allLabels,
         group: (spec) => spec.cavity ? [markerOf.get(spec)!]
-          : spec.shape !== undefined ? (shapes[spec.shape] ? [shapes[spec.shape]!] : []) : together(spec, home, copies),
+          : spec.shape !== undefined ? (shapes[spec.shape] ? [shapes[spec.shape]!] : []) : targetOf(spec, { home, copies, inCamera, behind, cavities }),
         taken: onCavities.texts.map(({ runs, at, size }) => {
           const width = textWidth(runs, face, ruler) * size;
           return { left: at[0] - width / 2, top: at[1] - size / 2, width, height: size };
@@ -291,6 +291,30 @@ export function together(spec: LabelSpec, home: ReadonlyMap<number, Ball>, copie
     for (let axis = 0; axis < 3; axis += 1) sum[axis] += pick.at[axis];
   }
   return taken;
+}
+
+/** Whether a scene's text needs the cavity markers drawn: text on them, or a label naming one. */
+export function wantsCavities(document: SceneDocument): boolean {
+  return !!(document.cavityText?.length || document.text?.some((spec) => spec.target && "cavity" in spec.target));
+}
+
+/**
+ * What a label names, drawn in front of the camera, in camera space: its atoms where they stand together, a point of
+ * the scene (a ball of no size), or a cavity's own marker (a ball of the marker's radius); empty when it is not drawn.
+ */
+export function targetOf(spec: LabelSpec, { home, copies, inCamera, behind, cavities }: {
+  home: ReadonlyMap<number, Ball>;
+  copies: ReadonlyMap<number, Ball[]>;
+  inCamera(point: Vec3): Vec3;
+  behind(point: Vec3): boolean;
+  cavities: readonly { label: string; center: Vec3; radius: number; own: boolean }[];
+}): Ball[] {
+  const target = spec.target;
+  if (!target) return together(spec, home, copies);
+  const spot = "point" in target ? { center: target.point, radius: 0 } : cavities.find((one) => one.own && one.label === target.cavity);
+  if (!spot) return [];
+  const at = inCamera(spot.center);
+  return behind(at) ? [] : [{ site: -1, at, radius: spot.radius }];
 }
 
 /** The picture's ink for those arrows and labels, or null when there are none. */

@@ -16,7 +16,7 @@ Install it from PyPI, with the extras for the notebook viewer and its channel ba
 pip install "cavitas[viewer,widget]"
 ```
 
-Python 3.11 or 3.12. Add `md` for XTC and DCD files (MDAnalysis). Pictures need playwright and its Chromium:
+Python 3.11 or newer. Add `md` for XTC and DCD files (MDAnalysis). Pictures need playwright and its Chromium:
 `pip install playwright && playwright install chromium`.
 
 ## Open a structure
@@ -125,10 +125,11 @@ cavitas signoff --decision accept --note "sites 0 and 12 checked" --out signoffs
   for example `12@3+1,0,0`.
 - No port beyond the view's own is opened.
 
-From the kernel, `view.agent` carries the same calls: `state()`, `set(...)`, `show(selections, mode=)`, `annotate(...)`,
-`covering(target)`, `selection()`, `capture(size)` and `signoff(decision, note, out=)`. `cavitas.covering(view, target,
-camera_angles=, camera_offset=, camera_zoom=, size=)` answers what covers a target without a browser
-(`docs/covering.md`).
+From the kernel, `view.agent` carries the same calls: `state()`, `set(...)`, `keywords()`, `show(selections, mode=)`,
+`annotate(...)`, `covering(target)`, `selection()`, `capture(size)`, `checks(names)`, `signoff(decision, note, out=)`,
+`layers(operation, id, ...)` and `call(method, params)`. `cavitas.covering(view, target, camera_angles=, camera_offset=,
+camera_zoom=, size=)` answers what covers a target without a browser (`docs/covering.md`). A page in a browser is driven
+through `window.cavitas` (`docs/agent.md`, "The page handle").
 
 ```python
 print(shared.agent.selection())                 # what the human, or `cavitas select`, picked last
@@ -198,9 +199,10 @@ These are refused today. Do not rely on them.
 
 ## Where to read more
 
-- `docs/agent.md`: every agent verb, its options and its JSON.
-- `docs/quickstart.md`: open a CIF, play an MD run, split two structures, a million atoms, a remote kernel.
+- `docs/agent.md`: every shell verb with every flag, its JSON, and the page handle `window.cavitas`.
+- `docs/quickstart.md`: the Python guide: open a CIF, play an MD run, split two structures, a remote kernel.
 - `docs/selection.md`: the Selection tab and its Find box (`within 3 of 12`, `bonded to Zn`).
 - `docs/frame-card.md`: every line of a frame card.
 - `docs/large-scenes.md`: a million atoms.
-- `docs/reference.md`: the long reference, including every public name.
+- `docs/reference.md`: the long reference; its "Public API" section defines every public name, method and property
+  with its signature, return value and refusals.

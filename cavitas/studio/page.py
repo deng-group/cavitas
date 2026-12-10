@@ -276,6 +276,9 @@ class Page:
 
     def _frame_style(self) -> str:
         width = self.width if isinstance(self.width, str) else f"{self.width}px"
+        document = getattr(self, "document", None) or {}
+        if document.get("style", {}).get("showBackground") is False:
+            return f"width:{width};height:{self.height}px;border:0;background:transparent"
         return (
             f"width:{width};height:{self.height}px;border:1px solid #eaeaea;"
             "border-radius:8px;background:#fbfbfa"

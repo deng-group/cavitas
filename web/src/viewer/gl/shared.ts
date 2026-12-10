@@ -3,7 +3,7 @@ import { captureTarget, pictureOf, snapshotOf } from "./shared-picture";
 import { bandGlassFor } from "./band-glass";
 export { snapshotOf } from "./shared-picture";
 import { budgetFor, quadPrice, type Budget } from "./budget";
-import { drawingRatio, sizeWithinBuffer } from "./density";
+import { drawingRatio, sizeWithinBuffer, whenHostDensityChanges } from "./density";
 import { refinerFor, type Refinable } from "./refine";
 import { holdWhileSeen, keepRestorable } from "./visibility";
 import { borrowContext } from "./frames";
@@ -142,6 +142,8 @@ const refits = new Set<() => void>();
 export function refitPageCanvases(): void {
   for (const refit of refits) refit();
 }
+
+whenHostDensityChanges(refitPageCanvases);
 
 export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCanvas {
   // In a same-origin frame the page's context is the top window's, shared by every frame (`gl/frames.ts`): the frame

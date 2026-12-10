@@ -1,4 +1,5 @@
 import { REGION_BASE } from "./shader-region";
+import { OUTLINE_SHADE } from "../surface-shading";
 /** Same rings, ownership and fold criterion as gl/region-outline; no gradients or volume reads. */
 export const REGION_EDGE = REGION_BASE + /* wgsl */ `
 @group(0) @binding(3) var surfaces: texture_2d<f32>;
@@ -111,7 +112,7 @@ fn toneAt(p: vec2i) -> vec4f {
   if (region.invert > 0.5) { rgb = region.solid.rgb; }
   // Byte tone in the reference is fogged at full depth, then quantised.
   let depth = abs(hitAt(clamp(p, vec2i(0), vec2i(region.window.zw) - 1)).distance);
-  return round(clamp(vec4f(fogged(rgb * 0.45, depth), region.fade * clamp(group.opacity * cellOpacity(fractionalAt(p,depth)), 0.0, 1.0)), vec4f(0.0), vec4f(1.0)) * 255.0) / 255.0;
+  return round(clamp(vec4f(fogged(rgb * ${OUTLINE_SHADE.toFixed(2)}, depth), region.fade * clamp(group.opacity * cellOpacity(fractionalAt(p,depth)), 0.0, 1.0)), vec4f(0.0), vec4f(1.0)) * 255.0) / 255.0;
 }`,
 ).replace(`textureLoad(tones, clamp(owner, vec2i(0), vec2i(region.window.zw) - 1), 0)`, `toneAt(owner)`) + /* wgsl */ `
 @fragment fn composite(pixel: Pixel) -> Line {

@@ -1,4 +1,5 @@
-html, body, #player { width: 100%; height: 100%; margin: 0; }
+/* The page is ground for nothing: the scene paints its own background, or none when `showBackground` is off, so a frame hosting the export shows its page through. */
+html, body, #player { width: 100%; height: 100%; margin: 0; background: transparent; }
 #player { display: block; }
 #folder-picker {
   position: fixed; inset: 0; display: grid; place-content: center;

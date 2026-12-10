@@ -10,6 +10,7 @@ import { advancePlayback, nextPlaybackFrame } from "../state/playback-mode";
 
 import { advanceFrames, playable, settleFrames, travelFrames } from "../state/frame-list";
 import { followClock } from "../shell/follow";
+import { passLoopOf, playPasses } from "./play-passes";
 import { inLinkGroup } from "../link/in-group";
 import { inPane } from "../shell/protocol";
 import { publishPlayhead, railIsDragged } from "../state/playhead";
@@ -200,10 +201,16 @@ export function useViewportClock(ctx: ViewportContext) {
       return ready;
     };
     // A pane of a split page is stepped by the page's clock, so every pane
-    // lands on the same frame together; see `shell/follow.ts`.
-    const stop = inPane(ctx.runtime) || inLinkGroup(ctx.runtime)
+    // lands on the same frame together; see `shell/follow.ts`. A lone scene
+    // whose frames ask for passes plays them on this clock, through the same
+    // `between` (`viewer/play-passes.ts`), so the play button is its control.
+    const followed = inPane(ctx.runtime) || inLinkGroup(ctx.runtime);
+    const passes = followed ? null : passLoopOf(ctx);
+    const stop = followed
       ? followClock(between, ctx.runtime)
-      : driveFrames(
+      : passes
+        ? playPasses(ctx, passes, (phase) => between(phase))
+        : driveFrames(
           (steps) => advanceFrames(steps, ctx.runtime),
           () => usePlayback.of(ctx.runtime).getState().fps,
           (achieved) => usePlayback.of(ctx.runtime).getState().report(achieved),
@@ -238,7 +245,7 @@ export function useViewportClock(ctx: ViewportContext) {
       viewer.draw();
     };
     const spinTimer = ctx.settings.spin ? window.setInterval(spin, 25) : 0;
-    viewer.setBackgroundColor(ctx.settings.background, 1);
+    viewer.setBackgroundColor(ctx.settings.background, ctx.settings.showBackground ? 1 : 0);
     viewer.setProjection(ctx.settings.projection);
     ctx.requestDraw(viewer);
     return () => {
@@ -248,6 +255,7 @@ export function useViewportClock(ctx: ViewportContext) {
   }, [
     ctx.ready,
     ctx.settings.background,
+    ctx.settings.showBackground,
     ctx.settings.projection,
     ctx.settings.fog,
     ctx.settings.spin,

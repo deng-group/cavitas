@@ -26,6 +26,24 @@ points a guest centre can stand on that lie in its part of the map. Its name (`A
 cavities related by symmetry, then a number; badges and `cavity_text=` use it. `accuracy` only sets the grid the
 regions are drawn from: 0.5, 0.35 and 0.25 Å for `low`, `medium` and `exact`.
 
+## Colouring regions by size
+
+```python
+view = cavitas.View(structure, show_cavities=True, cavity_mode="regions", cavity_color_by="size",
+                    cavity_color_scale="plasma", cavity_size_spacing="rank", cavity_opacity=0.45)
+```
+
+A region is drawn in its cavity's colour under the scheme on the Cavities tab's **Colour** fold, the same colour as its
+badge and its sphere: `cavity_color_by="group"` (the default) gives one colour per symmetry family, and
+`cavity_color_by="size"` reads each cavity's free radius off `cavity_color_scale`, over `cavity_color_range` (the part
+of the scale used) and `cavity_size_range` (the radii at its two ends, otherwise the scene's smallest and largest).
+`cavity_opacity` is the regions' fill, as it is the spheres'. `"plasma"` runs from deep blue through magenta to orange
+and stays saturated as a light fill over white; `"viridis"` and `"turbo"` are the other scales. Linear spacing places
+each radius in proportion between the ends, so two cavities 0.03 Å apart are nearly one colour;
+`cavity_size_spacing="rank"` gives every distinct radius an equal step, so three sizes take the two ends of the scale
+and its middle. A colour or a hiding set for one cavity on the Cavities tab (`cavity_overrides=`) still wins. Channels
+are one solid, in `channel_wall_color`, whatever the scheme.
+
 ## Outlining regions and channels
 
 ```python
@@ -39,7 +57,7 @@ In Regions and Channels the surface is outlined on the screen as a drawing outli
 picks the edges: `"edges"` (the default) lines the silhouette, the line between two regions, a fold where a surface
 passes behind itself and the edge of a face the cell box cuts open; `"silhouette"` only the silhouette and the lines
 between regions; `"none"` nothing. The width is in screen pixels (1 to 8), the same on any display and in a saved
-picture. Without `region_outline_color` each line is its region's colour, or the channel wall colour, darkened; the
+picture. Without `region_outline_color` each line is its region's colour, or the channel wall colour, darkened to 30 % of it, so it reads as ink against the translucent fill; the
 opacity is the line's own, so a light fill keeps a firm line. An atom in front of an edge hides its line.
 
 On the Cavities tab, Regions and Channels show **Outline** (None, Silhouette, Edges), then **Width**, **Opacity** and

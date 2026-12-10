@@ -4,7 +4,7 @@ import { fitCost, freshFit, freshSmoother, predictedCost, slopeOf, smoothCost, t
 /**
  * The frame-cost governor (`spec/rendering/full-view.md`, "The frame-cost governor"): while the view moves or plays
  * on a card too slow for it, the scene's canvas is drawn at a lower density. Since 2026-11-29 (`spec/rendering/md60.md`,
- * doc/07) an integral law sets the area from the whole frame's cost read as affine in the area
+ * the second rendering advice) an integral law sets the area from the whole frame's cost read as affine in the area
  * (`gl/governor-model.ts`), holding the smoothed cost plus twice its deviation at a budget of 14 ms; the steps follow
  * the area, down at once, up one at a time with a margin, never under the floor but for the last-resort shares
  * (0.30, 0.25) after the law has asked for less for several windows. A step makes no surface
@@ -83,7 +83,7 @@ const FORCED = typeof ASKED === "number" && ASKED > 0 && ASKED <= 1 ? ASKED : nu
 export interface Governor {
   /** The share of the canvas's width and height the next moving draw is made at, with this draw's time and the card's last frame cost counted. */
   moving(now: number, cost: number): number;
-  /** Back to full density, as at rest. */
+  /** The next draw whole, as at rest; the next motion starts at the share the last one settled on. */
   rest(): void;
   /** How long after a moving draw, at this frame cost, the view counts as at rest. */
   restAfter(cost: number): number;
@@ -185,11 +185,13 @@ export function governorFor(): Governor {
   let last = -Infinity;
   let costs: number[] = [];
   let resting = false;
+  /** Moving draws left whose last frame cost may still be the resting picture's, drawn whole. */
+  let afterRest = 0;
   const rest = (): void => {
-    ladder = ladderAtRest();
     last = -Infinity;
     costs = [];
     resting = true;
+    afterRest = 2;
   };
   return {
     get scale() {
@@ -202,6 +204,15 @@ export function governorFor(): Governor {
         resting = false;
         last = now;
         return 1;
+      }
+      // A motion after a rest starts at the share the last motion settled on, never whole: starting whole and
+      // stepping down again was a burst of slow frames at the start of every drag. The resting picture's cost is
+      // not the moving frame's, so the first draws after it are not judged on it.
+      if (afterRest > 0) {
+        afterRest -= 1;
+        last = now;
+        costs = [];
+        return FORCED ?? shareOf(ladder.step);
       }
       // A card that takes seconds a frame would take as many frames to be measured three times: one frame over
       // VERY_SLOW_MS goes straight to the floor, whether or not a motion has just begun.
@@ -218,6 +229,8 @@ export function governorFor(): Governor {
       last = now;
       if (paused) costs = [];
       if (FORCED !== null) return FORCED;
+      // The first motion is judged at once on the whole frame drawn before it, rather than drawn whole for a window.
+      if (paused && !ladder.fit.primed && ladder.step === 0 && cost > 0) climb(ladder, cost);
       if (paused) return shareOf(ladder.step);
       costs.push(cost);
       if (costs.length < WINDOW) return shareOf(ladder.step);

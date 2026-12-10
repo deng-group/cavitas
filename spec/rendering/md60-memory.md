@@ -6,7 +6,7 @@
 
 ## Behaviour
 
-- *(2026-11-29)* Memory (`doc/06`): without `cavitas_native` the build cuts its neighbour list as it is made, 262,144
+- *(2026-11-29)* Memory (the second implementation log): without `cavitas_native` the build cuts its neighbour list as it is made, 262,144
   centres a search, to pairs within 1.25 times their own cutoff, two extra centres at the sites' extent corners keeping
   pymatgen's cell-list[^17] grid and row order whole's (`site_arrays.neighbour_list`); hulls are joined 4,096 at a time
   (Qhull[^18]); a large scene's periodic context holds arrays. A packed frame's texture reserves no float mirror (made when

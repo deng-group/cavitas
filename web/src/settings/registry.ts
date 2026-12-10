@@ -97,6 +97,7 @@ export const SETTINGS_REGISTRY = {
   volumeColor: {"label":"Colour","help":"The density's one colour","app":"Structure","keywords":["density color","volume color"],"kind":"colour","ariaLabel":"The density's colour","group":"structure.volume"},
   polyhedraColor: {"label":"One colour","help":"Otherwise each node is the colour of the atom at its centre","ariaLabel":"The colour every polyhedron is drawn in","group":"structure.polyhedra","kind":"colour","app":"Structure","keywords":["polyhedra color"]},
   background: {"label":"Background","help":"The colour the scene is drawn on.","app":"Scene","keywords":["background"],"kind":"colour","ariaLabel":"Custom background colour","group":"scene.canvas","python":"background_color"},
+  showBackground: {"label":"Show background","help":"Paint the background; off, the scene stands on the page that hosts it.","app":"Scene","keywords":["show background","transparent","no background"],"kind":"toggle","ariaLabel":"Paint the background","group":"scene.canvas"},
   projection: {"label":"Projection","help":"Perspective shrinks what is far away; orthographic draws it head-on at one scale.","ariaLabel":"Camera projection","group":"scene.camera","kind":"choice","app":"Scene","keywords":["projection"],"python":"camera_projection"},
   scroll: {"label":"Two fingers","help":"How the scene reads a scroll it takes, from a wheel or two fingers on a trackpad","ariaLabel":"What two fingers or a scroll over the scene do","group":"interaction.scroll","kind":"choice","app":"Settings › Interaction","keywords":["scroll"]},
   plainScroll: {"label":"Scroll","help":"Whose a plain scroll over the scene is","ariaLabel":"What a plain scroll over the scene does","group":"interaction.scroll","kind":"choice","app":"Settings › Interaction","keywords":["plain scroll"]},
@@ -124,6 +125,7 @@ export const SETTINGS_REGISTRY = {
   showTitle: {"label":"Show title","help":"Draw the scene title on the picture.","app":"Scene","keywords":["show title"],"kind":"toggle","ariaLabel":"Show the scene title","group":"scene.title"},
   showChrome: {"label":"Show chrome","help":"Show the viewer controls over the picture.","app":"Scene","keywords":["show chrome"],"kind":"toggle","ariaLabel":"Show Chrome"},
   chromeOnHover: {"label":"Controls on hover","help":"Fade the viewer's buttons out until the pointer is over the picture.","app":"Scene","keywords":["controls on hover","hide buttons","fade","hover"],"kind":"toggle","ariaLabel":"Show the controls only on hover","group":"scene.canvas"},
+  frameBesidePanel: {"label":"Frame beside panel","help":"Move the picture into the free space beside the open panel.","app":"Scene","keywords":["frame beside panel","panel","move aside","free space","centre"],"kind":"toggle","ariaLabel":"Frame the scene beside the open panel","group":"scene.canvas"},
 } satisfies Record<keyof Settings, SettingDefinition>;
 
 export const settingEntries = Object.entries(SETTINGS_REGISTRY).map(([key, value]) => ({ key: key as keyof Settings, ...value }));

@@ -16,7 +16,8 @@ screen, from the camera you set with the mouse.
   - **Margin** is the blank border kept round what was drawn, in pixels.
 
 The title is the one shown at the top left of the viewer. Click it to rename it;
-turn it off on the **Scene** tab (Title) for a picture captioned elsewhere.
+turn it off on the **Scene** tab (Title) for a picture captioned elsewhere. A
+scene with no title shows none: name it in the Scene tab's Title field.
 
 ## From Python
 
@@ -43,12 +44,30 @@ cavitas.save_trace(frames, "band.png", title="CO2 through the window",
                    axes=True, size="85mm", dpi=600, center_box=True)
 ```
 
+### The one rule for figure options
+
+Every picture call (`View`, `save_trace`, `save_frames`, `save_movie`, `trace_band`) takes the same figure keywords, and the panel sets the same things. Each has a short form for the common case and a dict for the rest:
+
+```py
+axes="bottom-left"      # or True, False, or a dict — see axes.md
+light=(24, 30)          # degrees right and up, from the camera
+theme="dark"            # "light", "dark" or "print"
+size="85mm", dpi=600    # or size=(1280, 960) pixels
+length_scale="2mm"      # one ångström drawn 2 mm long at dpi, in every picture — see below
+margin=8                # pixels of blank border round a cropped picture
+center_box=True         # equal blank space left and right of the lattice box
+arrows=True             # which way atoms move at the frame — see arrows.md
+```
+
+A value cavitas cannot use is refused with a message that names the spelling that works, so a typo never silently does nothing.
+
 ### What each figure keyword does
 
 | Keyword | Default | What it does |
 |---|---|---|
 | `size` | `(1280, 960)` | Pixels of canvas. `"85mm"` or `("85mm", "60mm")` fixes the printed width at `dpi`: the picture is drawn large enough and the file resampled to exactly that many pixels across, with the dpi stored in the PNG. A size in mm needs `dpi=`. In a cropped picture only the width is exact; the height is whatever the crop keeps, and a second size sets only the canvas's shape. |
-| `dpi` | none | The printed resolution a size in millimetres is written at. |
+| `dpi` | none | The printed resolution a size in millimetres, or a `length_scale` in a paper unit, is written at. |
+| `length_scale` | none | How long one ångström is drawn, in place of the fitted framing: `"2mm"`, `"0.2cm"`, `"0.08in"` or `"5.7pt"` with `dpi=`, or canvas pixels (`40` or `"40px"`). See [One scale for every picture](#one-scale-for-every-picture). |
 | `scale` | `2` | How much the canvas is enlarged for the capture. |
 | `margin` | `8` | Pixels of blank border round a cropped picture. |
 | `center_box` | `False` | Widen a cropped picture so the lattice box is centred left to right. |
@@ -100,7 +119,9 @@ a script can find its cavities on another thread meanwhile.
 A picture from Python draws the structure at **half** the size that would fill
 the canvas (`camera_zoom=0.5`), so the title and the axis display, which keep
 their size, stand in proportion to it. Pass `camera_zoom=1` to fill the canvas,
-or any other number. The panel's Save PNG keeps the camera you see.
+or any other number. The panel's Save PNG keeps the camera you see. A zoom is
+relative to the canvas and the cell, so the same zoom draws a large cell, or a
+wider canvas, at another scale; `length_scale` fixes the scale itself (next section).
 
 The camera you give is kept exactly: turn, pan and zoom.
 
@@ -116,6 +137,62 @@ that hides the front atoms, the camera comes in as far as the atoms still drawn.
 with cavitas.stills(atoms, size=(600, 600), camera_zoom=40) as page:
     close = page.still()      # 40 times the fitted size, the camera outside the cell
 ```
+
+### One scale for every picture
+
+`length_scale` draws every picture at one physical scale, whatever the
+structure and the figure's size: `length_scale="2mm"` makes one ångström 2 mm
+long on paper at the `dpi` given, so panels of different cells laid out side by
+side compare by eye, and a cell edge of 17.1 Å is 34.2 mm in every one of them.
+
+```python
+import cavitas
+from pymatgen.core import Lattice, Structure
+
+small = Structure(Lattice.cubic(9.0), ["Zn", "O"], [[0, 0, 0], [0.5, 0.5, 0.5]])
+large = Structure(Lattice.cubic(17.1), ["Al", "O"], [[0, 0, 0], [0.25, 0.25, 0.25]])
+for name, structure in (("small", small), ("large", large)):
+    cavitas.save_frames([structure] * 2, f"panels/{name}", frames=[0], length_scale="2mm", dpi=600,
+                        camera_angles=(0, 0, 0), show_unit_cell=True, title="")
+```
+
+The 9 Å cell's lattice box is 18 mm wide in `panels/small/frame-00000.png` and
+the 17.1 Å cell's 34.2 mm in `panels/large/frame-00000.png`: 47.2 pixels to the
+ångström in both, at 600 dpi, recorded in each file.
+
+- **Units.** `mm`, `cm`, `in` and `pt` are the printed length of one ångström and
+  need `dpi=`, as a size in millimetres does. A number, or `"40px"`, is canvas
+  pixels, counted as `size=(1280, 960)` and `margin` count them; the file holds
+  `scale` times as many (80 at the default `scale=2`). A bad value is refused
+  with these spellings.
+- **To give one edge a length**, divide: for the cell edge a to be 40 mm, write
+  `length_scale=f"{40 / structure.lattice.a}mm"`.
+- **Instead of the zoom.** The scale replaces the fitted framing and
+  `camera_zoom`; giving both is refused. `camera_angles` and `camera_offset`
+  still turn and move the camera.
+- **Exact in an orthographic picture**, the default, at every depth. A
+  perspective picture (`camera_projection="perspective"`) is drawn at the scale
+  at the rotation centre, the middle of the drawn cells; nearer atoms are
+  drawn larger and farther ones smaller.
+- **Never resampled.** The file is the canvas drawn at `scale`, so its pixels
+  are the scale's own. `size` is the canvas: in pixels, or `"85mm"` /
+  `("85mm", "60mm")` with `dpi=`, which the file then matches within a pixel.
+- **Cropped (the default)**, the picture is cut to what was drawn, so its size
+  follows the structure and the scale stays. With no `size`, the canvas is
+  made large enough for the drawn cells, half as wide again as the sphere
+  through their corners; `save_frames` warns if a structure still reaches the
+  canvas's edge, and a larger `size=` gives it room.
+- **Uncropped** (`crop=False`), the canvas is the picture: `size` sets the
+  figure, `length_scale` the scale inside it, and what does not fit is cut off
+  by the frame.
+- `save_trace`, `trace_band` (`--length-scale` on `cavitas trace`), `save_frames`
+  and `check_capture` take any unit; `save_movie` takes canvas pixels.
+  `View(..., length_scale=40)` and `cavitas.stills(..., length_scale=40)` open
+  the camera at 40 CSS pixels to the ångström; the Export tab's Save PNG then
+  writes Resolution times the screen's density as many, and the mouse wheel
+  zooms away from it as usual. A picture call given a built `View` draws it at
+  the call's `length_scale`, in place of the view's own zoom.
+- `cavitas.covering` works out a view built with `length_scale` at that scale.
 
 ### Cropping
 
@@ -148,7 +225,7 @@ Each row gives `variant`, `page_s`, `still_s`, `max_difference`, `changed_share`
 `mean_difference`. The difference is measured on what a reader sees, each picture laid over the scene's background:
 the largest change of any channel (0-255), its mean, and the share of pixels changed by more than one level. A
 variant is any keywords `save_frames` takes; given a built `View`, only `antialias`, `arrows`, `arrow_legend`, `text`, `atom_text`, `cavity_text`, `legend`,
-`transparent`, `size`, `dpi` and `scale` can vary. `frame=` picks the frame of a sequence.
+`transparent`, `size`, `dpi`, `scale` and `length_scale` can vary. `frame=` picks the frame of a sequence.
 
 ### Keeping a figure reproducible
 

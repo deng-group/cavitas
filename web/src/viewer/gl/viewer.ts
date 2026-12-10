@@ -10,6 +10,7 @@ import { drawingRatio } from "./density";
 import { governorFor } from "./governor";
 import { CAMERA_Z, FIELD_OF_VIEW, rendererFor, type Renderer, type View } from "./renderer";
 import { pageCanvas } from "./shared";
+import { lensOf, setLensOf, type Lens } from "../lens";
 import { pointsRefusalOf, wantsWebGpu, webGlMultisampled, withWebGpu } from "../gpu/backend";
 
 /**
@@ -52,6 +53,10 @@ export interface Viewer {
   getCanvas(): HTMLCanvasElement;
   getView(): View;
   setView(view: View): void;
+  /** The move laid over the picture in its own plane (`viewer/lens.ts`), which leaves the view alone. */
+  lens(): Lens;
+  /** Lay a move over the picture and draw it; the view, and every number measured from it, stay as they are. */
+  setLens(lens: Lens): void;
   /**
    * Stand on `view` without drawing it: a notebook split's page has already
    * placed this pane's copy on it and draws it (`shell/pane.ts`). Everything
@@ -232,6 +237,12 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
     three: renderer.camera,
 
     getCanvas: () => renderer.canvas,
+    lens: () => lensOf(renderer.canvas),
+    setLens(lens): void {
+      setLensOf(renderer.canvas, lens);
+      renderer.refit();
+      this.invalidate();
+    },
     sendSlice: (texture, first, count) => renderer.sendSlice(texture, first, count),
     curvePass: (shape) => renderer.curvePass(shape),
     getView: () => renderer.getView(),

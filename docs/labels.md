@@ -101,12 +101,37 @@ text={"CO$_2$\nguest": {"sites": [3, 4, 5], "halo": "#ffffff"}}   # two lines, w
 
 Math closes on the line it opened on: `"$E\n_a$"` is refused.
 
+## Callouts
+
+A callout is a label that always stands out on a line pointing at what it names, and keeps finding the clearest place for itself as the view turns, zooms, pans and plays:
+
+```python
+import cavitas
+
+view = cavitas.View(
+    "sample_data/Al_0co2-1.cif",
+    text={
+        "Al": {"sites": [0], "callout": True},                 # atoms, out on a line
+        "site": {"point": (4.1, 7.3, 2.0)},                    # a point, x y z in angstrom
+        "centre": {"fractional": (0.5, 0.5, 0.5)},             # a point, in fractions of the cell
+    },
+)
+```
+
+- **What it names.** `sites` as for any label, or `point=` (cartesian $\mathrm{\AA}$), `fractional=` (fractions of the cell), or `cavity=` (a cavity marker by its label, e.g. `cavity="A1"`). A label naming a point or a cavity is always a callout. Give exactly one of the four.
+- **The line.** Straight, no head, from the middle of the label's edge facing the target to 2 px off the target's rim. A bare point is marked by a dot at its end.
+- **Where the label goes.** The same search as a picture's labels (sixteen directions round the target, 1, 2, 4 and 6 em out), without the place touching the target. A callout's line never crosses another callout's: two that would cross trade places.
+- **Live.** Between searches the label is held at a fixed offset on screen from its target, so it follows the target exactly and its line is redrawn every frame. The search runs again at most every 150 ms while the view moves and once when it comes to rest. A label keeps its place unless another is clearly better, and when it moves it glides there over about 90 ms rather than jumping.
+- Every option of a label applies (`color`, `size`, `halo`, `halo_width`, `margin`, `at`). With `at`, the label stands there and the line is always drawn.
+
+A callout whose target is behind the camera, or whose cavity marker is not drawn (`show_cavities=True` draws it), is left out, and `save_frames` says why.
+
 ## Live
 
 In the viewer every label is drawn too, centred on the middle of its atoms (or
 where `at` puts it), screen-facing at its own size, following them as the view
 turns, zooms and plays. The search for an empty place and the leaders are the
-picture's alone. `window.cavitas.shownText()` lists what the canvas shows now.
+picture's alone, except for callouts, which are placed live as above. `window.cavitas.shownText()` lists what the canvas shows now.
 The same holds for [text on atoms](atom-text.md), [on cavities](cavity-text.md)
 and [on shapes](shapes.md).
 

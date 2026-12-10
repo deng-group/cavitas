@@ -19,9 +19,15 @@
 
 ## Behaviour
 
+- **Safari draws with WebGL under `auto`** (`browserGpu` in `viewer/gpu/backend-choice.ts`): in Safari and every iOS browser (`navigator.vendor` "Apple Computer, Inc."), whose WebGPU is on by default since Safari 26, cavitas pages crashed the tab again and again ("A problem repeatedly occurred"), so no WebGPU device is opened there for drawing, cavity-region fields or the points path, and each takes its WebGL or CPU fallback. The macOS app's WebKit view (`__TAURI_INTERNALS__` present) is not Safari and keeps WebGPU; `__CAVITAS_RENDERER__ = "webgpu"` asks for it in Safari too. *(user, 2026-12-10: Safari "always say a problem occured repeatily")*
 - **`auto` is WebGPU since 2026-11-27** (`AUTO_USES_WEBGPU` in `viewer/gpu/backend.ts`), for a viewer on its own and
   for a pane of a page's shared canvas alike: WebGL lays the frame and clears the pane's rectangle, WebGPU draws the
-  scene on a canvas over it. A viewer on its own clears its WebGL canvas only after a frame WebGL drew or a change of
+  scene on a canvas over it, at the density the page's canvas draws its panes at (`drawnPixels` in
+  `viewer/gl/density.ts`: the pane's box times `Renderer.paneRatio()`), never at the size of the pane's own canvas,
+  which holds one buffer pixel per CSS pixel and is only what the pane is laid out by. Before 2026-12-10 a split's panes
+  were drawn that way, at one device pixel per CSS pixel whatever the screen's or the host's density, beside a page
+  canvas at two, and looked blurred on a density-2 screen. *(user, 2026-12-10: "the split view cavitas viewer seems to
+  be provided too low resolution; give it high enough resolution for the screen")* A viewer on its own clears its WebGL canvas only after a frame WebGL drew or a change of
   background, and otherwise lays the frame without rendering it (2026-11-29, `md60.md`). A browser with no `navigator.gpu`, no adapter, a device that fails to start or any later
   device error draws with WebGL, as before; `__CAVITAS_RENDERER__ = "webgl"` forces WebGL.
 - **One device for the frames of a page** (`viewer/gpu/shared-device.ts`). A page in a same-origin frame takes the

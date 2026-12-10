@@ -42,6 +42,11 @@ export function placeRegions(viewer: Viewer, from: number, to: number, phase: nu
   stages.get(viewer)?.place(from, to, phase);
 }
 
+/** Lay a pass loop's fade over `viewer`'s regions (`viewer/pass-fade.ts`). */
+export function dimRegions(viewer: Viewer, value: number): void {
+  stages.get(viewer)?.dim(value);
+}
+
 /** Let go of everything `viewer`'s regions hold. */
 export function releaseRegions(viewer: Viewer | null): void {
   if (!viewer) return;

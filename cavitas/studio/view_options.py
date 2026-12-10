@@ -178,7 +178,7 @@ class PanelOptions(TypedDict, total=False):
     cavity_color_by: Literal["group", "size"]
     """One colour per symmetry family, or a colour read off each cavity's free radius. Panel: Cavities › Colour by. Default "group"."""
 
-    cavity_color_scale: Literal["viridis", "turbo"]
+    cavity_color_scale: Literal["viridis", "plasma", "turbo"]
     """The colours the values are read off, smallest on the left. Panel: Cavities › Scale. Default "viridis"."""
 
     cavity_color_range: tuple[float, float] | None
@@ -283,6 +283,9 @@ class PanelOptions(TypedDict, total=False):
     background_color: str
     """The colour the scene is drawn on. Panel: Scene › Background. Default "#ffffff"."""
 
+    show_background: bool
+    """Paint the background; off, the scene stands on the page that hosts it. Panel: Scene › Show background. Default True."""
+
     camera_projection: Literal["perspective", "orthographic"]
     """Perspective shrinks what is far away; orthographic draws it head-on at one scale. Panel: Scene › Projection. Default "orthographic"."""
 
@@ -363,6 +366,9 @@ class PanelOptions(TypedDict, total=False):
 
     chrome_on_hover: bool
     """Fade the viewer's buttons out until the pointer is over the picture. Panel: Scene › Controls on hover. Default True."""
+
+    frame_beside_panel: bool
+    """Move the picture into the free space beside the open panel. Panel: Scene › Frame beside panel. Default True."""
 
     theme: Literal["light", "dark", "print"]
     """Sets the background, cell edges and guest edges at once. Panel: Scene › Theme."""

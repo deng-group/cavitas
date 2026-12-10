@@ -17,6 +17,7 @@
 - `cavity_overrides={"A": {"color": ..., "opacity": ..., "hidden": ...}, "B2": {...}}` styles a family or a cavity; a cavity's entry wins. `poses={"A1": {"angles": (..), "shift": (..)}}` places a guest of one structure. `cavity_tolerance` picks one of the tolerances the search measured. Each refuses a label, field or value the scene does not have, naming what it has.
 - `camera_view` opens looking down x, y, z or isometric unless `camera_angles` is given; `camera_fit="central"` frames only the central cell.
 - `cavities=False` sets `find_cavities_on_open=False` unless the call names it.
+- `panel_place="properties"` opens the panel on that page (`cavitas/studio/panel_place.py`), written into the scene as `panelPlace`; the store opens on it over the remembered place, as `title` outranks a remembered caption (`openingPlace` in `web/src/state/store.ts`). It takes `home` and every place in `PANEL_PLACES` except `cloud`, which only a window that links servers has. It opens the panel itself, and refuses `panel_open=False` beside it, any other spelling (naming the accepted ones), and `properties` on a view with no per-frame properties and no charted layer. The handle's `setPanel(open, place)` puts the panel on a place, refusing one outside `PANEL_PLACES` by name. *(owner, 2026-12-10: the quickstart's NEB band "you will need to open its property panel otherwise users don't know where that is")*
 - An exported page (`view.export`) puts the scene's automation handle on `window.cavitas` (a split's on `window.cavitas.panes`); the library's `Handle.automation()` returns it. The handle reads and moves the camera (`camera()`, `setCamera()`) as the Scene app's fields do.
 
 ## Never
@@ -29,7 +30,7 @@ Two keywords for one setting; a control Python cannot reach; a snippet keyword `
 
 ## Checks
 
-`web/scripts/python-parameters.test.mjs` (every control on every app and page), `web/scripts/python-parameters.test.ts`, `tests/test_python_parameters.py` (typed options cover every builder keyword; scene keywords refuse by name; the panel's copied call runs back into the same settings in a browser).
+`web/scripts/python-parameters.test.mjs` (every control on every app and page), `web/scripts/python-parameters.test.ts`, `tests/test_panel_place.py` and `web/scripts/panel-place.test.ts` (the opening place and its refusals), `tests/test_python_parameters.py` (typed options cover every builder keyword; scene keywords refuse by name; the panel's copied call runs back into the same settings in a browser).
 
 ## Status
 

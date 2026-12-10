@@ -1,4 +1,4 @@
-# Quickstart
+# Python guide
 
 Each task below is the shortest code that does it. Run from the repository root; every block was run on
 `sample_data/Al_0co2-1.cif` by `docs/run_examples.py`.
@@ -50,6 +50,47 @@ run
 The file is scanned once for where its frames start, and a frame is parsed when the playhead reaches it. A fixed-cell
 VASP `XDATCAR` and ASE's `.traj` are read the same way. Space plays and stops; the rail on the left scrubs.
 
+`autoplay=True` starts the run playing as soon as it opens and loops it at `fps=`, so a page written by
+`cavitas.View(cavitas.Trajectory.read("run.extxyz"), fps=12, autoplay=True).export("run-page")` plays with no click.
+
+A run or a band on a page that plays by itself can loop as passes instead. Each pass fades the guests (with their
+edges) and the cavity display in on the first frame, rests there, glides to the last frame eased at both ends, holds
+it, and fades out; the next pass starts with the next settings of `loop_cycle`, applied while nothing is visible:
+
+```python
+passes = cavitas.View(
+    cavitas.Trajectory.read("run.extxyz"),
+    fps=8,
+    autoplay=True,
+    loop_rest=(1.2, 1.8),
+    loop_fade=0.7,
+    loop_ease=True,
+    loop_cycle=[
+        {"show_cavities": False},
+        {"show_cavities": True, "cavity_mode": "regions"},
+        {"show_cavities": True, "cavity_mode": "channels"},
+    ],
+)
+passes
+```
+
+| Keyword | Default | What it does |
+|---|---|---|
+| `loop_rest` | `None` (no rest) | Seconds held on the first and the last frame of each pass: one number for both, or `(first, last)`. |
+| `loop_fade` | `None` (no fade) | Seconds the guests, their edges and the cavity display take to fade out at the end of a pass and in at the start. |
+| `loop_ease` | `False` | Cross the frames as one glide that starts and ends at rest, rather than at the constant rate. |
+| `loop_cycle` | `None` | Settings applied one a pass, in turn, while faded. It takes the keywords that say what is drawn: `show_cavities`, `cavity_mode`, `show_polyhedra` and the other figure settings. |
+
+The glide takes as long as the frames take at `fps=`, so the rate control still sets its speed. The play button shows
+the loop playing, a press pauses it, and the next press goes on from where it stood. Under reduced motion there is no
+fade and no ease. A refused value names the spelling that is accepted, and a view with no frames refuses the keywords.
+
+A run whose frames carry energies, forces or stresses (an extended XYZ written with them, an NEB band) plots them in the
+panel's Properties page. `panel_place="properties"` opens the panel there, so the plot is the first thing a reader
+sees: `cavitas.View(cavitas.Trajectory.read("band.extxyz"), panel_place="properties")`. It takes any page of the panel
+(`"home"`, `"cavities"`, `"structure"`, `"summary"`, `"scene"`, ...), and refuses `"properties"` on a run with nothing
+to plot.
+
 ## Split two structures
 
 ```python
@@ -90,32 +131,6 @@ rate, turns every card home or down a, b or c, and bonds or frees each of rotati
 `link=("rotation", "playhead")` shares only those. A shorter run holds its last frame. Two boards on one server keep
 apart with `link_scope="board-7"`, or with `?link_scope=board-7` added to each card's address. A view's
 buttons stay out of sight until the pointer is over it, fading in and out; `chrome_on_hover=False` keeps them shown.
-
-## A million-atom run
-
-The sample cell tiled $22 \times 22 \times 22$ is 1,107,392 sites. The coordinates go in as an array on disk, read in place, and
-the frames are fetched as the playhead needs them:
-
-```python
-from pymatgen.core import Structure
-
-cell = Structure.from_file("sample_data/Al_0co2-1.cif")
-crystal = cell * (22, 22, 22)
-coordinates = np.lib.format.open_memmap(
-    "big-run.npy", mode="w+", dtype=np.float32, shape=(4, len(crystal), 3)
-)
-for index in range(4):
-    coordinates[index] = crystal.cart_coords + rng.normal(0.0, 0.05, (len(crystal), 3))
-coordinates.flush()
-
-big = cavitas.View(
-    cavitas.Trajectory(crystal, np.load("big-run.npy", mmap_mode="r"), stream=True),
-    cavities=(),
-)
-print(big.summary)
-```
-
-Scenes of this size are covered in [large-scenes.md](large-scenes.md).
 
 ## A kernel on another machine
 

@@ -166,7 +166,7 @@ def _trace(options: Any) -> int:
 
     given = {
         name: getattr(options, name)
-        for name in ("shift", "turn", "axes", "light", "theme", "dpi", "margin", "camera_angles",
+        for name in ("shift", "turn", "axes", "light", "theme", "dpi", "length_scale", "margin", "camera_angles",
                      "camera_zoom", "outline", "ghost", "title")
         if getattr(options, name) is not None
     }

@@ -7,7 +7,7 @@ import { cellOrigin, fractionalOf, guestMolecules, homesAt, image, runHomes, sit
 import { keptEntries, planeOf } from "./cut-plane";
 import { sitesOf, forEachSite } from "../document/sites";
 import { bondsOf } from "../document/bonds";
-import { contextAllowed, envelopeOf } from "../document/context";
+import { envelopeOf } from "../document/context";
 import { timeOpening } from "../lib/open-timing";
 import { appendStick, compactSticks } from "./compact-sticks";
 import { holdGroupOwners } from "./group-owner";
@@ -112,17 +112,16 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
     });
   }
   if (!settings.showPeriodicContext) return entries;
-  // A single frame has no periodic context of its own (`contextAllowed`): its padding and frame copies are left out,
-  // but the far atom of each bond the box cuts (`completeBondsAcrossFaces`, a switch of its own, as VESTA draws it)
-  // and the rest of a cut guest are still added, so nothing is drawn broken at a face.
-  const full = frames !== undefined || contextAllowed(document);
+  // A single frame's periodic context is its padding copies alone (`contextShown`), there being no run to cover; the far
+  // atom of each bond the box cuts (`completeBondsAcrossFaces`, a switch of its own, as VESTA draws it) and the rest of
+  // a cut guest are added either way, so nothing is drawn broken at a face.
   // A guest left out of the layer gets nothing added: no padding copies and no
   // completion atoms. Its own crop is drawn either way.
   const excluded = settings.showGuestPeriodicContext ? new Set<number>() : new Set(document.guestIndices);
   // Every image a frame's crop shows is one of the atoms on display, drawn as
   // the box's own at every frame: which of them is inside the box changes as
   // the run plays, and none of them is faded for it.
-  if (frames && full) {
+  if (frames) {
     for (const coordinates of frames) {
       const placed = homesAt(document, settings, coordinates);
       for (const cell of cells) forEachSite(document, (site) => add(site, shifted(cell.index, placed[site]), cell));
@@ -132,7 +131,7 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
   // sequence too long to read whole -- is laid out from the box each atom
   // travels in over the run: every image of it that box reaches into the
   // lattice box, the same at every frame.
-  const padding = full && settings.periodicContext === "manual" ? settings.boundaryPadding : 0;
+  const padding = settings.periodicContext === "manual" ? settings.boundaryPadding : 0;
   if (padding > 0 || (!frames && context.id !== "single")) {
     const { lower, upper } = drawnBlock(cells, settings);
     const inverse = document.lattice.inverse;

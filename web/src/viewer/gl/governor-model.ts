@@ -3,7 +3,7 @@
  * Jacobson's round-trip estimator smooths a round trip (a mean and a mean deviation), and the cost read as an affine
  * function of the drawn area, c = F + K a with a the share squared, fitted by recursive least squares with exponential
  * forgetting (Bjorck). The integral law that sets the area from them, and its gain's stability bound for a cost that
- * arrives d windows late, 0 < gamma < 2 sin(pi / (2 (2 d + 1))), are this project's own construction (doc/07).
+ * arrives d windows late, 0 < gamma < 2 sin(pi / (2 (2 d + 1))), are this project's own construction (the second rendering advice).
  */
 
 /** The smoothed cost: its mean and mean deviation, in ms. */

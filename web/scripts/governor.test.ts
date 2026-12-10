@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { areaOf, climb, governorFor, ladderAtRest, shareOf } from "../src/viewer/gl/governor";
+import { areaOf, climb, governorFor, GOVERNOR_STEPS, ladderAtRest, shareOf } from "../src/viewer/gl/governor";
 import { fitCost, freshFit, stableGain } from "../src/viewer/gl/governor-model";
 
 /** A card whose frame costs `fixed + perArea * area` ms at the ladder's step. */
@@ -72,4 +72,33 @@ it("keeps the share across a pause and is whole after rest", () => {
   expect(frame(30, 120)).toBe(reduced);
   governor.rest();
   expect(frame(30)).toBe(1);
+});
+
+it("resumes each drag at the share the last one settled on, so a drag never starts with a burst of slow frames", () => {
+  const vsync = 1000 / 60;
+  const fixed = 4, perArea = 13;
+  let seed = 7;
+  const noise = () => { seed = (seed * 16807) % 2147483647; return 0.85 + 0.3 * (seed / 2147483647); };
+  const governor = governorFor();
+  let now = 0;
+  let cost = fixed + perArea * areaOf(0);
+  let slow = 0, changes = 0, previous = 1;
+  for (let stroke = 0; stroke < 6; stroke += 1) {
+    const end = now + 2000;
+    while (now < end) {
+      const share = governor.moving(now, cost);
+      cost = (fixed + perArea * areaOf(GOVERNOR_STEPS.indexOf(share))) * noise();
+      const interval = Math.max(1, Math.ceil(cost / vsync - 0.05)) * vsync;
+      if (interval > vsync + 1) slow += 1;
+      if (share !== previous) changes += 1;
+      previous = share;
+      now += interval;
+    }
+    governor.rest();
+    governor.moving(now + 150, cost);
+    cost = fixed + perArea * areaOf(0);
+    now += 300;
+  }
+  expect(slow).toBeLessThanOrEqual(1);
+  expect(changes).toBeLessThanOrEqual(4);
 });

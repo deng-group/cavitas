@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use cavitas in your work, please cite it as below."
+title: "Cavitas: a viewer and geometry toolkit for periodic materials and their molecular-dynamics runs"
+type: software
+authors:
+  - family-names: Li
+    given-names: Fuzhi
+  - name: "DENG Group, National University of Singapore"
+version: 0.3.1
+date-released: 2026-12-01
+license: Apache-2.0
+url: "https://cavitas.app"
+repository-code: "https://github.com/deng-group/cavitas"
+abstract: "Cavitas opens crystal structures, proteins, molecular-dynamics runs and NEB bands of up to a million atoms, puts structures side by side on one playhead with linked cameras, and finds the cavities of porous frameworks such as metal-organic frameworks. It comes as a Python package, a web component and a macOS app, and an AI agent can drive every part of it."
+keywords:
+  - molecular visualization
+  - molecular dynamics
+  - crystal structure
+  - metal-organic frameworks
+  - cavity detection
+  - nudged elastic band
+  - materials science

@@ -1443,8 +1443,7 @@
    * surface that is open replaces its own count with its width — but they are a
    * limit and not a size. The box is as wide as the caption: a frosted bar the
    * width of the remainder is a rule across the top of the picture with a word
-   * at one end of it, and on an untitled scene it is a rule across the top of
-   * the picture with nothing in it at all.
+   * at one end of it. A scene with no title mounts no caption at all.
    */
   .scene-title {
     --title-x: var(--corner-x);
@@ -1865,14 +1864,8 @@
     background: var(--color-ink);
   }
 
-  /* A floating panel is as tall as what it holds, up to the viewer's height, where its pages scroll; covering, it is the viewer (`viewer/cover.ts`). */
+  /* The open panel is always the viewer's full height: floating, from the top inset to the bottom inset as a card with its pages scrolling inside it; covering, it is the viewer (`viewer/cover.ts`). A card that hugged a short page left a square of scene under it that read as a sheet that stopped halfway. */
   .panel-pane {
-    align-self: flex-start;
-    max-height: 100%;
-  }
-
-  :is(html, [data-cavitas-root])[data-cover]:not([data-split]) .panel-pane,
-  .shell-pane[data-pane][data-cover] .panel-pane {
     align-self: stretch;
     max-height: none;
   }

@@ -45,10 +45,18 @@
   atoms we will be displaying so that the viewpoint is continueous"; "the idea
   is, after the crop, all atoms that will be displaying will be displayed from
   the frame from the begining")*
-- **A single frame has no periodic context.** It opens with it off and the switch
-  greyed, whatever the setting holds; only a sequence of more than one frame draws
-  it. *(user, 2026-11-06: "single frame periodic context default off with switch
-  disabled", confirmed as off and locked for one frame, trajectories unchanged.)*
+- **A single frame opens with periodic context off, and may turn it on, with the
+  guests left out.** *(user, 2026-11-06: "single frame periodic context default off
+  with switch disabled"; then, 2026-12-07, asked "do you want periodic context for
+  single structures with guests left out", the user answered with that sentence.)*
+  A single frame has no run for "auto" coverage to cover, so its periodic context
+  is the copies within `boundaryPadding` of the box ("manual" coverage), and its
+  switch turns "manual" coverage on and off, leaving `showPeriodicContext` and so
+  the bonds completed across faces as they were; the coverage choice is not shown
+  for it. Its guests are left out (`showGuestPeriodicContext` opens off on a single
+  frame unless the call names it). With "auto" coverage a single frame adds
+  nothing, so every scene built from the raw defaults draws as before
+  (`document/context.ts` `contextShown`, `state/defaults.ts` `resolveSettings`).
   A sequence opens with it on. *(user, 2026-11-06: "while single frame periodic
   context is default off, on md perodic context is default on")* The switch
   belongs to the structure, not the device: a run left with it off reopens off,

@@ -1,8 +1,12 @@
 import { saturated, type ArrowMark, type Ball, type Lens, type Rod } from "./arrows";
 import { arrowReach } from "./arrow-paint";
+import {
+  area, boundsOf, boxAround, boxesMeet, boxMeetsDisc, boxMeetsSegment, boxSamples, bucketed, dist, inflate, largest, leaderTo,
+  lerp, lineSamples, mean3, near, near3, pointSegment, segmentDistance, segmentsCross, unit, unite, type Box, type Disc, type Point, type Segment,
+} from "./label-geometry";
 
 /**
- * Where each text label of a picture stands beside its group of atoms.
+ * Where each text label of a picture stands beside its group of atoms, and where each callout stands out on its leader.
  *
  * Nothing here draws; `label-paint.ts` does. Positions are CSS pixels on the
  * canvas, y down. A label is a box anchored by the edge that faces its group:
@@ -11,7 +15,9 @@ import { arrowReach } from "./arrow-paint";
  * the group's centre on screen; in each the box is pushed out until it clears
  * every atom and bond of the group by `margin`, which is the label *beside* its
  * group. A label that may take a leader also stands 1, 2, 4 and 6 em further
- * out, joined to the nearest atom of its group by a thin straight line.
+ * out, joined to the nearest atom of its group by a thin straight line. A
+ * callout stands only further out, always on its leader; its target may be a
+ * point of the scene (a dot marks it) or a cavity's marker.
  *
  * What a label may never do is a hard rule, so a layout that breaks one is
  * taken only when nothing else is left, and the label is reported crowded:
@@ -21,16 +27,21 @@ import { arrowReach } from "./arrow-paint";
  * so two marks in one margin pay for it once), its leader, and a side
  * preference worth at most 0.01: right, left, above, below, then the diagonals.
  * A group that also carries a motion arrow slightly prefers its label on the
- * arrow's tail side.
+ * arrow's tail side. A place the label held in the plan before (`kept`, the
+ * live canvas's) is cheaper by `STAY`, so a label moves only for a clearly
+ * better place: hysteresis, as in Hedgehog labeling (Tatzgern et al., IEEE VR
+ * 2014) and the temporal-coherence study of Madsen et al. (IEEE TVCG 2016).
  *
  * Labels are first placed one by one, the most constrained first, and then
  * swept: each in turn is lifted and placed again against all the others, for
  * as long as some label finds a cheaper place, up to five times. So an early
  * label yields space a later one needs. After Christensen, Marks and Shieber
- * (ACM TOG 1995), whose discrete gradient descent this is.
+ * (ACM TOG 1995), whose discrete gradient descent this is. Two leaders that
+ * still cross then trade places, each label taking its place nearest the
+ * other's, when that is cheaper: the swap that removes crossings in external
+ * labeling (Ali, Hartmann and Strothotte, WSCG 2005; Bekos, Niedermann and
+ * Nöllenburg, CGF 2019).
  */
-
-type Point = [number, number];
 
 /** A run of label text in one style, as Python read it from the label's `$...$`. */
 export interface LabelRun {
@@ -68,6 +79,18 @@ export interface LabelSpec {
   halo?: string | null;
   /** How far the border reaches beyond the glyphs, CSS pixels; absent or null for the kind's own (0.08 em; 0.16 em on cavities and shapes). */
   haloWidth?: number | null;
+  /** A callout: it always stands out on its leader, never touching what it names, and the live canvas places it too, again as the view moves. */
+  callout?: boolean;
+  /** What it names in place of atoms (`sites` then empty): a point of the scene in cartesian angstrom, or a cavity's marker by its label. */
+  target?: LabelTarget;
+}
+
+export type LabelTarget = { point: [number, number, number] } | { cavity: string };
+
+/** A place among a label's candidates: its direction round the group (0 to 15, -1 for `at`) and how far out (-1 beside, else the step of `FURTHER`). */
+export interface Slot {
+  direction: number;
+  reach: number;
 }
 
 /** The look of text on atoms and cavities: weight 600 inside a white border 0.16 em beyond the glyphs. */
@@ -99,6 +122,9 @@ export interface LabelMark {
   place: "beside" | "away" | "at";
   /** Whether it had to break a hard rule: over an arrow or label, a crossed leader, or past the canvas. */
   crowded: boolean;
+  /** Where a dot marks a bare point the leader names, CSS pixels; null for atoms and cavities, which are drawn. */
+  pointer: Point | null;
+  slot: Slot;
 }
 
 export interface Unlabelled {
@@ -118,6 +144,8 @@ export interface LabelInput {
   /** Boxes already inked, CSS pixels, which labels and leaders keep clear of as of another label. */
   taken?: readonly { left: number; top: number; width: number; height: number }[];
   measure(spec: LabelSpec): Measured & { baseline: number };
+  /** The place each label held in the plan before, which it keeps unless another is cheaper by `STAY`. */
+  kept?(spec: LabelSpec, index: number): Slot | null;
 }
 
 const DIRECTIONS = 16;
@@ -131,24 +159,8 @@ const CLEAR = 2;
 export const LABEL_HALO = 0.08;
 const SWEEPS = 5;
 const HARD = 10;
-
-interface Disc {
-  at: Point;
-  radius: number;
-}
-
-interface Segment {
-  from: Point;
-  to: Point;
-  radius: number;
-}
-
-interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
+/** What a label's place in the plan before is worth against any other: enough to hold through small turns of the view. */
+export const STAY = 0.12;
 
 interface Option {
   box: Box;
@@ -158,6 +170,7 @@ interface Option {
   heading: Point | null;
   /** Fixed costs: side preference, the leader, an ambiguous place without one. */
   base: number;
+  slot: Slot;
 }
 
 interface Prepared {
@@ -170,6 +183,7 @@ interface Prepared {
   options: Option[];
   /** Screen directions of the motion arrows drawn on its atoms. */
   motions: Point[];
+  kept: Slot | null;
 }
 
 /** Every label one picture draws, and every label left out with why. */
@@ -186,10 +200,10 @@ export function planLabels(input: LabelInput): { labels: LabelMark[]; omitted: U
 
   const omitted: Unlabelled[] = [];
   const prepared: Prepared[] = [];
-  for (const spec of input.specs) {
+  for (const [index, spec] of input.specs.entries()) {
     const balls = input.group(spec);
     if (!balls.length) {
-      omitted.push({ text: spec.text, reason: "none of its atoms is drawn in front of the camera" });
+      omitted.push({ text: spec.text, reason: unseen(spec) });
       continue;
     }
     const own = balls.map(disc);
@@ -207,6 +221,7 @@ export function planLabels(input: LabelInput): { labels: LabelMark[]; omitted: U
       motions: input.marks
         .filter((mark) => mark.kind === "arrow" && mark.sites.some((site) => sites.has(site)))
         .map((mark) => unit([mark.head[0] - mark.tail[0], mark.head[1] - mark.tail[1]])),
+      kept: input.kept?.(spec, index) ?? null,
     });
   }
 
@@ -248,8 +263,9 @@ export function planLabels(input: LabelInput): { labels: LabelMark[]; omitted: U
     const growth = saturated(area(unite(grown, body)) - area(grown), area(structure));
     const heading = option.heading;
     const headSide = heading ? one.motions.reduce((worst, motion) => Math.max(worst, motion[0] * heading[0] + motion[1] * heading[1]), 0) : 0;
+    const stays = one.kept && one.kept.direction === option.slot.direction && one.kept.reach === option.slot.reach ? STAY : 0;
     return {
-      total: HARD * hard + coverage + 0.25 * crossing + 0.3 * growth + option.base + 0.02 * headSide,
+      total: HARD * hard + coverage + 0.25 * crossing + 0.3 * growth + option.base + 0.02 * headSide - stays,
       crowded: hard > 0,
     };
   };
@@ -282,6 +298,7 @@ export function planLabels(input: LabelInput): { labels: LabelMark[]; omitted: U
     }
     if (!moved) break;
   }
+  untangle(chosen as Option[], prepared, cost);
 
   const labels = prepared.map((one, index) => {
     const option = chosen[index]!;
@@ -295,12 +312,62 @@ export function planLabels(input: LabelInput): { labels: LabelMark[]; omitted: U
       leader: option.leader,
       place: option.place,
       crowded: cost(index, option, chosen).crowded,
+      pointer: one.spec.target && "point" in one.spec.target ? one.own[0].at : null,
+      slot: option.slot,
     };
   });
   return { labels, omitted };
 }
 
-/** Every place a label may stand: beside its group in sixteen directions, further out with a leader, or where `at` says. */
+/** Why a label whose target is not drawn in front of the camera gets nothing. */
+function unseen(spec: LabelSpec): string {
+  if (spec.target && "point" in spec.target) return "its point stands behind the camera";
+  if (spec.target) return `cavity ${spec.target.cavity}'s marker is not drawn; show_cavities=True draws it`;
+  return "none of its atoms is drawn in front of the camera";
+}
+
+/**
+ * Two leaders that cross trade places: each label takes its candidate nearest the other's box, kept when the two then
+ * cost less together. Crossing leaders are a hard rule, so the trade is taken whenever it uncrosses them without
+ * breaking another; a few rounds reach crossings a trade itself made.
+ */
+function untangle(chosen: Option[], prepared: readonly Prepared[], cost: (index: number, option: Option, chosen: (Option | null)[]) => { total: number }): void {
+  const middle = (box: Box): Point => [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+  const toward = (index: number, goal: Box): Option => {
+    let pick = chosen[index];
+    let nearest = Infinity;
+    for (const option of prepared[index].options) {
+      const apart = dist(middle(option.box), middle(goal));
+      if (apart < nearest) {
+        nearest = apart;
+        pick = option;
+      }
+    }
+    return pick;
+  };
+  for (let round = 0; round < 3; round += 1) {
+    let traded = false;
+    for (let a = 0; a < chosen.length; a += 1) {
+      for (let b = a + 1; b < chosen.length; b += 1) {
+        const [first, second] = [chosen[a], chosen[b]];
+        if (!first.leader || !second.leader || !segmentsCross(first.leader[0], first.leader[1], second.leader[0], second.leader[1])) continue;
+        const trial = [...chosen];
+        trial[a] = toward(a, second.box);
+        trial[b] = toward(b, first.box);
+        const before = cost(a, first, chosen).total + cost(b, second, chosen).total;
+        const after = cost(a, trial[a], trial).total + cost(b, trial[b], trial).total;
+        if (after < before - 1e-9) {
+          chosen[a] = trial[a];
+          chosen[b] = trial[b];
+          traded = true;
+        }
+      }
+    }
+    if (!traded) break;
+  }
+}
+
+/** Every place a label may stand: beside its group in sixteen directions, further out with a leader, or where `at` says; a callout only further out. */
 function options(spec: LabelSpec, measured: Measured, own: Disc[], ownSticks: readonly Segment[], centre3: [number, number, number], lens: Lens): Option[] {
   const halo = haloOf(spec) * spec.size;
   const { width, height } = measured;
@@ -308,26 +375,14 @@ function options(spec: LabelSpec, measured: Measured, own: Disc[], ownSticks: re
   const centre: Point = [(extent.left + extent.right) / 2, (extent.top + extent.bottom) / 2];
   const boxAt = (middle: Point): Box => ({ left: middle[0] - width / 2, top: middle[1] - height / 2, right: middle[0] + width / 2, bottom: middle[1] + height / 2 });
   const leaderFor = (box: Box, force: boolean): [Point, Point] | null => {
-    const heading = unit([(box.left + box.right) / 2 - centre[0], (box.top + box.bottom) / 2 - centre[1]]);
-    const start = facingMidpoint(box, heading, halo + CLEAR);
-    let target = own[0];
-    let gap = Infinity;
-    for (const piece of own) {
-      const reach = dist(start, piece.at) - piece.radius;
-      if (reach < gap) {
-        gap = reach;
-        target = piece;
-      }
-    }
-    if (!force && gap <= LEADER_GAP + halo + CLEAR) return null;
-    const toward = unit([start[0] - target.at[0], start[1] - target.at[1]]);
-    return [start, [target.at[0] + toward[0] * (target.radius + CLEAR), target.at[1] + toward[1] * (target.radius + CLEAR)]];
+    const { line, length } = leaderTo(box, centre, own, halo + CLEAR, CLEAR);
+    return force || length > LEADER_GAP + halo + CLEAR ? line : null;
   };
 
   if (spec.at) {
     const middle = lens.screen([centre3[0] + spec.at[0], centre3[1] + spec.at[1], centre3[2]]);
     const box = boxAt(middle);
-    return [{ box, leader: spec.leader ? leaderFor(box, false) : null, place: "at", heading: null, base: 0 }];
+    return [{ box, leader: spec.callout || spec.leader ? leaderFor(box, !!spec.callout) : null, place: "at", heading: null, base: 0, slot: { direction: -1, reach: -1 } }];
   }
 
   // A side label is centred on its main text, not on a box that a superscript has made taller.
@@ -359,63 +414,19 @@ function options(spec: LabelSpec, measured: Measured, own: Disc[], ownSticks: re
     }
     const preference = k === 0 ? 0 : k === DIRECTIONS / 2 ? 0.0025 : k === DIRECTIONS / 4 ? 0.005 : k === (3 * DIRECTIONS) / 4 ? 0.0075 : 0.01;
     const beside = placeAt(high);
-    if (!spec.cavity) found.push({ box: beside, leader: null, place: "beside", heading, base: preference });
-    if (!spec.leader) continue;
-    for (const em of FURTHER) {
+    if (!spec.cavity && !spec.callout) found.push({ box: beside, leader: null, place: "beside", heading, base: preference, slot: { direction: k, reach: -1 } });
+    if (!spec.leader && !spec.callout) continue;
+    for (const [reach, em] of FURTHER.entries()) {
       const box = placeAt(high + em * spec.size);
       const leader = leaderFor(box, true);
       const length = leader ? dist(leader[0], leader[1]) : 0;
-      found.push({ box, leader, place: "away", heading, base: preference + 0.15 + (0.02 * length) / spec.size });
+      const away = spec.callout ? 0 : 0.15;
+      found.push({ box, leader, place: "away", heading, base: preference + away + (0.02 * length) / spec.size, slot: { direction: k, reach } });
     }
   }
   return found;
 }
 
-/** The middle of the box's edge facing back along `heading`, stood `gap` off it. */
-function facingMidpoint(box: Box, heading: Point, gap: number): Point {
-  const width = box.right - box.left;
-  const height = box.bottom - box.top;
-  const middle: Point = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
-  if (Math.abs(heading[0]) * height >= Math.abs(heading[1]) * width) {
-    return heading[0] > 0 ? [box.left - gap, middle[1]] : [box.right + gap, middle[1]];
-  }
-  return heading[1] > 0 ? [middle[0], box.top - gap] : [middle[0], box.bottom + gap];
-}
-
-function boxSamples(box: Box): Point[] {
-  const points: Point[] = [];
-  for (let i = 0; i <= 6; i += 1) {
-    for (let j = 0; j <= 2; j += 1) points.push([box.left + ((box.right - box.left) * i) / 6, box.top + ((box.bottom - box.top) * j) / 2]);
-  }
-  return points;
-}
-
-function lineSamples([from, to]: [Point, Point]): Point[] {
-  return Array.from({ length: 8 }, (_, step) => lerp(from, to, (step + 0.5) / 8));
-}
-
-function boundsOf(discs: readonly Disc[]): Box {
-  let box: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-  for (const { at, radius } of discs) box = unite(box, { left: at[0] - radius, top: at[1] - radius, right: at[0] + radius, bottom: at[1] + radius });
-  return Number.isFinite(box.left) ? box : { left: 0, top: 0, right: 0, bottom: 0 };
-}
-
-function boxAround(a: Point, b: Point): Box {
-  return { left: Math.min(a[0], b[0]), top: Math.min(a[1], b[1]), right: Math.max(a[0], b[0]), bottom: Math.max(a[1], b[1]) };
-}
-
-const inflate = (box: Box, by: number): Box => ({ left: box.left - by, top: box.top - by, right: box.right + by, bottom: box.bottom + by });
-const unite = (a: Box, b: Box): Box => ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) });
-const area = (box: Box): number => Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top);
-const boxesMeet = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-
-function boxMeetsDisc(box: Box, { at, radius }: Disc): boolean {
-  const x = Math.max(box.left, Math.min(at[0], box.right));
-  const y = Math.max(box.top, Math.min(at[1], box.bottom));
-  return Math.hypot(at[0] - x, at[1] - y) < radius;
-}
-
-/** Whether a capsule (a segment thickened by `radius`) meets a box. */
 /** What each motion mark covers on screen: an arrow its shaft and head, a dot or cross its ring. */
 function shapesOf(marks: readonly ArrowMark[]): Segment[] {
   return marks.map((mark) =>
@@ -430,73 +441,3 @@ export function meetsMarks(box: Box, marks: readonly ArrowMark[]): boolean {
   return shapesOf(marks).some((shape) => boxMeetsSegment(box, shape));
 }
 
-function boxMeetsSegment(box: Box, { from, to, radius }: Segment): boolean {
-  const middle: Point = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
-  if (pointInBox(from, box) || pointInBox(to, box)) return true;
-  const corners: Point[] = [[box.left, box.top], [box.right, box.top], [box.right, box.bottom], [box.left, box.bottom]];
-  for (let i = 0; i < 4; i += 1) {
-    if (segmentDistance(from, to, corners[i], corners[(i + 1) % 4]) < radius) return true;
-  }
-  return pointSegment(middle, from, to) < radius;
-}
-
-const pointInBox = (point: Point, box: Box): boolean => point[0] >= box.left && point[0] <= box.right && point[1] >= box.top && point[1] <= box.bottom;
-
-function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
-  const turn = (p: Point, q: Point, r: Point) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-  return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
-}
-
-function segmentDistance(a: Point, b: Point, c: Point, d: Point): number {
-  if (segmentsCross(a, b, c, d)) return 0;
-  return Math.min(pointSegment(a, c, d), pointSegment(b, c, d), pointSegment(c, a, b), pointSegment(d, a, b));
-}
-
-function pointSegment(point: Point, a: Point, b: Point): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const length = dx * dx + dy * dy;
-  const t = length ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length)) : 0;
-  return Math.hypot(point[0] - a[0] - dx * t, point[1] - a[1] - dy * t);
-}
-
-function bucketed<T>(items: readonly T[], where: (item: T) => Point, cell: number): Map<string, T[]> {
-  const grid = new Map<string, T[]>();
-  for (const item of items) {
-    const [x, y] = where(item);
-    const key = `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
-    const bucket = grid.get(key);
-    if (bucket) bucket.push(item);
-    else grid.set(key, [item]);
-  }
-  return grid;
-}
-
-function near<T>(grid: Map<string, T[]>, [x, y]: Point, cell: number): T[] {
-  const column = Math.floor(x / cell);
-  const row = Math.floor(y / cell);
-  const found: T[] = [];
-  for (let dx = -2; dx <= 2; dx += 1) {
-    for (let dy = -2; dy <= 2; dy += 1) for (const item of grid.get(`${column + dx},${row + dy}`) ?? []) found.push(item);
-  }
-  return found;
-}
-
-function mean3(points: readonly [number, number, number][]): [number, number, number] {
-  const sum = points.reduce((total, point) => [total[0] + point[0], total[1] + point[1], total[2] + point[2]], [0, 0, 0]);
-  return [sum[0] / points.length, sum[1] / points.length, sum[2] / points.length];
-}
-
-function largest(values: readonly number[]): number {
-  let most = 0;
-  for (const value of values) if (value > most) most = value;
-  return most;
-}
-
-const near3 = (a: readonly number[], b: readonly number[]): boolean => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-6;
-const dist = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const lerp = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-function unit([x, y]: Point): Point {
-  const length = Math.hypot(x, y) || 1;
-  return [x / length, y / length];
-}

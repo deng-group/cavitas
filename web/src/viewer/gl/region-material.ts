@@ -1,8 +1,8 @@
 import { BackSide, GLSL3, Matrix3, ShaderMaterial, Vector2, Vector3, Vector4 } from "three";
 import { FOG, LIGHT_CHUNK, shared, type SceneUniforms } from "./imposters";
 import type { SurfaceSlots } from "./region-outline";
-const REST = 0.5, OUTLINE_SHADE = 0.45, OUTER_SHADE = 0.7, INNER_LIGHTEN = 0.55;
-import { CREASE_GLSL, CREASE_REACH, CUBIC_GLSL, CUBIC_SLOPE_GLSL, OCCLUSION_GLSL, OCCLUSION_DARKEN, OCCLUSION_VEIL, RIM_POWER, RIM_VEIL, SECTION_LIGHTEN } from "../surface-shading";
+const REST = 0.5, OUTER_SHADE = 0.7, INNER_LIGHTEN = 0.55;
+import { CREASE_GLSL, CREASE_REACH, CUBIC_GLSL, CUBIC_SLOPE_GLSL, OCCLUSION_GLSL, OCCLUSION_DARKEN, OCCLUSION_VEIL, OUTLINE_SHADE, RIM_POWER, RIM_VEIL, SECTION_LIGHTEN } from "../surface-shading";
 import { REGION_SAMPLING } from "./region-sampling";
 import { fieldTexture } from "./region-textures";
 export function regionMaterial(values: Partial<SceneUniforms>, matrix: number[][], skip: SurfaceSlots | null): ShaderMaterial {

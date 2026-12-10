@@ -39,8 +39,8 @@ def _trimmer() -> Any:
     return _trim
 
 
-def _trim(written: list[Path], *, transparent: bool, padding: int) -> None:
-    """Cut every frame to the union of what they all draw, in place."""
+def _trim(written: list[Path], *, transparent: bool, padding: int) -> tuple[tuple[int, int, int, int], tuple[int, int]] | None:
+    """Cut every frame to the union of what they all draw, in place; return that box and the frames' size before the cut."""
     from PIL import Image, ImageChops
 
     box: tuple[int, int, int, int] | None = None
@@ -60,7 +60,8 @@ def _trim(written: list[Path], *, transparent: bool, padding: int) -> None:
             max(box[3], found[3]),
         )
     if box is None:
-        return
+        return None
+    size = (0, 0)
     for path in written:
         with Image.open(path) as frame:
             width, height = frame.size
@@ -72,6 +73,8 @@ def _trim(written: list[Path], *, transparent: bool, padding: int) -> None:
                     min(height, box[3] + padding),
                 )
             ).save(path)
+        size = (width, height)
+    return box, size
 
 
 def _write_gif(frames: list[Path], destination: Path, *, fps: float) -> None:

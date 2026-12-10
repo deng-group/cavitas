@@ -124,3 +124,9 @@ check("a range set by hand replaces the automatic one",
     === scaleColor("viridis", 0.4));
 check("a new background redraws the markers",
   cavityPaint(crowded, onWhite).key !== cavityPaint(crowded, { ...onWhite, background: dark }).key);
+
+const plasmaOnWhite = legibleWindow("plasma", white);
+check("plasma keeps its deep blue over white and gives up its pale yellow, ending on orange",
+  plasmaOnWhite[0] === 0 && plasmaOnWhite[1] < 1 && contrastRatio(scaleColor("plasma", plasmaOnWhite[1]), white) >= 2);
+check("plasma's two ends over white stand far apart from each other",
+  contrastRatio(scaleColor("plasma", plasmaOnWhite[0]), scaleColor("plasma", plasmaOnWhite[1])) >= 4);

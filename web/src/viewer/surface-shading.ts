@@ -15,6 +15,8 @@ export const OCCLUSION_VEIL = 0.45;
 /** The opacity a wall seen edge-on gains towards opaque, and the power its turning away is raised to: a translucent body is denser at its rim, as glass is, so its shape reads while what stands inside it still shows. */
 export const RIM_VEIL = 0.6;
 export const RIM_POWER = 2;
+/** The share of a region's own colour its outline and crease keep when no outline colour is set: dark enough to read as ink against the region's translucent fill, still in its hue. */
+export const OUTLINE_SHADE = 0.3;
 /** How far towards white the channels' solid is lightened where the block cuts it open. */
 export const SECTION_LIGHTEN = 0.12;
 

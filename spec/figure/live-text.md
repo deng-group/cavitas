@@ -48,6 +48,7 @@
   `halo=None` draws no border. The ink and border are the same live and in a picture; on the default white ground a
   shape's text is near-black (`#20242a`) in a white border 2 px wide at 12 px. A picture plans its labels' clearances
   with the border's own reach.
+- **Callouts are the exception to centring**: a `text=` label with `callout=True`, or naming a point or a cavity, stands out on a leader to its target and is placed live by the picture's planner, kept steady between plans and gliding when it moves (`labels.md`, user 2026-12-03); `shownText()` lists it as kind `callout` with its leader and dot.
 - **A shape's `leader=False`** puts its text centred on the shape (a line's on its middle), with no search and no
   leader, in a picture as live (`at` [0, 0] in the `text=` planner).
 - `window.cavitas.shownText()` returns what the live canvas shows now: each text's kind (`label`, `shape`, `atom`,

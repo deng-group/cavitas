@@ -2,7 +2,7 @@ import type { Opening, PanelPlace, SceneState } from "./store-types";
 export type { Opening, TabKey, PanelPlace, SceneState } from "./store-types";
 import { createStore } from "zustand/vanilla";
 import { bootValue, onlyRuntime, paneSlot, paneStore, type Runtime } from "./runtime";
-import type { CavityOverride, PartStyleDocument, Pose, SceneDocument, Settings } from "../types";
+import type { AxisName, CavityOverride, PartStyleDocument, Pose, SceneDocument, Settings, Vec3 } from "../types";
 import type { CameraFrame } from "../viewer/frame";
 import { namedInPython, readDocument, resolveSettings } from "./defaults";
 import { isLive } from "../settings/schema";
@@ -41,8 +41,21 @@ export function sceneKeyOf(runtime: Runtime = onlyRuntime()): string {
   return openingOf(runtime).sceneKey;
 }
 
-const PLACES: readonly string[] = ["home", "cavities", "structure", "selection", "summary", "properties", "scene", "interaction", "export", "cache", "cloud",
+/** Every place the panel can stand: its home screen, a tile on it, or a page under Settings. */
+export const PANEL_PLACES: readonly PanelPlace[] = ["home", "cavities", "structure", "selection", "summary", "properties", "scene", "interaction", "export", "cache", "cloud",
   "settings", "preferences", "widgets"];
+
+/**
+ * Where the panel opens: the place the scene names (`View(panel_place=...)`), else the one it was last left at, else
+ * home. A place the scene names outranks the remembered one as its caption outranks a remembered title: the call is
+ * what reproduces the page.
+ */
+export function openingPlace(scene: Pick<SceneDocument, "panelPlace">, remembered: string | undefined): PanelPlace {
+  for (const place of [scene.panelPlace, remembered]) {
+    if (PANEL_PLACES.includes(place as PanelPlace)) return place as PanelPlace;
+  }
+  return "home";
+}
 
 /** The name a scene with no caption is saved under. */
 const FALLBACK_NAME = "cavitas-structure";
@@ -95,6 +108,12 @@ export function foldIsOpen(folds: Record<string, boolean>, id: string): boolean 
  * the page is open, so the count of atoms the box holds is what is on screen:
  * the atoms context adds stand on a moved box's faces and read as the cell's own.
  */
+const AXIS_INDEX: Record<AxisName, 0 | 1 | 2> = {
+  a: 0,
+  b: 1,
+  c: 2,
+};
+
 function movedBox(state: SceneState, window: Settings["window"]): Partial<SceneState> {
   const moved = [0, 1, 2].some((axis) =>
     window.origin[axis] !== state.settings.window.origin[axis] ||
@@ -192,9 +211,9 @@ function restored(scene: SceneDocument, remembered: Remembered, runtime: Runtime
     rebuildMs: 0,
     // Which sections are unfolded and which tab is open are how the panel is
     // set up, not facts about this structure, so they come from the shared
-    // record alongside the settings.
+    // record alongside the settings, unless the scene names its own place.
     folds: shared.folds ?? {},
-    tab: (PLACES.includes(shared.place ?? "") ? shared.place : "home") as PanelPlace,
+    tab: openingPlace(scene, shared.place),
     // A caption reads as a sentence and a file name should not: the punctuation
     // that separates words in "ALF cavities, CO2 probe" becomes one hyphen
     // rather than surviving into "alf-cavities,-co2-probe". A caption passed in
@@ -346,13 +365,15 @@ export const useScene = paneStore((runtime) => {
       };
     }),
   setTab: (tab) => set((state) => ({ ...leftBox(state), tab, focus: null, cutPage: false })),
-  setRepeat: (axis, values) =>
-    set((state) => ({
-      settings: {
-        ...state.settings,
-        repeat: { ...state.settings.repeat, [axis]: { ...state.settings.repeat[axis], ...values } },
-      },
-    })),
+  setRepeat: (axis, values, shift = 0) =>
+    set((state) => {
+      const repeat = { ...state.settings.repeat, [axis]: { ...state.settings.repeat[axis], ...values } };
+      if (!shift) return { settings: { ...state.settings, repeat } };
+      const at = AXIS_INDEX[axis];
+      const offset = [...state.settings.window.offset] as Vec3;
+      offset[at] += shift;
+      return { settings: { ...state.settings, repeat, window: { ...state.settings.window, offset } } };
+    }),
   setOverride: (label, values) =>
     set((state) => ({
       cavityOverrides: {

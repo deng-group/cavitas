@@ -1,9 +1,107 @@
 ---
 name: cavitas
-description: Drive the cavitas desktop app (macOS/Windows) from a shell or Python: open structures and trajectories in tabs, split them into columns, set any viewer setting by its Python keyword, pick exact atoms, link cameras and playheads, choose how frames spread across panes, and capture pictures. Use when the user has the cavitas app open, asks you to show, compare, style or photograph a structure in it, or asks which atoms they picked.
+description: Use cavitas, the viewer and geometry toolkit for periodic materials, from an agent - open crystal structures, MD runs and NEB bands from Python (notebook, script or cluster), in the web app or in the macOS app; set what the person sees by Python keyword; read the atoms they picked; find cavities; run geometric checks; export pictures, movies and offline pages. Use whenever the user works with a CIF, POSCAR, extended XYZ, XDATCAR, trajectory or NEB band and wants to see, compare, measure or photograph it, asks about cavities or pores in a framework, or has cavitas open.
 ---
 
-# Driving the cavitas app
+# Using cavitas
+
+cavitas opens periodic structures and their runs, draws them in one viewer, finds the empty cavities of porous frameworks, and lets you, the agent, set what the person sees and read back what they picked. The same viewer comes in three forms, built from one source, and a setting has the same name in all three:
+
+| Form | Where it runs | You drive it with |
+|---|---|---|
+| Python package | notebooks (Jupyter, JupyterLab, VS Code, Colab), scripts, cluster login nodes | `cavitas.View(...)` keywords, and `view.agent` |
+| Web app | any browser: a page served by Python or `cavitas show`, an offline page from `view.export`, or `<cavitas-studio>` in a web page | the `cavitas` shell verbs below, or `window.cavitas` on the page |
+| macOS app | a window of tabs and splits, no Python needed (a Windows build comes later) | the same `cavitas` shell verbs; see "The macOS app" |
+
+Install: `pip install cavitas` (Python 3.11 or newer; the extra `md` adds XTC and DCD, `export` the parquet tables, `volume` density sections). `cavitas manual` prints this page; `cavitas skill install` writes it to `~/.claude/skills/cavitas` (`--agents` for `~/.agents/skills`, `--dir DIR` elsewhere). Every guide is also Markdown at https://cavitas.app/llms.txt.
+
+## Which form to use
+
+| The person | Do |
+|---|---|
+| works in a notebook | build `cavitas.View(...)` as the cell's last value; it draws inline, no extension needed |
+| runs a script on their machine | `view.show()` opens a browser window |
+| is on a cluster over SSH | `cavitas show PATH` or `view.serve()`; both print the `ssh -L` line for their laptop |
+| has the macOS app open | the shell verbs against the app; see "The macOS app" |
+| wants a page to keep or send | `view.export("scene")` (a folder) or `view.export("scene.html")` (one file); it opens with no Python and no network |
+
+## Open a structure or a run
+
+```python
+import cavitas
+
+view = cavitas.View("framework.cif")                      # any file pymatgen reads; cavities found on open
+print(view.summary)
+run = cavitas.View(cavitas.Trajectory.read("run.extxyz"), fps=12)   # extended XYZ, XDATCAR, ASE .traj; XTC/DCD with topology=
+band = cavitas.View(cavitas.Trajectory.read("band.extxyz"))         # an NEB band: energies, forces and stresses open a Properties tab
+```
+
+`cavities=()` skips the cavity search. Any other format goes in as `cavitas.Trajectory(structure, coordinates)` with coordinates shaped `(frames, sites, 3)` in Å; a `numpy.memmap` is read in place, so runs of a million atoms play.
+
+## Set what the person sees
+
+Every panel control is a keyword of `cavitas.View`; `cavitas keywords` lists them all with types and defaults.
+
+```python
+picked = cavitas.View(
+    "framework.cif",
+    parts={"picked": {"sites": [0, 12]}},     # outlined, by 0-based site index
+    camera_view="iso", camera_zoom=1.2, fog=0.5,
+    show_cavities=True, cavity_mode="regions",  # or "spheres", "channels"
+    box={"corner": (0.5, 0.5, 0.5)},          # the lattice box, moved by half a cell
+)
+```
+
+Compare with `cavitas.Split(view, run)`: side by side, one playhead, linked cameras (`link=("rotation",)` links rotation only).
+
+## Cavities and guests
+
+```python
+from ase.io import read
+from cavitas import cavity
+
+found = cavity.from_ase(read("host.extxyz")).cavities(probe=1.26)
+found.table      # one row per cavity: label, class, volume, widest point
+found.windows    # the windows between cavities, with clearance
+```
+
+`cavitas.insert_guest` says whether a rigid guest fits, with the margin in Å and the closest atom pair.
+
+## Checks
+
+`cavitas check PATH` (or `view.agent.checks()`) runs nine deterministic checks (overlaps, isolated atoms, coordination, hydrogens, metals, terminal oxo, broken molecules, stretched bonds) and cites each finding's atoms. `cavitas.check_hydrogen_positions(structure)` flags X-ray riding-model hydrogens, which make every clearance too large.
+
+## Pictures, movies, offline pages
+
+```python
+cavitas.save_frames(run, "stills/", frames=[0, 5], size="85mm", dpi=600)   # the panel's Export tab, per frame
+cavitas.save_frames(run, "panels/", frames=[0], length_scale="2mm", dpi=600)  # one ångström 2 mm long in every picture
+cavitas.save_movie(run, "run.gif", fps=8)
+view.export("scene")                                                     # a folder that opens offline
+```
+
+Pictures need playwright and its Chromium (`pip install playwright && playwright install chromium`).
+
+## Talk to the person's view from a shell
+
+When the person has a view open (a served page, a notebook view, or the macOS app), the `cavitas` verbs read and drive it:
+
+```bash
+cavitas viewing                                  # every open view: id, title, frame, camera, selection, frame card
+cavitas set --frame 0 --camera-angles 30 -20 0 --camera-zoom 1.3
+cavitas select 0 12 --mode frame                 # pick sites 0 and 12 for the person, and frame them
+cavitas watch --once                             # wait for the person to pick an atom
+cavitas shot --size 800x600 -o view.png          # the picture as the page holds it
+cavitas signoff --decision accept --note "sites 0 and 12 checked" --out signoffs
+```
+
+Every verb takes `--view ID` when more than one view is open. An atom crosses as `{"run": RunId, "frame": F, "site": S, "image": [i, j, k]}` (written `12@3+1,0,0` on the command line). A command prints one line of JSON on stdout; a refusal is two lines on stderr, `cavitas VERB: what was missing` and `  fix: the command that supplies it`, and exit 2. From the kernel, `view.agent` has the same calls: `state()`, `set(...)`, `keywords()`, `show(...)`, `annotate(...)`, `covering(...)`, `selection()`, `capture(size)`, `checks(...)`, `signoff(...)`, `layers(...)`, `call(method, params)`.
+
+## The web app
+
+The viewer is a page. `view.serve()` and `cavitas show PATH` serve it on a loopback port (with the `ssh -L` line from a cluster); `view.export(...)` freezes it with its frames into files that need no server; `<cavitas-studio>` (`@cavitas/studio`) mounts it in your own page or React app. Every page carries `window.cavitas` (`setSettings`, `setCamera`, `setFrame`, `setPanel`, `capture`, `covering` and the rest; https://cavitas.app/docs/agent.md, "The page handle", lists every member), so a browser script can drive an exported page as you would a live view.
+
+## The macOS app
 
 The cavitas app is a window of tabs. Each tab is one structure or trajectory, and tabs split into columns and rows. You
 drive what the person sees, with the same commands and the same keyword names as Python's `cavitas.View`. Everything
@@ -11,14 +109,13 @@ you do is visible to them, and a mark in the tab strip says an agent is connecte
 
 The command is `cavitas`, the same on every machine. The app ships its own (Help → Install Command Line Tool puts it
 on your PATH; until then it is `/Applications/cavitas.app/Contents/MacOS/cavitas`); where the Python package is
-installed (`pip install "cavitas[viewer,widget]"`), its `cavitas`
-answers the same verbs the same way, and also reaches notebook views. `cavitas manual` prints this page;
-`cavitas skill install` writes it to `~/.claude/skills/cavitas` (`--agents` for `~/.agents/skills`, `--dir DIR` elsewhere).
+installed (`pip install cavitas`), its `cavitas`
+answers the same verbs the same way, and also reaches notebook views.
 
 A command prints its answer as one line of JSON on stdout (`viewing` and `keywords` print text unless `--json`). A
 refusal is two lines on stderr, `cavitas VERB: what was missing` and `  fix: the command that supplies it`, and exit 2.
 
-## Coming forward, or not
+### Coming forward, or not
 
 The person may be working in another app. Unless you need their attention, never bring the app forward:
 
@@ -31,7 +128,7 @@ cavitas present quiet               # change it for the running app
 
 Every command takes `--present pop|quiet|hidden`. Without it, the app stays as it is.
 
-## First look
+### First look
 
 ```bash
 cavitas viewing          # each pane's id, file, frame card; each app's windows, groups and tabs
@@ -48,7 +145,7 @@ Panes are named by id (`p1`, `p2`, …); `--view` takes an id, a prefix of one o
 same flag. A command without `--view` acts on the pane the person is looking at. With more than one app running,
 `cavitas apps` lists them and `--app PID` picks one.
 
-## Open, arrange, close
+### Open, arrange, close
 
 ```bash
 cavitas open ALF.cif                       # a tab of its own, after the one showing
@@ -67,7 +164,7 @@ split, which the strip draws as one tab. `state` lists the `strip` (each entry's
 Any file opens: CIF, mmCIF, POSCAR/CONTCAR/XDATCAR, XYZ/extended XYZ, PDB, LAMMPS data/dump, XTC with its topology
 (`--topology`). A file named for nothing (`notes.txt`) is read by its first lines.
 
-## Several panes at once
+### Several panes at once
 
 These act on the split showing; each split keeps its own.
 
@@ -82,7 +179,7 @@ cavitas group rotation=on pan=on zoom=off playhead=on
   glides between its real frames, and its badge says "Interpolated".
 - Links are on by default: rotation, pan and zoom move every linked pane together, and so does the playhead.
 
-## Settings, by their Python names
+### Settings, by their Python names
 
 ```bash
 cavitas set stick_radius=0.2 atom_scale=0.45 camera_view=z
@@ -107,7 +204,7 @@ Pulling an outer edge of the cell box out repeats the cell that way, and pushing
 (`drag_cell_edges`, on by default). Repeated cells are drawn solid by default (`periodic_opacity` and
 `periodic_guest_opacity` are 1); lower them to fade the copies.
 
-## Layers
+### Layers
 
 ```bash
 cavitas layers set L1 layer.json       # a layer, described as Python's View(layers=...) takes it
@@ -117,7 +214,7 @@ cavitas layers remove L1
 
 Each answers with every layer the view now holds.
 
-## Separate pages that move together
+### Separate pages that move together
 
 From Python, each structure can be a page of its own (a card on a board) and still turn and play with the others:
 `cavitas.View(run, link_group="name").export("cards/run", player="cards/player")` for each, and
@@ -126,7 +223,7 @@ look down a, b or c, and one switch per channel. `link=` takes the names `cavita
 its last frame; a page opened later takes the group's camera and frame; `link_scope=` (or `?link_scope=` in a
 page's address) keeps two boards on one server apart. Pages of one board follow a drag in the same frame.
 
-## Atoms, exactly
+### Atoms, exactly
 
 An atom is `SITE[@FRAME][+i,j,k]`:
 - `SITE` is the 0-based index in the file's own order.
@@ -139,7 +236,7 @@ cavitas selection                                # what the person has picked, a
 cavitas watch                                    # one JSON line per pick, frame change or tab change
 ```
 
-## Pictures
+### Pictures
 
 ```bash
 cavitas shot out.png                     # the focused pane, as drawn, at the screen's density
@@ -148,7 +245,7 @@ cavitas shot --window window.png         # every pane, as the window shows them
 cavitas shot --size 1200x900 -o big.png  # at a size in CSS pixels instead of the pane's own
 ```
 
-## Annotations, what covers what, checks
+### Annotations, what covers what, checks
 
 ```bash
 cavitas annotate --atom-text '{"sites": [12, 40]}' --text '[{"text": "CO2", "sites": [104, 105, 106]}]'
@@ -158,7 +255,7 @@ cavitas signoff --decision accept --note "H positions fine" --out signoff.json  
 cavitas check            # the app refuses, naming `cavitas check PATH`, which needs the Python package
 ```
 
-## Any message, and the other cavitas
+### Any message, and the other cavitas
 
 Any message can also be sent by name: a `view.*`, `selection.*`, `checks.*` or `signoff.*` message goes to a pane,
 any other to the app.
@@ -177,7 +274,7 @@ or an agent, is made on the other. `cavitas link` says what the app is linked to
 link, and `cavitas sessions` lists the links with each cloud's Workspaces, linked Macs and jobs (on a server with no
 app, the cloud cavitas running there).
 
-## Messages
+### Messages
 
 The routes are `app` (the window) and `call` (one pane). Every message:
 
@@ -213,9 +310,13 @@ The routes are `app` (the window) and `call` (one pane). Every message:
 `watch` prints the events `selection.changed` (the person's picks), `frame.changed` (a move to another frame) and, in
 the app, `tab.changed` (a tab opened, closed or moved), each naming its pane.
 
-## Good habits
+### Good habits
 
 - Read `viewing` (or `state`) before acting, and again after anything the person may have changed.
 - Prefer one `set` with every keyword over many calls: it is checked and applied as one.
 - When the person asks "which atoms", read `selection`; never guess from a screenshot.
 - Say what you changed. They can see it happen, and they should not have to wonder why.
+
+## Where to read more
+
+Every page of https://cavitas.app is also Markdown at its address plus `.md`; https://cavitas.app/llms.txt lists them. Start with https://cavitas.app/docs/quickstart.md, https://cavitas.app/docs/agent.md (every shell verb with every flag, its JSON, and the page handle), https://cavitas.app/docs/reference.md (its Public API section defines every Python name, method and property), https://cavitas.app/docs/python-keywords.md (every keyword), https://cavitas.app/docs/cavities.md and https://cavitas.app/docs/figures.md.

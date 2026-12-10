@@ -193,6 +193,13 @@ export function SceneTab() {
             />
           </div>
         </Row>
+        <Row settingKey="showBackground">
+          <Toggle
+            checked={settings.showBackground}
+            onChange={(showBackground) => patch({ showBackground })}
+            ariaLabel="Paint the background"
+          />
+        </Row>
         {/* The range runs to 10 rather than to 1 because the setting is a fog
             density, not a distance: every layer is veiled a little more than the
             one in front of it, and how much more is what this asks. The working
@@ -244,6 +251,13 @@ export function SceneTab() {
             ariaLabel="Show the controls only on hover"
           />
         </Row>
+        <Row settingKey="frameBesidePanel">
+          <Toggle
+            checked={settings.frameBesidePanel}
+            onChange={(frameBesidePanel) => patch({ frameBesidePanel })}
+            ariaLabel="Frame the scene beside the open panel"
+          />
+        </Row>
       </Fold>
 
       {/* The caption is edited by clicking it, which is the fastest way to it
@@ -267,7 +281,6 @@ export function SceneTab() {
         <div data-python="title"><TextField
           value={title}
           onChange={setTitle}
-          placeholder="Untitled scene"
           ariaLabel="Scene title"
         /></div>
         <Note>It is drawn on the scene, so a capture carries it.</Note>

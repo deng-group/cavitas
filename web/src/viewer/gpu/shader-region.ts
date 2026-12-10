@@ -3,7 +3,7 @@ import { RESOLVE_COMMON, RESOLVE_COMPUTE, RESOLVE_FILL } from "./surface-resolve
 import { SURFACE_TRAVERSAL, SURFACE_OUTPUT, SURFACE_BRICKS } from "./shader-surface";
 /** The WebGL region march, on the drawer's linear depth scale. Explicit LOD keeps divergent rays legal. */
 import { FRAME_GROUP, VIEW } from "./shader-common";
-import { CREASE_WGSL, CREASE_REACH, CUBIC_WGSL, CUBIC_SLOPE_WGSL, OCCLUSION_WGSL, OCCLUSION_DARKEN, OCCLUSION_VEIL, RIM_POWER, RIM_VEIL, SECTION_LIGHTEN } from "../surface-shading";
+import { CREASE_WGSL, CREASE_REACH, CUBIC_WGSL, CUBIC_SLOPE_WGSL, OCCLUSION_WGSL, OCCLUSION_DARKEN, OCCLUSION_VEIL, OUTLINE_SHADE, RIM_POWER, RIM_VEIL, SECTION_LIGHTEN } from "../surface-shading";
 export const REGION_BASE = FRAME_GROUP + RESOLVE_COMMON + /* wgsl */ `
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> group: Group;
@@ -166,7 +166,7 @@ fn shade(hit: Hit) -> vec4f {
   // How enclosed the wall is (surface-shading.ts), and how far it turns from the eye: a tunnel's inside reads darker, a rim denser.
   var enclosed=0.0; var rim=0.0; var ink=0.0;
   let pixelWorld=select(-hit.view.z,1.0,frame.projection[3][3]>0.5)*(2.0/frame.size.y)/frame.projection[1][1];
-  let lineColour=select(hit.colour.rgb*0.45,region.lineColour,region.ownColour>0.5);
+  let lineColour=select(hit.colour.rgb*${OUTLINE_SHADE.toFixed(2)},region.lineColour,region.ownColour>0.5);
   if(!hit.entry){
    let slope=(transpose(region.toFrac)*vec4f(fieldSlope(hit.f),0)).xyz;
    var normal=-hit.dir;

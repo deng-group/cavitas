@@ -1,18 +1,62 @@
 import type { WebGLRenderer } from "three";
 
+/** The most device pixels per CSS pixel a host may ask a canvas for. */
+const HOST_DENSITY_MAX = 8;
+
+let hostDensity: number | null = null;
+const hostDensityWatchers = new Set<() => void>();
+
+/**
+ * The density a host page asks every canvas of this page to draw at, or null to give the choice back.
+ *
+ * A board that zooms in enlarges the frame holding this page with a CSS transform, which the page cannot see: its
+ * window keeps its size and its `devicePixelRatio`, and the browser stretches the canvas's pixels to the enlarged box,
+ * so the viewer turns blurred. The board knows the density the frame is shown at and says so (`{board: "density"}`,
+ * `static/player.ts`); every page canvas is fitted to it at once, and to its own choice again when the host sends null.
+ */
+export function setHostDensity(density: number | null): void {
+  const next = typeof density === "number" && Number.isFinite(density) && density > 0 ? Math.min(density, HOST_DENSITY_MAX) : null;
+  if (next === hostDensity) return;
+  hostDensity = next;
+  for (const watcher of hostDensityWatchers) watcher();
+}
+
+/** Run `watcher` whenever the host's density changes; returns the way to stop. */
+export function whenHostDensityChanges(watcher: () => void): () => void {
+  hostDensityWatchers.add(watcher);
+  return () => hostDensityWatchers.delete(watcher);
+}
+
 /**
  * How many device pixels a canvas draws per CSS pixel.
  *
  * Past two, a denser buffer costs its whole area in fill and shows nothing an
  * eye can find in a molecule; and a canvas holding a small part of the screen,
  * as each of four panes does, is drawn at one and a half. A saved picture asks
- * for its own resolution and is not drawn through this.
+ * for its own resolution and is not drawn through this. A host that enlarges
+ * the page (`setHostDensity`) decides instead, since the screen then shows
+ * more of the canvas's pixels than the page's own size suggests.
  */
 export function drawingRatio(width: number, height: number): number {
+  if (hostDensity !== null) return hostDensity;
   const device = window.devicePixelRatio || 1;
   const screenArea = (window.screen?.width || width) * (window.screen?.height || height);
   const small = width * height < 0.5 * screenArea;
   return Math.min(device, small ? 1.5 : 2);
+}
+
+/**
+ * The device pixels a viewer's picture spans: its own canvas's buffer, or, for a pane of a split page (`paneRatio` not
+ * null), the pane's box in CSS pixels at the density its page's canvas draws at (`gl/shared.ts`), which is the one
+ * `drawingRatio` gives a lone viewer of the largest pane's size, the host's when it sets one, lowered where the
+ * browser's buffer would not hold it (`sizeWithinBuffer`). A pane's own canvas is only what it is laid out by, one
+ * buffer pixel per CSS pixel; WebGPU drew a split's panes at that size, at one device pixel per CSS pixel on a
+ * density-2 screen and under any host density. *(user, 2026-12-10: "the split view cavitas viewer seems to be provided
+ * too low resolution")*
+ */
+export function drawnPixels(canvas: { width: number; height: number }, paneRatio: number | null): { width: number; height: number } {
+  if (paneRatio === null) return { width: canvas.width, height: canvas.height };
+  return { width: Math.max(1, Math.round(canvas.width * paneRatio)), height: Math.max(1, Math.round(canvas.height * paneRatio)) };
 }
 
 /**

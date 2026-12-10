@@ -317,9 +317,18 @@ export class MarkerBatch implements ShapeLayer {
   private shared: Partial<SceneUniforms> = {};
   private readonly given = new Map<string, unknown>();
   private blend = false;
+  /** A pass loop's factor over every marker's own strength (`viewer/pass-fade.ts`); 1 when no pass is fading. */
+  private dimmed = 1;
 
   constructor() {
     this.root.add(this.badges.root);
+  }
+
+  /** Lay a pass loop's fade over every marker: their rows are written again at the next flush. */
+  dim(value: number): void {
+    if (value === this.dimmed) return;
+    this.dimmed = value;
+    this.flush();
   }
 
   /** The markers' materials and the badges': a scene-wide uniform (the frames' weights, the haze) reaches both. */
@@ -367,7 +376,7 @@ export class MarkerBatch implements ShapeLayer {
     for (const held of this.held) {
       const { x, y, z } = held.handle.root.position;
       const [wx, wy, wz, grow, strength] = held.written;
-      if (x !== wx || y !== wy || z !== wz || held.grow !== grow || held.strength !== strength) moved.add(held);
+      if (x !== wx || y !== wy || z !== wz || held.grow !== grow || held.strength * this.dimmed !== strength) moved.add(held);
     }
     if (!moved.size) return;
     for (const style of this.styles) {
@@ -382,7 +391,7 @@ export class MarkerBatch implements ShapeLayer {
         texels[base + 2] = shell.center[1] + y;
         texels[base + 3] = shell.center[2] + z;
         texels[base + 4] = shell.radius + held.grow;
-        texels[base + 8] = held.strength;
+        texels[base + 8] = held.strength * this.dimmed;
         touched = true;
       });
       if (touched) texture.needsUpdate = true;
@@ -392,7 +401,7 @@ export class MarkerBatch implements ShapeLayer {
 
   private wrote(held: Held): void {
     const { x, y, z } = held.handle.root.position;
-    held.written = [x, y, z, held.grow, held.strength];
+    held.written = [x, y, z, held.grow, held.strength * this.dimmed];
   }
 
   private rebuild(): void {
@@ -424,7 +433,7 @@ export class MarkerBatch implements ShapeLayer {
             offset: [row.center[0] + x, row.center[1] + y, row.center[2] + z] as const,
             radius: row.radius + held.grow,
             color: packed(row.color),
-            alpha: held.strength,
+            alpha: held.strength * this.dimmed,
           };
         }),
         material,

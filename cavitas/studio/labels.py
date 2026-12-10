@@ -7,8 +7,14 @@
     text={"CO$_2$": {"sites": "guest", "leader": False}}       # text to its atoms and options
     text=[{"text": "A", "sites": [0, 1]}, {"text": "A", "sites": [5]}]   # a list repeats a text
     text=True                                                   # every part, by its name
+    text={"CO$_2$": {"sites": "guest", "callout": True}}       # a callout: out on a leader, placed live too
+    text={"site": {"point": (4.1, 7.3, 2.0)}}                  # a callout to a point, cartesian angstrom
+    text={"centre": {"fractional": (0.5, 0.5, 0.5)}}           # a callout to a point in fractions of the cell
+    text={"LC": {"cavity": "A1"}}                               # a callout to a cavity's marker
 
-Sites are what ``arrows=`` takes: indices, an element or a part name.
+Sites are what ``arrows=`` takes: indices, an element or a part name. A
+label may name a point or a cavity in place of atoms (:data:`TARGETS`); such a
+label is always a callout, since nothing is drawn there to stand beside.
 ``web/src/viewer/labels.ts`` places each label in the emptiest space beside its
 group, after the arrows; ``docs/labels.md`` is the guide.
 
@@ -41,7 +47,11 @@ DEFAULTS: dict[str, Any] = {
     "margin": 4.0,
     "leader": True,
     "at": None,
+    "callout": False,
 }
+
+#: What a label may name in place of ``sites``: a point in cartesian angstrom, a point in fractions of the cell, or a cavity by its label.
+TARGETS = ("point", "fractional", "cavity")
 
 #: The border keys every kind of text takes beside its own.
 HALO = ("halo", "halo_width")
@@ -118,19 +128,30 @@ def label_specs(value: Any, document: Mapping[str, Any]) -> list[dict[str, Any]]
 
 
 def _spec(entry: Mapping[str, Any], document: Mapping[str, Any]) -> dict[str, Any]:
-    unknown = sorted(set(entry) - {"text", "sites", *DEFAULTS, *HALO})
+    unknown = sorted(set(entry) - {"text", "sites", *TARGETS, *DEFAULTS, *HALO})
     if unknown:
-        raise ValueError(f"text= takes text, sites, {', '.join(DEFAULTS)} and {', '.join(HALO)}; not {', '.join(unknown)}")
+        raise ValueError(f"text= takes text, sites, {', '.join(TARGETS)}, {', '.join(DEFAULTS)} and {', '.join(HALO)}; not {', '.join(unknown)}")
     text = entry.get("text")
     if not isinstance(text, str) or not text.strip():
         raise ValueError(f"a label's text is the words to set; not {text!r}")
-    if "sites" not in entry:
-        raise ValueError(f"label {text!r} names no atoms; give sites= as indices, an element or a part name")
-    sites = _sites(entry["sites"], document)
-    if sites == "auto":
-        raise ValueError(f"label {text!r} needs named atoms; give sites= as indices, an element or a part name")
+    named = []
+    for key in ("sites", *TARGETS):
+        if key in entry:
+            named.append(key)
+    if not named:
+        raise ValueError(f"label {text!r} names no atoms; give sites= as indices, an element or a part name, or point=, fractional= or cavity=")
+    if len(named) > 1:
+        raise ValueError(f"label {text!r} names {' and '.join(named)}; give one of them")
+    target = None
+    if named[0] == "sites":
+        sites = _sites(entry["sites"], document)
+        if sites == "auto":
+            raise ValueError(f"label {text!r} needs named atoms; give sites= as indices, an element or a part name")
+    else:
+        sites = []
+        target = _target(named[0], entry[named[0]], document, text)
     halo = halo_fields(entry, f"label {text!r}")
-    spec = {**DEFAULTS, **{key: value for key, value in entry.items() if key not in HALO}}
+    spec = {**DEFAULTS, **{key: value for key, value in entry.items() if key not in HALO and key not in TARGETS}}
     for key, zero in (("size", False), ("margin", True)):
         number = spec[key]
         if not isinstance(number, (int, float)) or isinstance(number, bool) or not math.isfinite(number) or number < 0 or (number == 0 and not zero):
@@ -140,13 +161,46 @@ def _spec(entry: Mapping[str, Any], document: Mapping[str, Any]) -> dict[str, An
         raise ValueError(f"text color= is a CSS colour such as '#d1495b', or None; not {spec['color']!r}")
     if not isinstance(spec["leader"], bool):
         raise ValueError(f"text leader= is True or False; not {spec['leader']!r}")
+    if not isinstance(spec["callout"], bool):
+        raise ValueError(f"text callout= is True or False; not {spec['callout']!r}")
+    if target is not None:
+        if entry.get("callout") is False:
+            raise ValueError(f"label {text!r} names a {named[0]}, where nothing is drawn to stand beside, so it is always a callout; give sites= for a label beside atoms")
+        spec["callout"] = True
     at = spec["at"]
     if at is not None:
         numbers = list(at) if isinstance(at, (list, tuple)) else []
         if len(numbers) != 2 or not all(isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) for n in numbers):
             raise ValueError(f"text at= is [right, up] angstrom from the group's centre, or None; not {at!r}")
         at = [float(n) for n in numbers]
-    return {**spec, "text": text, "sites": sites, "at": at, "runs": label_runs(text), **halo}
+    return {**spec, "text": text, "sites": sites, "at": at, "runs": label_runs(text), **halo, **({"target": target} if target else {})}
+
+
+def _target(kind: str, value: Any, document: Mapping[str, Any], text: str) -> dict[str, Any]:
+    """The document's ``target`` for a label naming a point or a cavity: ``{"point": [x, y, z]}`` in cartesian angstrom, or ``{"cavity": label}``."""
+    if kind == "cavity":
+        labels = []
+        for cavity in document.get("cavities") or ():
+            labels.append(cavity.get("label"))
+        if not labels:
+            raise ValueError(f"label {text!r} names cavity {value!r}, and this scene carries no cavity markers; draw a structure whose cavities cavitas finds, or give point=")
+        if value not in labels:
+            raise ValueError(f"label {text!r} names cavity {value!r}, which this scene does not have; it has {', '.join(map(str, labels))}")
+        return {"cavity": value}
+    numbers = list(value) if not isinstance(value, (str, Mapping)) and hasattr(value, "__iter__") else []
+    if len(numbers) != 3 or not all(_number(number) for number in numbers):
+        meaning = "x, y, z in angstrom" if kind == "point" else "a, b, c in fractions of the cell"
+        raise ValueError(f"label {text!r} {kind}= is three numbers, {meaning}; not {value!r}")
+    numbers = [float(number) for number in numbers]
+    if kind == "point":
+        return {"point": numbers}
+    matrix = (document.get("lattice") or {}).get("matrix")
+    if not matrix:
+        raise ValueError(f"label {text!r} fractional= needs the scene's cell, and this scene has none; give point= in cartesian angstrom")
+    cartesian = []
+    for axis in range(3):
+        cartesian.append(sum(numbers[row] * float(matrix[row][axis]) for row in range(3)))
+    return {"point": cartesian}
 
 
 def label_runs(text: str) -> list[dict[str, Any]]:

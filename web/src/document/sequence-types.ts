@@ -1,5 +1,6 @@
 import type { Vec3, CellIndex, RegionGridDocument, SceneDocument, AtomRadii } from "../types";
 import type { StreamDocument } from "../state/stream-types";
+import type { LoopDocument } from "../state/pass-loop";
 
 /**
  * The camera a caller asked the scene to open at, in the panel's own numbers.
@@ -13,6 +14,11 @@ export interface CameraRequest {
   angles?: Vec3;
   offset?: Vec3;
   zoom?: number;
+  /**
+   * Python's `length_scale`: CSS pixels one ångström is drawn across at the rotation centre, in place of `zoom`, so
+   * the scene opens at that scale whatever the canvas and the structure (`gl/camera-math.ts` `distanceForScale`).
+   */
+  scale?: number;
   /** Python's `camera_view`: the direction the scene opens looking down, before any `angles`. */
   view?: "x" | "y" | "z" | "iso";
   /** Python's `camera_fit`: frame everything drawn, or only the central cell. */
@@ -80,6 +86,11 @@ export interface FramesDocument {
    * that built it rather than in a button nobody pressed twice.
    */
   mode?: "once" | "loop" | "ping-pong";
+  /**
+   * The loop played as passes: a fade in on the first frame, a rest, one glide to the last frame, a hold, a fade out,
+   * and the next pass's settings applied while faded (`state/pass-loop.ts`). Absent is the plain loop.
+   */
+  loop?: LoopDocument;
   /**
    * Whether anything but a guest moves across the sequence.
    *

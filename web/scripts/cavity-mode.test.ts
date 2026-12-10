@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { documentRung, regroup } from "../src/state/grouping";
 import type { CavityDocument, SceneDocument } from "../src/types";
 import { SettingsSchema } from "../src/settings/schema";
 import { admitted } from "../src/viewer/shapes";
@@ -7,6 +9,8 @@ import { Mesh } from "three";
 import { fieldOf, RegionStage } from "../src/viewer/gl/region-layer";
 import { RegionOutlinePass } from "../src/viewer/gl/region-outline";
 import { cavitiesOnFrame, pendingTrack } from "../src/state/cavity-track";
+import { cavityPaint } from "../src/viewer/cavity-paint";
+import { legibleWindow, scaleColor } from "../src/lib/size-color";
 
 /** One cavity holding two maxima (A1 leads, A2 does not) and a second cavity of one maximum (B1). */
 const cavity = (label: string, radius: number, group: number, lead: boolean): CavityDocument => ({
@@ -95,6 +99,102 @@ it("a cached prefix draws known cavities and holds them, regions included, on th
   const volume = regionVolume(prefix, SettingsSchema.parse({ showCavities: true, cavityMode: "regions" }))!;
   expect(volume.frames).toHaveLength(48);
   expect(volume.frames.every((frame) => frame?.grid === grid)).toBe(true);
+});
+
+describe("a region's colour", () => {
+  /** Three regions led by cavities of 2.27, 1.92 and 1.89 Å, the free radii of an aluminium formate cell's three families. */
+  const three = {
+    lattice: document.lattice,
+    cavities: [cavity("A1", 2.27, 0, true), cavity("B1", 1.92, 1, true), cavity("C1", 1.89, 2, true)],
+    cavityRegions: { reason: null, grid, regions: ["A1", "B1", "C1"].map((label) => ({ label, members: [label], color: "#336699", volume: 1 })) },
+  } as unknown as SceneDocument;
+  const regions = { showCavities: true, cavityMode: "regions" as const, background: "#ffffff" };
+  const tones = (more: Record<string, unknown>, scene: SceneDocument = three) =>
+    regionVolume(scene, SettingsSchema.parse({ ...regions, ...more }))!.frames[0]!.colors;
+
+  it("is its lead cavity's colour under the scheme chosen, as the cavity's badge is", () => {
+    const settings = SettingsSchema.parse({ ...regions, cavityColorBy: "size" });
+    expect(tones({ cavityColorBy: "size" })).toEqual(three.cavities.map((one) => cavityPaint(three, settings).colorOf(one)));
+    expect(tones({})).toEqual(["#888888", "#888888", "#888888"]);
+  });
+
+  it("follows the scale and the spacing chosen", () => {
+    expect(tones({ cavityColorBy: "size", cavityColorScale: "plasma" })).not.toEqual(tones({ cavityColorBy: "size" }));
+    expect(tones({ cavityColorBy: "size", cavitySizeSpacing: "rank" })).not.toEqual(tones({ cavityColorBy: "size" }));
+  });
+
+  it("takes the scale's two ends and its middle for three sizes spaced by rank", () => {
+    const [large, middle, small] = tones({ cavityColorBy: "size", cavityColorScale: "plasma", cavitySizeSpacing: "rank" });
+    const [from, to] = legibleWindow("plasma", "#ffffff");
+    expect([small, middle, large]).toEqual([scaleColor("plasma", from), scaleColor("plasma", (from + to) / 2), scaleColor("plasma", to)]);
+  });
+
+  it("keeps a colour or a hiding set for the cavity on the Cavities tab", () => {
+    const volume = regionVolume(three, SettingsSchema.parse({ ...regions, cavityColorBy: "size" }), [],
+      { A1: { color: "#123456" }, B1: { hidden: true }, C1: { opacity: 0.8 } })!;
+    expect(volume.frames[0]!.colors.slice(0, 2)).toEqual(["#123456", null]);
+    expect(volume.frames[0]!.opacities![2]).toBe(0.8);
+  });
+
+  it("is drawn at the cavity opacity", () => {
+    const opacities = (cavityOpacity: number) =>
+      regionVolume(three, SettingsSchema.parse({ ...regions, cavityOpacity }))!.frames[0]!.opacities;
+    expect(opacities(0.35)).toEqual([0.35, 0.35, 0.35]);
+    expect(opacities(0.45)).toEqual([0.45, 0.45, 0.45]);
+  });
+
+  it("keeps its own colour when no cavity of the scene leads it", () => {
+    const orphan = { ...three, cavities: [] } as unknown as SceneDocument;
+    expect(tones({ cavityColorBy: "size" }, orphan)).toEqual(["#336699", "#336699", "#336699"]);
+  });
+
+  it("follows each frame's cavities in a followed sequence", () => {
+    const tracked = { reference: 0, pending: false, policy: { linkOverlap: 0.3, version: 1, digest: "test" },
+      labels: ["A1", "C1"], homes: {}, frames: [[
+        { label: "A1", cartesian: [0, 0, 0], fractional: [0, 0, 0], radius: 2.27, boundaryImages: [], event: "carried", source: [] },
+        { label: "C1", cartesian: [0, 0, 0], fractional: [0, 0, 0], radius: 1.89, boundaryImages: [], event: "carried", source: [] },
+      ]], regions: [{ grid, labels: ["A1", "C1"] }] };
+    const run = { ...three, frames: { count: 1, cavityTrack: tracked } } as unknown as SceneDocument;
+    const [large, small] = regionVolume(run, SettingsSchema.parse({ ...regions, cavityColorBy: "size" }))!.frames[0]!.colors;
+    expect(large).not.toEqual(small);
+  });
+});
+
+describe("a region's colour after the page regroups its cavities", () => {
+  /**
+   * The cavities and region records of an exported aluminium formate cell (frame 8 of the CO2 hop band) as Python wrote
+   * them: labels A2, A1, B1, B2, C4, C3, C1, C2 from the cavity search, while the rung the page opens on (index 4)
+   * labels the same cavities A1 to H1, so every region's label named another cavity or none once the page had regrouped.
+   */
+  const exported = JSON.parse(readFileSync(new URL("./regions-regrouped.fixture.json", import.meta.url), "utf8"));
+  const scene = {
+    lattice: document.lattice,
+    cavities: exported.cavities,
+    cavityRegions: { reason: null, grid, regions: exported.regions },
+    grouping: exported.grouping,
+    guests: [],
+  } as unknown as SceneDocument;
+  const opened = regroup(scene, documentRung(scene)).document;
+  const settings = SettingsSchema.parse({ showCavities: true, cavityMode: "regions", background: "#ffffff",
+    cavityColorBy: "size", cavityColorScale: "plasma", cavitySizeSpacing: "rank" });
+
+  it("renames each region with its lead cavity", () => {
+    expect(opened.cavities.map((cavity) => cavity.label)).toEqual(["A1", "B1", "C1", "D1", "E1", "F1", "G1", "H1"]);
+    expect(opened.cavityRegions!.regions.map((region) => region.label)).toEqual(["A1", "B1", "C1", "D1", "E1", "F1", "G1", "H1"]);
+  });
+
+  it("paints each region in its own cavity's size colour, as the badges are", () => {
+    const paint = cavityPaint(opened, settings);
+    const expected = exported.regions.map((region: { label: string }) =>
+      paint.colorOf(opened.cavities[exported.cavities.findIndex((cavity: { label: string }) => cavity.label === region.label)]));
+    expect(regionVolume(opened, settings)!.frames[0]!.colors).toEqual(expected);
+    expect(new Set(expected).size).toBeGreaterThan(2);
+  });
+
+  it("lets an override filed under the new label reach the region", () => {
+    const volume = regionVolume(opened, settings, [], { E1: { color: "#123456" } })!;
+    expect(volume.frames[0]!.colors[4]).toBe("#123456");
+  });
 });
 
 describe("the regions' and channels' outline", () => {

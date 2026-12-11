@@ -13,8 +13,8 @@ from typing import Any
 
 #: Figure settings that are resolved against the structure or rebuild the scene, and so are not cycled pass by pass.
 NOT_CYCLED = ("window", "cut", "repeat")
-#: Settings outside the figure scope that still only say what is drawn, so a pass may cycle them: the cavity names, which belong with the cavity display a pass switches to.
-ALSO_CYCLED = ("label_cavities",)
+#: Settings outside the figure scope that still only say what is drawn, so a pass may cycle them: the cavity names and the cavity display's opacity, which belong with the cavity display a pass switches to.
+ALSO_CYCLED = ("label_cavities", "cavity_opacity")
 
 
 def _seconds(name: str, value: Any) -> float:

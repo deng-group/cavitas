@@ -16,7 +16,7 @@
 | `loop_rest` | `None` | Seconds, at least 0: one number for both ends, or `(first, last)` |
 | `loop_fade` | `None` | Seconds, at least 0 |
 | `loop_ease` | `False` | `True` or `False` |
-| `loop_cycle` | `None` | A list of dicts of figure-setting keywords (`show_cavities`, `cavity_mode`, `show_polyhedra`, ...) and `label_cavities`, one applied a pass |
+| `loop_cycle` | `None` | A list of dicts of figure-setting keywords (`show_cavities`, `cavity_mode`, `show_polyhedra`, ...), `label_cavities` and `cavity_opacity`, one applied a pass |
 
 One pass, in milliseconds, for `count` frames at the rate on the rate control (`fps`):
 
@@ -30,7 +30,7 @@ One pass, in milliseconds, for `count` frames at the rate on the rate control (`
 
 - The glide's playhead is a real number: `(count - 1) * s(t)`, with `s` smoothstep when eased and the identity otherwise. Each display frame draws the picture at that number through the same `between` the constant-rate clock draws through (`drawBetween`, the curve of `viewer/glide.ts`), and moves the store's frame when it crosses a whole one. The curve's position and velocity are continuous in the playhead, and the playhead is smooth in time, so the velocity on screen is continuous through every frame and zero at both ends of an eased glide. Programmed steps from outside (`setFrame`, which lands each frame as an eased discrete step) are not how a loop is played.
 - The fade is a factor over what the settings draw, never a setting: the guests' group alpha and edge alpha, the regions' and channels' fade (`RegionStage.dim`), and the sphere markers' row alpha (`MarkerBatch.dim`). The panel's sliders do not move. While the factor is below 1, a cavity display that arrives or leaves does so at once: the factor is what reveals it.
-- A pass's `cycle` settings are applied at its start, after the factor has gone to 0, through the store's `patch`. The first pass of a fresh play applies the first entry. Only figure settings may be cycled: they say what is drawn, are not remembered on the device and do not reach other viewers. `window`, `cut` and `repeat` are refused, being resolved against the structure or rebuilding it.
+- A pass's `cycle` settings are applied at its start, after the factor has gone to 0, through the store's `patch`. The first pass of a fresh play applies the first entry. Only figure settings, the cavity names and the cavity opacity may be cycled (each pass can show its cavity display at its own opacity, e.g. light regions and solid channels; user, 2026-12-11: "make transparency 0 for channel. and increase the transparency of the filled type"): they say what is drawn, are not remembered on the device and do not reach other viewers. `window`, `cut` and `repeat` are refused, being resolved against the structure or rebuilding it.
 - Pressing pause stops the clock where it stands and draws the guests and the cavity display whole. Pressing play goes on from where the loop stood; if the hand moved the playhead meanwhile, the pass goes on from that frame (the start of the pass on the first frame, the start of the hold on the last, inside the glide otherwise).
 - Under reduced motion there is no fade and no ease; the rests and the cycle remain, being content rather than motion, and the frames cut as every sequence does there.
 - A tab that comes back after a second or more resumes the pass where it stood.

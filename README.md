@@ -28,9 +28,9 @@ CIF (with symmetry), mmCIF, POSCAR/CONTCAR, XDATCAR, XYZ and extended XYZ, PDB, 
 
 ## Cavities
 
-Cavitas finds the empty cavities of a porous framework and draws them three ways: a sphere at each cavity's widest point, the region of space each cavity owns, or the channels left between them. Below, an NEB band of a CO2 crossing from one cavity of aluminium formate to the next plays with its cavities as filled regions and then as channels, beside the panel plotting the band's energy at each frame.
+Cavitas finds the empty cavities of a porous framework and draws them three ways: a sphere at each cavity's widest point, the region of space each cavity owns, or the channels left between them. Below, an NEB band of a CO2 crossing from one cavity of aluminium formate to the next plays with its cavities as light filled regions, then as solid channels, then not drawn, beside the panel plotting the band's energy at each frame.
 
-<p align="center"><img src="https://cavitas.app/assets/hero-loop.gif" alt="A CO2 molecule moving between two cavities of a porous framework in cavitas, the cavities shown as filled regions and then as channels, beside the panel plotting the band's energy at each frame"></p>
+<p align="center"><img src="https://cavitas.app/assets/cavity-loop.gif" alt="A CO2 molecule moving between two cavities of a porous framework in cavitas, the cavities shown as light filled regions, then as solid channels, then hidden, beside the panel plotting the band's energy at each frame"></p>
 
 ```python
 band = cavitas.View(cavitas.Trajectory.read("band.extxyz"), cavity_mode="regions", panel_place="properties")

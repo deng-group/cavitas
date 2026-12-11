@@ -2,7 +2,7 @@
 
 <p align="center"><a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/v/cavitas" alt="PyPI version"></a> <a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/pyversions/cavitas" alt="Python versions"></a> <img src="https://img.shields.io/pypi/l/cavitas" alt="License"></p>
 
-<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/million-fly.gif" width="640" alt="1,107,392 atoms of aluminium formate in cavitas, the camera flying from the whole 25 nm cube in to single atoms and back"></a></p>
+<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/million-fly.gif" width="100%" alt="1,107,392 atoms of aluminium formate in cavitas, the camera flying from the whole 25 nm cube in to single atoms and back"></a></p>
 
 <p align="center"><sub>1,107,392 atoms, from the whole cube to single atoms. The same engine draws more than a million atoms at 60 frames a second on a MacBook with an M1 chip.</sub></p>
 

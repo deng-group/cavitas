@@ -2,7 +2,7 @@
 
 <p align="center"><a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/v/cavitas" alt="PyPI version"></a> <a href="https://pypi.org/project/cavitas/"><img src="https://img.shields.io/pypi/pyversions/cavitas" alt="Python versions"></a> <img src="https://img.shields.io/pypi/l/cavitas" alt="License"></p>
 
-<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/md-loop.gif" alt="A 300 K MD run of six CO2 molecules in aluminium formate playing in cavitas, one CO2 at the centre of the cell, with the viewer's buttons and panel"></a></p>
+<p align="center"><a href="https://cavitas.app"><img src="https://cavitas.app/assets/band-loop.gif" alt="An NEB band of one CO2 molecule crossing a cell of aluminium formate, played in cavitas with the viewer's buttons and the panel plotting the band's energy at each frame"></a></p>
 
 # Cavitas
 

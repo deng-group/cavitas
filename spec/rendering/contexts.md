@@ -24,7 +24,13 @@
 - **A view at rest holds no more than its picture** (`viewer/gpu/drawer-rest.ts`): 3 s after its last frame it gives back
   the frame's targets, the regions' and effects' layers and the canvas's spare textures; the next frame makes them again.
   A quick scene is drawn once more for the canvas to let go of its spares; one with a density, far cells or a points
-  scene is not.
+  scene is not. That frame is drawn 0.4 s after the last, while the card's driver still holds what a frame takes: drawn at
+  3 s, a million atoms took 200 MB again for a second (2026-12-27, Apple M1). A large standing scene's positions go too, and
+  are sent again from the scene's column by the next frame, which then comes about 18 ms later (50 ms for 32 at a million
+  atoms). What was destroyed is freed at a submission that holds some work; an empty one left it in most runs.
+- **What a scene sends the card goes 2 MB at a time** where the frame may wait for it (`patient`, a lone viewer): the browser
+  keeps the shared memory of its largest burst for the life of the page, 36 MB in the two processes at a million atoms
+  (`gpu/drawer-resources.ts` `send`). A picture that cannot wait has the rest sent at once (`sendNow`).
 - **The page holds each thing about an atom once** (2026-12-27: "keep pushing for cavitas memory reduction ... do not
   damage fps"). What is kept is the scene's own columns; what repeats them is read from them or made when it is asked for:
   - A standing scene's position texture is read from the scene's coordinates (`Positions.stand`, `gl/packed-textures.ts`

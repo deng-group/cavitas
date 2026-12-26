@@ -10,6 +10,7 @@
  */
 import { coverageListOf } from "../gl/instances";
 import type { DataTexture } from "three";
+import type { DrawerContext } from "./drawer-context";
 import { inverseOf } from "./row-store-encode";
 import { BASE, positionsAt } from "./shader-common";
 import { LIGHTING } from "./shader-draw";
@@ -64,20 +65,19 @@ const AS_THEY_ARE = {};
  * The coverage mesh's list of rows on the card, as u32 indices, made once a list; with `stored`, the row store's order of
  * the rows (`gpu/row-store.ts`), each index renumbered to its row's place there, the list's own order kept.
  */
-export function coverListBuffer(device: GPUDevice, rows: DataTexture, stored: Uint32Array | null = null): GPUBuffer | null {
+export function coverListBuffer({ device, sendWords }: Pick<DrawerContext, "device" | "sendWords">, rows: DataTexture, stored: Uint32Array | null = null): GPUBuffer | null {
   const covering = coverageListOf(rows);
   if (!covering) return null;
   const key = stored ?? AS_THEY_ARE;
   let made = lists.get(covering.order);
   if (!made) lists.set(covering.order, (made = new WeakMap()));
-  let buffer = made.get(key);
-  if (!buffer) {
-    const list = covering.list(), places = stored && inverseOf(stored);
-    const indices = new Uint32Array(Math.max(4, list.length));
-    for (let at = 0; at < list.length; at += 1) indices[at] = places ? places[list[at]] : list[at];
-    buffer = device.createBuffer({ label: "coverage list", size: indices.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(buffer, 0, indices);
-    made.set(key, buffer);
-  }
+  const held = made.get(key);
+  if (held) return held;
+  const list = covering.list(), places = stored && inverseOf(stored);
+  const indices = new Uint32Array(Math.max(4, list.length));
+  for (let at = 0; at < list.length; at += 1) indices[at] = places ? places[list[at]] : list[at];
+  const buffer: GPUBuffer = device.createBuffer({ label: "coverage list", size: indices.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  sendWords(buffer, indices, () => true);
+  made.set(key, buffer);
   return buffer;
 }

@@ -3,7 +3,8 @@ import { copiesOf } from "./copy-rows";
 import { decoderFor, unpackerFor } from "./unpack";
 import { isStaging, stagedUploads, takeStaged } from "./stage-upload";
 import { columnOf, columnTexels, type Packed } from "../gl/packed-textures";
-import type { BufferGeometry, ShaderMaterial, Texture } from "three";
+import type { BufferGeometry, DataTexture, ShaderMaterial, Texture } from "three";
+import { coverListBuffer } from "./coverage";
 
 import { BLOCK, FRAME_BYTES, GROUP_BYTES, GROUP_SIZE, VERTEX_FLOATS } from "./shaders";
 import { Item, SLOTS, Kept, Held, Uniforms, DrawerContext } from "./drawer-context";
@@ -63,7 +64,7 @@ export function drawerResources(ctx: DrawerContext) {
   const POSITION_BYTES = 16 * POINTS_FROM_SITES;
 
   /** A row or position texture whose buffer is being filled in pages still, and when it will be done; a frame falls back to WebGL until they are on the card. */
-  const uploading = new Map<Texture, Promise<void>>();
+  const uploading = new Map<object, Promise<void>>();
 
   const writtenOf = (texture: Texture): number => (texture.userData.written as number | undefined) ?? 0;
 
@@ -75,6 +76,51 @@ export function drawerResources(ctx: DrawerContext) {
   let aboard = 0;
   /** The rows sent a drain at a time, one texture after another, so that together they hold no more than one drain. */
   let draining: Promise<void> = Promise.resolve();
+
+  /**
+   * Bytes a frame that may wait sends before the queue drains. The browser keeps the shared memory of its largest burst for
+   * as long as the page lives: a million atoms sent at once left 23 MB of it (Chrome 159, 2026-12-27).
+   */
+  const STEP_BYTES = 2 << 20;
+  /** What is on its way a step at a time: what `sendNow` finishes. */
+  const steps = new Set<() => void>();
+  const send: DrawerContext["send"] = (key, bytes, write, wanted) => {
+    uploaded += bytes;
+    let sent = 0;
+    const upTo = (end: number): void => {
+      for (; sent < end; sent += ROWS_PAGE_BYTES) write(sent, Math.min(end, sent + ROWS_PAGE_BYTES));
+    };
+    if (!ctx.patient || bytes <= STEP_BYTES) return upTo(bytes);
+    const over = (): void => { steps.delete(finish); if (uploading.get(key) === own) uploading.delete(key); };
+    const finish = (): void => { if (wanted()) upTo(bytes); over(); };
+    steps.add(finish);
+    const own: Promise<void> = draining = draining.then(async () => {
+      while (steps.has(finish) && sent < bytes && wanted()) {
+        upTo(Math.min(bytes, sent + STEP_BYTES));
+        await ctx.device.queue.onSubmittedWorkDone();
+      }
+      over();
+      ctx.redraw();
+    });
+    uploading.set(key, own);
+  };
+  /** Everything on its way sent now, for a picture that cannot wait. */
+  const sendNow = (): void => { for (const finish of [...steps]) finish(); };
+  /**
+   * The positions a view at rest can send again, given back: those read from the scene's own column. The next frame waits
+   * for them, a few milliseconds a million atoms.
+   */
+  const restPositions = (): void => {
+    if (!ctx.patient) return;
+    for (const [texture, held] of mirrored) {
+      if (held.buffer.size <= STEP_BYTES || !columnOf(texture) || uploading.has(texture)) continue;
+      held.buffer.destroy();
+      mirrored.delete(texture);
+    }
+  };
+  /** `words` for `buffer`, sent as `send` does. */
+  const sendWords = (buffer: GPUBuffer, words: Uint32Array, wanted: () => boolean): void =>
+    send(buffer, words.byteLength, (from, to) => ctx.device.queue.writeBuffer(buffer, from, words as Uint32Array<ArrayBuffer>, from / 4, (to - from) / 4), wanted);
 
   /** Textures of atom rows (`ATOM_TEXELS` a row), which may go to the card compact as a repeat's copies (`gpu/copy-rows.ts`). */
   const atomRows = new WeakSet<Texture>();
@@ -126,12 +172,11 @@ export function drawerResources(ctx: DrawerContext) {
       if (packed) uploaded += unpack(packed, held.buffer, bytes / 16, data);
       else if (column) {
         // Read from the scene's own column a page at a time: the page holds no texels of it (`gl/packed-textures.ts`).
-        const page = new Float32Array(Math.min(bytes, ROWS_PAGE_BYTES) / 4);
-        for (let start = 0; start < bytes; start += page.byteLength) {
-          columnTexels(column, start / 16, page);
-          ctx.device.queue.writeBuffer(held.buffer, start, page, 0, Math.min(page.length, (bytes - start) / 4));
-        }
-        uploaded += bytes;
+        const page = new Float32Array(Math.min(bytes, ROWS_PAGE_BYTES) / 4), to = held.buffer;
+        send(texture, bytes, (from, end) => {
+          columnTexels(column, from / 16, page);
+          ctx.device.queue.writeBuffer(to, from, page, 0, (end - from) / 4);
+        }, () => mirrored.get(texture)?.buffer === to);
       }
       else if (data.byteLength > ROWS_PAGE_BYTES) {
         // Large rows or float positions sent in pages, as `points/build.ts` sends a card: one whole write leaves the
@@ -178,7 +223,10 @@ export function drawerResources(ctx: DrawerContext) {
       if (item.rows && item.kind === "atoms" && !items.some((other) => other.kind === "arrows" && other.rows === item.rows)) atomRows.add(item.rows);
       const read = slotsRead(item);
       // Rows the shared row store holds are encoded there, not mirrored (`gpu/row-store.ts`).
-      const rows = item.rows && ctx.rowStore?.ensure(item) ? null : item.rows;
+      const stored = Boolean(item.rows && ctx.rowStore?.ensure(item)), rows = stored ? null : item.rows;
+      const buffer = stored ? ctx.rowStore.bufferOf(item) : null;
+      const list = item.kind === "coverage" && item.count > 0 ? coverListBuffer(ctx, item.rows as DataTexture, stored ? ctx.rowStore.orderOf(item) : null) : null;
+      if ((buffer && uploading.has(buffer)) || (list && uploading.has(list))) ready = false;
       for (const texture of [rows, ...pieceTextures(item), item.material.uniforms.sectorRows?.value as Texture | null,
         ...SLOTS.filter((_, slot) => read[slot]).map((name) => item.material.uniforms[name]?.value as Texture | null)]) {
         if (!texture) continue;
@@ -417,6 +465,10 @@ return {
     mirrorsReady: { enumerable: true, get: () => mirrorsReady },
     rowsSent: { enumerable: true, get: () => rowsSent },
     sending: { enumerable: true, get: () => (texture: Texture) => uploading.has(texture) },
+    send: { enumerable: true, get: () => send },
+    sendWords: { enumerable: true, get: () => sendWords },
+    sendNow: { enumerable: true, get: () => sendNow },
+    restPositions: { enumerable: true, get: () => restPositions },
     atlases: { enumerable: true, get: () => atlases },
     atlasSampler: { enumerable: true, get: () => atlasSampler },
     atlasOf: { enumerable: true, get: () => atlasOf },

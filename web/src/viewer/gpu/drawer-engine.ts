@@ -20,7 +20,7 @@ import { listedShapesFor } from "./listed-shapes";
 
 export async function drawerEngine(ctx: DrawerContext) {
   const positionsStage = positionsStageFor({ device: ctx.device, slotsRead: ctx.slotsRead, mirror: ctx.mirror, sending: ctx.sending, noPositions: ctx.noPositions });
-  const rowStore = rowStoreFor(ctx.device, (bytes) => { ctx.uploaded += bytes; });
+  const rowStore = rowStoreFor(ctx.device, ctx.sendWords);
   const module = ctx.moduleLater(() => CULL_ENGINE + CULL_BLOCKS);
   const engineTest = ctx.compute(ctx.cullLayout, module, "test");
   const engineScan = ctx.compute(ctx.cullLayout, module, "scan");

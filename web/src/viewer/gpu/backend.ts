@@ -89,7 +89,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
   const start = (): void => {
     starting = true;
     failed = "starting";
-    begun = drawerFor(canvas, () => wrapped.draw(), antialias).then(
+    begun = drawerFor(canvas, () => wrapped.draw(), antialias, gl.onDemand).then(
       (made) => {
         if (disposed) { made?.dispose(); return; }
         drawer = made;
@@ -334,7 +334,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
       // frame of a heavy scene held the card the upload waits on (seconds a frame on a slow card). A picture still draws.
       // A layer's pieces on their way are left out until they are there: the atoms never go back to WebGL for them.
       const items = exact ? screen.items : screen.items.filter((item) => item.kind !== "pieces" || drawer!.mirrorsReady([item]));
-      waiting = !drawer.mirrorsReady(items);
+      waiting = !(exact ? drawer.mirrorsNow(items) : drawer.mirrorsReady(items));
       // The picture before stays until the rows are there, when the card asks for this frame again.
       if (waiting && gl.onDemand && !exact) {
         record.drawn = { backend: "none", reason: "rows uploading", batches: 0 };

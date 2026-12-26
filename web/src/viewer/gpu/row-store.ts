@@ -9,7 +9,7 @@ import type { Texture } from "three";
 import { htmlBoot } from "../../state/html-boot";
 import { ATOM_TEXELS, BOND_TEXELS } from "../gl/instances";
 import { pendingSite } from "../gl/packed-textures";
-import type { Item } from "./drawer-context";
+import type { DrawerContext, Item } from "./drawer-context";
 import { encodeAtoms, encodeBonds, type EncodedRows } from "./row-store-encode";
 import { siteCellsOf, type SiteCells, type SiteXyz } from "./row-store-cells";
 import { rowsFromStore } from "./row-store-restore";
@@ -23,9 +23,6 @@ import { POSITIONS_STAGED } from "./positions-stage";
  * the engine's culling test reads one position buffer (`positionsOne`).
  */
 const ENABLED = htmlBoot("__CAVITAS_ENGINE_ROWS__") !== false && htmlBoot("__CAVITAS_STORED_SHAPES__") !== true && !SPLAT_PIXELS && POSITIONS_STAGED;
-
-/** Bytes a write sends at most: one large write keeps the browser's staging at its size. */
-const PAGE_BYTES = 1 << 20;
 
 /**
  * Whether the store may hold a group's rows: an opaque group's atoms or bonds that culling may leave out, not one layer,
@@ -109,10 +106,10 @@ export interface RowStore {
 }
 
 /**
- * The row store on `device`; `sent` counts the bytes each encoding sends.
+ * The row store on `device`; `send` takes each encoding to the card, a step at a time where the frame may wait (`Drawer.mirrorsReady`).
  * Usage: `store.prepare(items)` once a frame, then `store.bufferOf(item)` where rows are bound.
  */
-export function rowStoreFor(device: GPUDevice, sent: (bytes: number) => void): RowStore {
+export function rowStoreFor(device: GPUDevice, send: DrawerContext["sendWords"]): RowStore {
   const entries = new Map<Texture, Entry>();
   const last: RowStore["last"] = [];
   /** Each run of sites' cells, by how many sites its frames hold: made once, from the first frame encoded, and kept. */
@@ -128,13 +125,10 @@ export function rowStoreFor(device: GPUDevice, sent: (bytes: number) => void): R
     return cells;
   };
 
-  /** `words` on the card, sent a page at a time. */
-  const upload = (words: Uint32Array): GPUBuffer => {
+  /** `texture`'s `words` on the card, or on their way there. */
+  const upload = (texture: Texture, words: Uint32Array): GPUBuffer => {
     const buffer = device.createBuffer({ size: Math.max(16, words.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
-    for (let start = 0; start < words.byteLength; start += PAGE_BYTES) {
-      device.queue.writeBuffer(buffer, start, words as Uint32Array<ArrayBuffer>, start / 4, Math.min(PAGE_BYTES, words.byteLength - start) / 4);
-    }
-    sent(words.byteLength);
+    send(buffer, words, () => entries.get(texture)?.buffer === buffer);
     return buffer;
   };
 
@@ -149,7 +143,7 @@ export function rowStoreFor(device: GPUDevice, sent: (bytes: number) => void): R
     const cells = cellsFor(item);
     const encoded = item.kind === "atoms" ? encodeAtoms(data, item.count, cells, before) : encodeBonds(data, item.count, cells, before);
     if (!encoded) return entry;
-    entry.buffer = upload(encoded.words);
+    entry.buffer = upload(texture, encoded.words);
     last.unshift({ kind: item.kind, count: encoded.count, styles: encoded.styles, places: encoded.places, bytes: encoded.words.byteLength });
     last.length = Math.min(last.length, 4);
     // The order and sites stay on the page for the next encoding; the words live on the card alone.

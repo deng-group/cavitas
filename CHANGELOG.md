@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **A large structure takes less of the page's memory**: a scene's coordinates, atoms and bonds are held once, a file opened by `cavitas/io` lets its bytes go once it is mounted, and what only WebGL draws from is made when WebGL draws. The picture is the same.
+- **A large structure takes about half the memory it took**: a scene's coordinates, atoms and bonds are held once, a file opened by `cavitas/io` lets its bytes go once it is mounted, what only WebGL draws from is made when WebGL draws, and what goes to the card goes in small steps. 1.1 million atoms of aluminium formate rest at 221 MB in Chrome on an Apple M1, where they rested at 448 MB. The picture is the same.
+- **A view that comes to rest stays at rest**: it drew once more after three seconds, which took the card's working memory again for a second.
 - **The npm package's scripts are smaller**, without comments and spare whitespace.
 
 ## 0.4.2 (2026-12-27)

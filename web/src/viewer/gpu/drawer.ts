@@ -16,9 +16,9 @@ import { ownShape } from "../../lib/own-shape";
 import { atomLooksFor } from "./atom-looks";
 export type { Item, FrameView, Timing, Drawer } from "./drawer-context";
 
-export async function drawerFor(canvas: HTMLCanvasElement, redraw: () => void = () => undefined, antialias = true): Promise<Drawer | null> {
+export async function drawerFor(canvas: HTMLCanvasElement, redraw: () => void = () => undefined, antialias = true, patient = false): Promise<Drawer | null> {
   const restingSamples = antialias ? ANTIALIASED_SAMPLES : 1;
-  const ctx = ownShape<DrawerContext>({ canvas, redraw, restingSamples, samples: restingSamples });
+  const ctx = ownShape<DrawerContext>({ canvas, redraw, patient, restingSamples, samples: restingSamples });
   const setup = await drawerSetup(ctx);
   if (!setup) return null;
   Object.defineProperties(ctx, setup);

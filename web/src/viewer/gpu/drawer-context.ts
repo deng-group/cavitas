@@ -208,6 +208,8 @@ export interface Drawer {
   letGo(rows: Iterable<Texture>, alive: ReadonlySet<Texture>): void;
   /** Starts any mirrored rows these items need and returns whether every one is on the card yet. */
   mirrorsReady(items: readonly Item[]): boolean;
+  /** `mirrorsReady`, with what is on its way a step at a time sent now: for a picture that cannot wait. */
+  mirrorsNow(items: readonly Item[]): boolean;
   /** Resolves once every row these items are drawn from is on the card, for a picture that has to hold them. */
   rowsSent(items: readonly Item[]): Promise<void>;
   /**
@@ -284,6 +286,8 @@ export interface DrawerContext {
   canvas: HTMLCanvasElement;
   /** Samples a pixel of this viewer's frames at rest: one where it is drawn without antialiasing. */
   readonly restingSamples: number;
+  /** Whether a frame may wait for what it reads to reach the card, the picture before standing meanwhile: no WebGL frame is drawn in its place. */
+  readonly patient: boolean;
   /** Samples a pixel of the frame being encoded (`samplesFor`). */
   samples: number;
   redraw: () => void;
@@ -444,6 +448,14 @@ export interface DrawerContext {
   cullItem: (pass: GPUComputePassEncoder, item: Item, offset: number, held: Held, kept: Kept, side: number, pyramid: GPUBuffer, levels: GPUBuffer) => void;
   /** Whether a texture is still being sent to its mirror in pages. */
   sending: (texture: Texture) => boolean;
+  /** `bytes` bytes for the card, written by `write(from, to)`: at once, or a step at a time while `wanted` where the frame may wait (`patient`); `sending` says so of `key` until they are there. */
+  send: (key: object, bytes: number, write: (from: number, to: number) => void, wanted: () => boolean) => void;
+  /** `words` for `buffer`, sent as `send` does; `sending` is asked with the buffer. */
+  sendWords: (buffer: GPUBuffer, words: Uint32Array, wanted: () => boolean) => void;
+  /** Everything on its way a step at a time sent now, for a picture that cannot wait. */
+  sendNow: () => void;
+  /** The positions a view at rest can send again, given back (`gpu/drawer-rest.ts`). */
+  restPositions: () => void;
   writeUniforms: (items: readonly Item[], view: FrameView, whole: boolean, splatted: ReadonlyMap<Item, number>, nearOnly?: ReadonlyMap<Item, NearList>, owners?: ReadonlyMap<Item, number>) => void;
   bindings: (layout: GPUBindGroupLayout, buffers: GPUBuffer[]) => any;
   workgroups: (count: number) => [number, number];

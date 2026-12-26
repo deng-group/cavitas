@@ -8,7 +8,7 @@ import type { Drawer } from "./drawer-context";
 import { passMilliseconds } from "./pass-timing";
 
 
-import { drawnSize, Timing, DrawerContext } from "./drawer-context";
+import { drawnSize, Timing, DrawerContext, type Item } from "./drawer-context";
 export function drawerHandle(ctx: DrawerContext): Drawer {
   let disposed = false;
   let finishedIn: number | null = null;
@@ -16,6 +16,12 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
   /** The restore in flight, which a second ask waits for rather than reading the card again. */
   let restoring: Promise<void> | null = null;
   const restore = (): Promise<void> => (restoring ??= restoreReleased(ctx).finally(() => (restoring = null)));
+
+  const mirrorsNow = (items: readonly Item[]): boolean => {
+    if (ctx.mirrorsReady(items)) return true;
+    ctx.sendNow();
+    return ctx.mirrorsReady(items);
+  };
 
   return {
     canvas: ctx.canvas,
@@ -114,12 +120,14 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
     },
     async numberAt(x, y, matrix) {
       if (!ctx.last || ctx.error) return null;
+      mirrorsNow(ctx.last.items);
       const { items, view } = ctx.last, { width, height } = view.surface ?? view;
       return (ctx.numbers ??= numberPassFor(ctx)).at(items, { ...view, width, height }, x, y, matrix);
     },
     async capture(whole = false) {
       if (!ctx.last) return null;
       resting.drawn();
+      mirrorsNow(ctx.last.items);
       const [width, height] = drawnSize(ctx.last.view);
       const target = ctx.device.createTexture({ size: [width, height], format: ctx.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
@@ -170,6 +178,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
     mirrorsReady(items) {
       return ctx.mirrorsReady(items);
     },
+    mirrorsNow,
     rowsSent: (items) => ctx.rowsSent(items),
     stageSlice: (texture, first, count) => !ctx.error && ctx.stagedUpload.slice(texture, first, count),
     restore,

@@ -145,6 +145,8 @@ Every command takes `--present pop|quiet|hidden`. Without it, the app stays as i
 cavitas viewing          # each pane's id, file, frame card; each app's windows, groups and tabs
 cavitas state            # the same as JSON (viewing --json)
 cavitas graphics         # the backend drawing (WebGPU or WebGL) and its adapter
+cavitas issue            # the app's last error as a report to github.com/deng-group/cavitas, on a card the person reads
+cavitas issue --title T --text X   # your own report on that card: what was done, what happened, what was expected
 cavitas measure --view p0 [--frames 240] [--density 1.5]   # how fast it draws while turning: p50/p95 ms and fps
 cavitas measure --view p0 --gesture rotate|pan             # a person's drag: press (pivot found), each move's handler work, and the frame
 cavitas measure --gesture open PATH                        # what an open costs: tab shown, read, columns, tab made, first picture
@@ -300,6 +302,7 @@ The routes are `app` (the window) and `call` (one pane). Every message:
 - `group.set {distribution?, link?}`
 - `app.capture {}` (the whole window)
 - `app.graphics` (the backend drawing, WebGPU or WebGL, and its adapter: the Graphics Report)
+- `app.issue {title?, text?}` (puts a report on the app's Report issue card and answers with its words; the issue is public and only the person can submit it, so say what you wrote and leave the press to them)
 - `app.measure {pane?, frames?, density?}` (frame times while a pane turns once: p50, p95, max, fps, submission and GPU wait apart, the slowest steps; `density` prices the pixels)
 - `app.measure {gesture: "open", path}` (opens `path` as a person's open does and times it by stage: `shown_ms` the tab in the strip, `host` the read, `pieces` the large columns, `pane` the tab made, `picture` from the ask to a scene built, framed and compiled, `first_draw_ms` one draw waited on)
 - `app.measure {pane?, frames?, density?, gesture: "rotate" | "pan"}` (a drag sent as pointer events through the pane's own handlers: `press_ms`, `move_p50_ms`/`move_max_ms` per event, then the frame as above)

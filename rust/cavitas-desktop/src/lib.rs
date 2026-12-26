@@ -27,4 +27,5 @@ mod features_tests;
 #[cfg(test)]
 mod identity_tests;
 pub mod files;
+pub mod issue;
 pub mod linked;

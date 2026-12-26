@@ -9,7 +9,7 @@ import { diagnostics } from "./diagnostics";
 import { isFeature, startFeatures } from "./features";
 import { compute } from "./feature-host";
 import { cloudView, openedPaths as paths } from "./link";
-import { notice, sheet } from "./notice";
+import { followTone, notice, problem, sheet } from "./notice";
 import "./styles.css";
 import { openBesidePage } from "./open-worker";
 
@@ -140,6 +140,7 @@ const workspace: WorkspaceHandle = mountWorkspace(root, host, {
 });
 
 if (isWindows) void workspace.ready.then(() => startCaption(root));
+void workspace.ready.then(() => followTone(root.shadowRoot!));
 
 // Fullscreen, the window's buttons are gone, so the tabs start at the left edge (user, 2026-11-05: "when it
 // fullscreen tab should align left"); the system resizes the window on the way in and out.
@@ -153,7 +154,7 @@ if (isMac) {
 // An open the person stopped (its tab closed while it read) is not a failure.
 const fail = (error: unknown) => {
   if ((error as Error)?.name === "AbortError") return;
-  notice(String((error as Error)?.message ?? error), "warning");
+  problem(String((error as Error)?.message ?? error));
 };
 workspace.on("error", fail);
 

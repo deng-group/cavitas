@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **A pane no longer turns grey and stays empty when atoms are taken away**: in the app, on Mac and Windows, by the first change after opening a file that removes atoms (periodic context or its guests switched off, the lattice box moved, bonds across faces off); in every viewer, by lowering a repeat with the Lattice box page open.
+- **An error in the app stands in a box of its own shape** and stays until it is closed, with the file's path said once. **Report issue…** shows the report, which leaves out paths, your name and what the file holds, and submits it to the project's public issues when you press; an agent can write it with `cavitas issue`.
 
 ## 0.4.2 (2026-12-27)
 

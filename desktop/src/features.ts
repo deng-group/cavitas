@@ -1,6 +1,6 @@
 import { runInstalledFeatures, type FeatureProvider, type InstalledFeature, type WorkspaceHandle } from "cavitas";
 import { invoke, tauri } from "./bridge";
-import { notice } from "./notice";
+import { notice, problem } from "./notice";
 
 /** Installed features in the app (`spec/engine/extensions.md`): the Rust side holds the folder and the record and serves the scripts (`rust/cavitas-desktop/src/features.rs`), and this window runs what is on. */
 
@@ -62,7 +62,7 @@ export const isFeature = (path: string) => path.toLowerCase().endsWith(".zip");
 
 /** Run what is installed in this window's tabs; the answer installs the zip at a path once the person has read its card. */
 export function startFeatures(workspace: WorkspaceHandle): (path: string) => Promise<void> {
-  const tell = (message: string) => notice(message, "warning");
+  const tell = problem;
   const runner = runInstalledFeatures(provider, workspace.features, tell);
   void runner.sync().catch((error) => tell(said(error)));
   let last: Promise<void> = Promise.resolve();

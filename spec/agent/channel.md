@@ -93,6 +93,7 @@
     pan, zoom, playhead}}`.
   - `view.*` and `selection.*` take a `pane`; without one they act on the pane showing. `view.capture` takes a
     pane or the whole window.
+  - `app.issue {title?, text?}` → the report on the app's Report issue card, `submitted: false`: an agent writes it, only the person submits it (`../desktop/app.md`, "Report an issue").
   - Events: `tab.changed`, `frame.changed`, `selection.changed`.
   - `checks.run` answers with a refusal naming `cavitas check PATH` until the checks run natively.
 - **What an agent does is on screen.** A monochrome mark in the tab strip says an agent is connected and what it

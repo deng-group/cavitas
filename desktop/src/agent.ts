@@ -5,6 +5,7 @@ import { choose, invoke, tauri } from "./bridge";
 import { diagnostics, sharedCanvas } from "./diagnostics";
 import { refitPageCanvases } from "../../web/src/viewer/gl/shared";
 import { CloudLink } from "./link";
+import { showIssue } from "./issue";
 import { provideCloud, type CloudCheck, type CloudSetup, type CloudStep } from "cavitas";
 
 /** The clouds this window is linked to, by host (`spec/desktop/cloud-link.md`). */
@@ -281,6 +282,11 @@ async function appMethod(workspace: WorkspaceHandle, method: string, params: Rec
     case "link.disconnect": return await disconnectCloud(params.host as string | undefined);
     case "link.state": return await cloudState();
     case "app.capture": return await captureWindow(workspace);
+    case "app.issue": {
+      const shown = await showIssue({ title: params.title as string | undefined, text: params.text as string | undefined });
+      if (!shown) return refused("the app has shown no error to report", "cavitas issue --title TITLE --text TEXT");
+      return { ...shown, shown: true, submitted: false };
+    }
     case "app.graphics": return await diagnostics();
     case "app.measure": {
       const which = pane ?? workspace.state().focused;

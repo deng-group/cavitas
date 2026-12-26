@@ -43,7 +43,7 @@ pub fn write_skill(folder: &Path) -> io::Result<PathBuf> {
 /// Every message the app answers. A test fails when the manual leaves one out.
 pub const METHODS: &[&str] = &[
     "app.state", "app.present", "tab.open", "tab.close", "tab.focus", "group.split", "group.set", "app.capture",
-    "app.graphics", "app.measure", "tab.window", "app.windows",
+    "app.graphics", "app.measure", "tab.window", "app.windows", "app.issue",
     "view.state", "view.set", "view.keywords", "view.show", "view.annotate", "view.findCavities", "view.capture", "selection.get",
     "link.connect", "link.disconnect", "link.state",
 ];

@@ -7,6 +7,14 @@
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4.5 6.5 8 3 11.5M8.5 11.5H13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
 </button>
 <div id="notice" role="status" aria-live="polite" hidden></div>
+<div id="problem" role="alert" hidden>
+  <span class="problem-mark" aria-hidden="true">!</span>
+  <p id="problem-text"></p>
+  <button type="button" id="problem-close" aria-label="Close">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
+  <button type="button" id="problem-report">Report issue…</button>
+</div>
 <dialog id="sheet" aria-labelledby="sheet-title"><header><h1 id="sheet-title"></h1><button type="button" id="sheet-close" aria-label="Close">
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
 </button></header><pre id="sheet-body"></pre></dialog>
@@ -17,6 +25,14 @@
   <p id="install-python">Runs Python on this computer</p>
   <p id="install-trust">This feature can do anything you can do on this computer.</p>
   <div><button type="button" id="install-no">Cancel</button><button type="button" id="install-yes">Install</button></div>
+</dialog>
+<dialog id="issue" aria-labelledby="issue-heading">
+  <h1 id="issue-heading">Report issue</h1>
+  <p>Everyone can read an issue at github.com/deng-group/cavitas. Only what stands here is sent. Add what you did and what you expected.</p>
+  <label>Title<input id="issue-title" type="text" autocomplete="off" spellcheck="false"></label>
+  <label>Text<textarea id="issue-text" rows="8" spellcheck="false"></textarea></label>
+  <p id="issue-state" role="status"></p>
+  <div><button type="button" id="issue-copy">Copy for an agent</button><button type="button" id="issue-close">Cancel</button><button type="button" id="issue-send">Submit issue</button></div>
 </dialog>
 <script type="module" src="/src/app.ts"></script>
 </body></html>

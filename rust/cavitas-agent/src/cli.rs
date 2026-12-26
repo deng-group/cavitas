@@ -29,7 +29,7 @@ The app:
   launch | apps | present MODE | open PATH [--split right|down] [--group G] [--topology PATH]
   close P | focus P | window P | windows | split P right|down
   group [--frames leading|normalize] [rotation=on pan=on zoom=on playhead=on]
-  graphics | measure [--frames N] [--density D] [--gesture rotate|pan] | measure --gesture open PATH | manual | skill install [--claude|--agents|--dir DIR]
+  issue [--title T] [--text X] | graphics | measure [--frames N] [--density D] [--gesture rotate|pan] | measure --gesture open PATH | manual | skill install [--claude|--agents|--dir DIR]
 Features, the app's and a notebook's alike:
   install FEATURE.zip | feature list [--json] | feature on|off|remove ID
 The cloud link (the Mac app): link HOST | link --off [HOST] | link | sessions
@@ -41,7 +41,7 @@ pub const VIEW_VERBS: &[&str] =
     &["viewing", "watch", "set", "keywords", "select", "selection", "annotate", "covering", "shot", "check", "signoff", "call", "layers"];
 pub const APP_VERBS: &[&str] = &[
     "launch", "apps", "present", "open", "close", "focus", "window", "windows", "split", "group", "graphics", "measure",
-    "manual", "skill",
+    "issue", "manual", "skill",
 ];
 pub const RESERVED: &[&str] = &["sessions", "link"];
 pub const ALIASES: &[&str] = &["state"];
@@ -728,6 +728,7 @@ fn verb(args: &Args, reach: &Reach) -> Result<u8, Refused> {
         "split" => app_message(reach, "group.split", json!({"pane": args.arg(0)?, "direction": args.arg(1)?})),
         "group" => group(reach, args.flag("frames"), args.rest()),
         "graphics" => app_message(reach, "app.graphics", json!({})),
+        "issue" => app_message(reach, "app.issue", json!({"title": args.flag("title"), "text": args.flag("text")})),
         "measure" => app_message(reach, "app.measure", json!({"pane": args.flag("view"), "frames": args.number::<u64>("frames", "a whole number")?,
                                                              "density": args.number::<f64>("density", "a number")?, "gesture": args.flag("gesture"),
                                                              "cancel_after_ms":args.number::<f64>("cancel-after", "milliseconds")?,

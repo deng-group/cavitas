@@ -20,7 +20,7 @@ from .cli import REFUSED, Refused, apps, ask_app, common, one_app, printed
 
 #: The app's own verbs, the cloud link's reserved two, and the aliases.
 APP_VERBS = ("launch", "apps", "present", "open", "close", "focus", "window", "windows", "split", "group", "graphics",
-             "measure", "manual", "skill")
+             "measure", "issue", "manual", "skill")
 #: The cloud link's verbs (spec/desktop/cloud-link.md).
 RESERVED = ("sessions", "link")
 ALIASES = {"state": "viewing --json"}
@@ -79,6 +79,11 @@ def add_verbs(subparsers: Any) -> None:
     measure.add_argument("--cancel-after", type=float, help="with --gesture open: close the tab after this many ms")
     measure.add_argument("--task-probe", action="store_true", help="with --gesture open: time the longest main-thread task")
     measure.add_argument("path", nargs="?", help="with --gesture open: the file to open and time")
+    issue = verb("issue", "show the person an issue to report", "Puts a report on the app's Report issue card: the "
+                 "app's last error, or your own --title and --text. The issue is public and only the person can submit "
+                 "it.\n\nExample: cavitas issue --title 'A pane turns grey' --text 'Steps: ...'")
+    issue.add_argument("--title")
+    issue.add_argument("--text")
     verb("manual", "print the agent manual", "The skill an agent reads: the workflow and every message.")
     skill = verb("skill", "install the agent manual as the skill `cavitas`",
                  "Writes SKILL.md where Claude Code reads skills (~/.claude/skills/cavitas), or other agents "
@@ -240,6 +245,7 @@ _VERBS = {
     "split": lambda o: _ask(o, "group.split", {"pane": o.pane, "direction": o.direction}),
     "group": _group,
     "graphics": lambda o: _ask(o, "app.graphics", {}),
+    "issue": lambda o: _ask(o, "app.issue", {"title": o.title, "text": o.text}),
     "measure": lambda o: _ask(o, "app.measure", {"pane": o.view, "frames": o.frames, "density": o.density,
                                                  "gesture": o.gesture, "cancel_after_ms": o.cancel_after,
                                                  "task_probe": o.task_probe,

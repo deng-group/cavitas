@@ -606,7 +606,7 @@ function TabMenu({ at, others, inSplit, act, onClose }: { at: { x: number; y: nu
   );
 }
 
-/** No tab open: a quiet Open… and the recent paths, on the window's glass. */
+/** No tab open: that nothing is, a quiet Open… and the recent paths, on the window's glass, all on its centre line. */
 function Empty({ controller, recent, fresh }: { controller: Controller; recent: string[]; fresh: boolean }) {
   const split = (path: string) => {
     const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
@@ -615,6 +615,12 @@ function Empty({ controller, recent, fresh }: { controller: Controller; recent: 
   return (
     <div className="ws-empty" data-fresh={fresh ? "" : undefined}>
       <div className="ws-empty-body">
+        {!fresh && (
+          <div className="ws-empty-say">
+            <span className="ws-empty-title">Nothing open</span>
+            <span className="ws-empty-hint">Drop a structure or a run here, or open one</span>
+          </div>
+        )}
         {controller.canRequestOpen && (
           <button type="button" className="ws-open" onClick={controller.requestOpen}>
             <FolderOpen size={14} strokeWidth={1.75} aria-hidden />

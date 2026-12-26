@@ -67,7 +67,8 @@ the desktop native encoder is admitted only with Python-oracle checks.
   2026-11-04: "when its too small, hide the buttons, tabs hide everything")*: the new-tab button, the list and
   play buttons and each pane's corner buttons hide; the frame rail, the keys (⌘T, ⌘W, ⌘1–9, ⌃Tab) and a panel
   already open stay. Tabs shrink to 40 points, and a tab under 72 points shows nothing, neither name nor close.
-- **The empty window** is the glass with one quiet "Open…" and the recent files under it, nothing else.
+- **The empty window** is the glass, that nothing is open, one quiet "Open…" and the recent files under it, all on
+  the window's centre line. *(user, 2026-12-27: "when its empty u should say its empty")*
 - **A native menu bar**: the app menu; File (New Tab, Open…, Open Recent, Close Tab, Reopen Closed Tab, Save
   Image, Export Static); Edit; View (Split Right, Split Down, Frames, Link, Panel); Window; Help (Agent Manual,
   Install Agent Skill, Install Command Line Tool).
@@ -76,6 +77,16 @@ the desktop native encoder is admitted only with Python-oracle checks.
   material (macOS vibrancy, Windows Mica), the title bar (macOS overlay with the traffic lights; Windows a strip
   drawn by the app with its own caption buttons), the agent socket (a Unix socket, or a named pipe on Windows,
   through one local-socket crate), and keys (`CmdOrCtrl`).
+- **On Windows the tabs and the caption buttons are one row.** *(user, 2026-12-27: "the tab share same row as windows
+  minimize maximize and close buttons, with matt glass style effect")* The window has no system frame. The strip is 32
+  points of Mica, a Windows title bar's own height, and the tabs fill it; their names, the new-tab button, the agent's
+  mark and the glyphs of minimise, maximise and close stand on its centre line *("ur top row is not thin and icons are
+  not vertically centered")*, the buttons 46 points wide as Windows draws them, close red under the pointer. There is no menu bar *("the mac
+  tab things like files and stuff does not apply on windows thus u can just remove")*; its keys are answered by the
+  page (`desktop/src/keys.ts`), and what has no key (Export Static, the agent manual and skill, the graphics report)
+  is on the command `cavitas` alone, Export Static in the Python package's. The window opens at its least size,
+  480×360 points *("app should have a rather small min size and at launch it show min size")*, the smallest that
+  keeps its buttons.
 - **The app comes forward only when asked.** An agent's launch and commands leave the person's own app in front
   (`quiet`) unless they ask the app to `pop`, and `hidden` keeps it off screen altogether (`../agent/channel.md`)
   *(user, 2026-11-04)*.

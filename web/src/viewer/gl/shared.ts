@@ -260,7 +260,7 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
     for (const { rect } of panes.values()) {
       if (rect && (!largest || rect.width * rect.height > largest.width * largest.height)) largest = rect;
     }
-    return largest ? drawingRatio(largest.width, largest.height) : drawingRatio(width, height);
+    return largest ? drawingRatio(largest.width, largest.height, width * height) : drawingRatio(width, height, width * height);
   };
 
   /** The density the canvas was last fitted for, which a capped buffer may have lowered. */

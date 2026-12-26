@@ -32,7 +32,7 @@ export async function shellChecks({ context, origin, call, temp, root }) {
         convertFileSrc: (path) => `http://cavitas.localhost/${encodeURIComponent(path)}`,
       },
       event: { listen: (type, heard) => { window.__events[type] = heard; return Promise.resolve(() => delete window.__events[type]); } },
-      window: { getCurrentWindow: () => ({ label: "main", isFullscreen: async () => false, onResized: async () => () => {} }) },
+      window: { getCurrentWindow: () => ({ label: "main", isFullscreen: async () => false, isMaximized: async () => false, minimize: async () => {}, toggleMaximize: async () => {}, close: async () => {}, onResized: async () => () => {} }) },
     };
   });
   await page.goto(`${origin}/app/index.html`);

@@ -118,7 +118,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, windows: &Windows, tabs: Vec<Value>)
     #[cfg(target_os = "windows")]
     {
         use tauri::window::{Effect, EffectsBuilder};
-        builder = builder.effects(EffectsBuilder::new().effect(Effect::Mica).build());
+        builder = builder.decorations(false).min_inner_size(480.0, 360.0).effects(EffectsBuilder::new().effect(Effect::Mica).build());
     }
     let window = builder.build()?;
     crate::present::show_new(&window, &app.state::<crate::present::Presentation>())?;

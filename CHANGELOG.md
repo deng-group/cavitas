@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 (2026-12-27)
+
+- **On Windows the tabs share the title bar's row** with minimise, maximise and close, on the system's glass. The menu bar is gone and its keys stay, and the window opens small, at its least size of 480×360.
+- **An empty window says that nothing is open**, with what it offers on its centre line.
+- **A small window draws its scene at full density**; one under 800×600 was drawn at three quarters of it and looked blocky.
+- **Icons show on a dark scene**: they stayed near-black on it.
+- **The words that say an agent is using the app never cover a tab**: with no room beside the tabs they come under the strip.
+- **Features install, switch and are removed on Windows**, in the app and with its `cavitas` command. Each was refused with "Access is denied": Windows does not lock a file opened only to be added to.
+
 ## 0.4.0 (2026-12-26)
 
 - **The viewer is one npm package, `cavitas`**, with `cavitas/io`, `cavitas/react` and `cavitas/core` as further imports and no dependencies.

@@ -1,7 +1,9 @@
 import { mountWorkspace, type SceneDocument, type WorkspaceHandle, type WorkspaceHost } from "cavitas";
 import { staticSource } from "cavitas/core";
 import "cavitas/viewer.css";
-import { tauri, invoke, choose, isMac, isFirstWindow } from "./bridge";
+import { tauri, invoke, choose, isMac, isWindows, isFirstWindow } from "./bridge";
+import { CAPTION_ROOM, startCaption } from "./caption";
+import { startKeys } from "./keys";
 import { startAgent, startCloudApp, lastAction } from "./agent";
 import { diagnostics } from "./diagnostics";
 import { isFeature, startFeatures } from "./features";
@@ -128,11 +130,16 @@ async function followIdentity(id: string, path: string): Promise<void> {
 }
 
 const root = document.querySelector<HTMLElement>("#workspace")!;
+if (isWindows) startKeys((id) => chosen(id));
+/** What the window itself stands at the strip's end: its caption buttons on Windows. */
+const endRoom = isWindows ? CAPTION_ROOM : 0;
 const workspace: WorkspaceHandle = mountWorkspace(root, host, {
   glass: "native",
   warm: true,
-  strip: { insetLeft: isMac ? 78 : 0, attributes: { "data-tauri-drag-region": "" } },
+  strip: { insetLeft: isMac ? 78 : 0, insetRight: endRoom, height: isWindows ? 32 : undefined, attributes: { "data-tauri-drag-region": "" } },
 });
+
+if (isWindows) void workspace.ready.then(() => startCaption(root));
 
 // Fullscreen, the window's buttons are gone, so the tabs start at the left edge (user, 2026-11-05: "when it
 // fullscreen tab should align left"); the system resizes the window on the way in and out.
@@ -264,7 +271,10 @@ const MENU: Record<string, () => unknown> = {
   },
   graphics: async () => sheet("Graphics", Object.entries(await diagnostics()).map(([name, value]) => `${name}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`).join("\n")),
 };
-void tauri.event.listen<string>("menu", ({ payload }) => { void Promise.resolve(MENU[payload]?.()).catch(fail); });
+function chosen(id: string): void {
+  void Promise.resolve(MENU[id]?.()).catch(fail);
+}
+void tauri.event.listen<string>("menu", ({ payload }) => chosen(payload));
 
 // Finder's drop: a feature's zip is installed; a structure on a group's edge it splits, in its middle it joins that group (`spec/desktop/workspace.md`).
 void tauri.event.listen<{ paths: string[]; position: { x: number; y: number } }>("tauri://drag-drop", ({ payload }) => {
@@ -287,10 +297,21 @@ let lastHeard = 0;
 let telling = 0;
 /** The agent's mark at the strip's end, 28 px and its 8 px margin: the new-tab button stops short of it once it shows. */
 const MARK_ROOM = 36;
+/** The mark's words slide out over the strip where nothing stands there; else they come under the strip, over no tab. */
+function placeWords(): void {
+  const tabs = root.shadowRoot?.querySelector(".ws-tabs")?.getBoundingClientRect();
+  const words = mark.querySelector<HTMLElement>(".agent-mark-label")!;
+  // The new-tab button after the tabs, 32 px with its margin, and 8 px of air.
+  mark.toggleAttribute("data-below", (tabs?.right ?? 0) + 40 + words.offsetWidth > mark.getBoundingClientRect().left);
+}
+mark.addEventListener("pointerenter", placeWords);
+mark.addEventListener("focus", placeWords);
+window.addEventListener("resize", placeWords);
 lastAction.listeners.add((text) => {
-  if (mark.hidden) workspace.insetEnd(MARK_ROOM);
+  if (mark.hidden) workspace.insetEnd(endRoom + MARK_ROOM);
   mark.hidden = false;
   mark.setAttribute("aria-label", `An agent is using cavitas. Last: ${text}`);
+  placeWords();
   mark.dataset.pulse = String(Date.now());
   const now = Date.now();
   if (now - lastHeard > QUIET_MS) {

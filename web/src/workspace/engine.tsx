@@ -236,6 +236,10 @@ export function startWorkspace(
   frame.dataset.glass = options.glass ?? "css";
   frame.style.setProperty("--ws-inset", `${Math.max(0, options.strip?.insetLeft ?? 0)}px`);
   frame.style.setProperty("--ws-inset-end", `${Math.max(0, options.strip?.insetRight ?? 0)}px`);
+  if (options.strip?.height) {
+    for (const name of ["--ws-strip", "--ws-tab"]) frame.style.setProperty(name, `${options.strip.height}px`);
+    frame.dataset.fill = "";
+  }
   const stage = document.createElement("div");
   stage.className = "ws-stage";
   stage.dataset.cavitasRoot = "";

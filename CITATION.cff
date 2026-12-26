@@ -6,8 +6,8 @@ authors:
   - family-names: Li
     given-names: Fuzhi
   - name: "DENG Group, National University of Singapore"
-version: 0.4.0
-date-released: 2026-12-26
+version: 0.4.1
+date-released: 2026-12-27
 license: Apache-2.0
 url: "https://cavitas.app"
 repository-code: "https://github.com/deng-group/cavitas"

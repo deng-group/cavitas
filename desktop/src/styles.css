@@ -29,11 +29,29 @@ input, textarea, [contenteditable="true"], #sheet-body { -webkit-user-select: te
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   opacity: 0; clip-path: inset(0 0 0 100% round 9999px); }
 #agent-mark:is(:hover, :focus-visible, [data-telling]) .agent-mark-label { opacity: 1; clip-path: inset(0 0 0 0 round 9999px); }
+/* No room beside the tabs: the words come down under the strip, on the panel's own glass, and cover no tab. */
+#agent-mark[data-below] .agent-mark-label { top: calc(100% + 10px); right: 0; translate: none; color: var(--color-ink); background: var(--glass-fill); box-shadow: 0 0 0 1px var(--glass-edge), var(--glass-lift);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%); backdrop-filter: blur(var(--glass-blur)) saturate(180%); }
+#agent-mark[data-below]:is(:hover, :focus-visible, [data-telling]) .agent-mark-label { clip-path: none; }
 @media (prefers-reduced-motion: no-preference) {
   #agent-mark { transition: color 200ms cubic-bezier(.16, 1, .3, 1), background-color 200ms cubic-bezier(.16, 1, .3, 1); }
   .agent-mark-label { transform: translateX(10px); transition: clip-path 320ms cubic-bezier(.16, 1, .3, 1), opacity 160ms cubic-bezier(.16, 1, .3, 1), transform 320ms cubic-bezier(.16, 1, .3, 1); }
-  #agent-mark:is(:hover, :focus-visible, [data-telling]) .agent-mark-label { transform: translateX(0); }
+  #agent-mark[data-below] .agent-mark-label { transform: translateY(-6px); transition: opacity 160ms cubic-bezier(.16, 1, .3, 1), transform 320ms cubic-bezier(.16, 1, .3, 1); }
+  #agent-mark:is(:hover, :focus-visible, [data-telling]) .agent-mark-label { transform: none; }
 }
+
+/* Windows' own three buttons, in the strip (`caption.ts`): 46px wide and the strip's height, their glyphs, the tabs'
+   names, the new-tab button and the agent's mark all on its centre line. Their ink is the strip's, light or dark, whatever scene it stands over. */
+#caption { position: fixed; top: 0; right: 0; z-index: 55; display: flex; height: 32px; --caption-ink: #1a1a1a; --caption-wash: rgb(0 0 0 / .06); --caption-press: rgb(0 0 0 / .1); --caption-faint: rgb(0 0 0 / .36); }
+:root[data-strip="dark"] #caption { --caption-ink: #fff; --caption-wash: rgb(255 255 255 / .08); --caption-press: rgb(255 255 255 / .14); --caption-faint: rgb(255 255 255 / .4); }
+.caption-button { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; cursor: default; outline: none; color: var(--caption-ink); background: transparent;
+  font: 10px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; -webkit-font-smoothing: auto; transition: background-color 80ms linear; }
+#caption[data-inactive] .caption-button { color: var(--caption-faint); }
+.caption-button:hover, #caption[data-inactive] .caption-button:hover { color: var(--caption-ink); background: var(--caption-wash); }
+.caption-button:active { background: var(--caption-press); }
+.caption-close:hover, #caption[data-inactive] .caption-close:hover { color: #fff; background: #c42b1c; }
+.caption-close:active { color: rgb(255 255 255 / .7); background: rgb(196 43 28 / .9); }
+body:has(#caption) #agent-mark { top: 2px; right: 142px; }
 
 #notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; max-width: min(64ch, calc(100vw - 32px)); padding: 8px 16px; border-radius: 9999px; pointer-events: none;
   background: var(--glass-fill); border: 1px solid var(--glass-edge); box-shadow: var(--glass-lift);

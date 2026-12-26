@@ -148,6 +148,7 @@ try {
 
     // The empty window: a quiet Open… and the recent paths.
     await page.locator("#ws .ws-recent-item").first().waitFor();
+    check("the empty window says nothing is open", (await page.locator("#ws .ws-empty-title").textContent()) === "Nothing open");
     check("the empty window offers Open… and the recent paths", (await page.locator("#ws .ws-open").count()) === 1
       && (await page.locator("#ws .ws-recent-item").count()) === 4);
     const strip = await page.locator("#ws .ws-strip").evaluate((element) => ({

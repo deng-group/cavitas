@@ -306,7 +306,10 @@ pub fn run() {
             if let Ok(features) = &app.state::<AppState>().features {
                 features.warm(compute::CAVITY);
             }
-            app.set_menu(crate::menu::build(app.handle())?)?;
+            // Windows has no menu bar: the tabs stand in the title bar's place, and the page answers the keys (`spec/desktop/app.md`).
+            if !cfg!(windows) {
+                app.set_menu(crate::menu::build(app.handle())?)?;
+            }
             app.on_menu_event(|app, event| crate::menu::chosen(app, event.id().as_ref()));
             if let Err(error) = crate::agent_bridge::start(app.handle()) {
                 eprintln!("cavitas: the agent channel did not start: {error}");

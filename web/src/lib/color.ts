@@ -234,6 +234,7 @@ export function adaptiveChrome(background: string): AdaptiveChrome {
       "--color-ink-strong": ink,
       "--color-ink-strong-hover": appearance === "dark" ? "#ffffff" : "#282828",
       "--color-focus": ink,
+      "--color-icon": appearance === "dark" ? ink : "#1d1d1f",
       "--color-danger": hex(dangerLevels),
       "--glass-fill": cssRgb(glassTint, glassAlpha),
       "--glass-edge": inkAlpha(appearance === "dark" ? 0.2 : 0.09),

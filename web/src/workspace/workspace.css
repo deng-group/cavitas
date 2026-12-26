@@ -7,6 +7,8 @@
   /* The strip is as low as the window's buttons allow: its tabs, the new-tab button and the traffic lights stand on one
      line (user, 2026-11-04: "make the button inline with the mac button, and consider reduce height of top tab section"). */
   --ws-strip: 34px;
+  /* A tab leaves 6px of the strip above it; where the host sets the strip's height, the tabs fill it. */
+  --ws-tab: calc(var(--ws-strip) - 6px);
   /* One corner for every tab and split sheet. */
   --ws-radius: 8px;
   position: absolute;
@@ -356,7 +358,7 @@
   /* A small window gives its tabs up to a browser's narrowest, where a tab shows nothing but itself. */
   min-width: 40px;
   container-type: inline-size;
-  height: 28px;
+  height: var(--ws-tab);
   padding: 0 6px 0 12px;
   border-radius: var(--ws-radius) var(--ws-radius) 0 0;
   color: var(--color-ink-muted);
@@ -463,6 +465,11 @@
   flex: 1 1 auto;
 }
 
+/* Tabs that fill the strip stand beside icons on its centre line: a name is centred by its capitals, not its line box. */
+.ws[data-fill] .ws-tab-label {
+  margin-bottom: 2px;
+}
+
 .ws-tab-title {
   min-width: 0;
   flex: 0 1 auto;
@@ -545,7 +552,8 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  margin: 0 0 0 4px;
+  /* On the tabs' centre line. */
+  margin: 0 0 calc((var(--ws-tab) - 28px) / 2) 4px;
   border-radius: 9999px;
   color: var(--color-icon);
   transition:
@@ -760,10 +768,37 @@
 }
 
 .ws-empty-body {
-  display: grid;
-  justify-items: start;
-  gap: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
   width: min(360px, calc(100% - 32px));
+  max-height: 100%;
+  box-sizing: border-box;
+  padding: 16px 0;
+}
+
+/* What the window says while nothing is open. */
+.ws-empty-say,
+.ws-open {
+  flex: none;
+}
+
+.ws-empty-say {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.ws-empty-title {
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.ws-empty-hint {
+  font-size: 12px;
+  color: var(--color-ink-muted);
 }
 
 .ws-open {
@@ -804,6 +839,10 @@
   display: grid;
   gap: 2px;
   width: 100%;
+  /* In a small window the list scrolls and what stands over it stays. */
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
 /* The caption the panel's tables set: 10px capitals, opened up. */

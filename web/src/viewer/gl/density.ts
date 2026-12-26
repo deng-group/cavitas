@@ -27,6 +27,9 @@ export function whenHostDensityChanges(watcher: () => void): () => void {
   return () => hostDensityWatchers.delete(watcher);
 }
 
+/** A page this small, in CSS pixels squared, is drawn at full density whatever part of the screen it is. */
+const SMALL_PAGE = 800 * 600;
+
 /**
  * How many device pixels a canvas draws per CSS pixel.
  *
@@ -36,12 +39,16 @@ export function whenHostDensityChanges(watcher: () => void): () => void {
  * for its own resolution and is not drawn through this. A host that enlarges
  * the page (`setHostDensity`) decides instead, since the screen then shows
  * more of the canvas's pixels than the page's own size suggests.
+ *
+ * `page` is what the panes of one page span together, in CSS pixels squared: a
+ * window no larger than `SMALL_PAGE` is drawn at two, since all of it costs less
+ * than one pane of a large one, and the app opens at such a size.
  */
-export function drawingRatio(width: number, height: number): number {
+export function drawingRatio(width: number, height: number, page = Infinity): number {
   if (hostDensity !== null) return hostDensity;
   const device = window.devicePixelRatio || 1;
   const screenArea = (window.screen?.width || width) * (window.screen?.height || height);
-  const small = width * height < 0.5 * screenArea;
+  const small = width * height < 0.5 * screenArea && page > SMALL_PAGE;
   return Math.min(device, small ? 1.5 : 2);
 }
 

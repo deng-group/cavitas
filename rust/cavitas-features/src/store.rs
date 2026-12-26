@@ -89,7 +89,7 @@ impl Store {
     /// Change the record under the lock every writer takes; nothing is written where `change` refuses.
     fn changing<T>(&self, change: impl FnOnce(&mut Features) -> Result<T>) -> Result<T> {
         fs::create_dir_all(&self.root)?;
-        let lock = fs::File::options().append(true).create(true).open(self.root.join(LOCK))?;
+        let lock = fs::File::options().read(true).append(true).create(true).open(self.root.join(LOCK))?;
         lock.lock()?;
         let mut features = self.record()?;
         let changed = change(&mut features)?;

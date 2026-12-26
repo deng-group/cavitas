@@ -50,8 +50,8 @@ export interface WorkspaceOptions {
   distribution?: "leading" | "normalize";
   /** What a split's groups share; every channel on by default. Each split keeps its own. */
   link?: Partial<LinkState>;
-  /** The tab strip's left inset in CSS px (the app's traffic lights), its right inset (what the app stands at the strip's end, e.g. the agent's mark), and attributes put on the strip element, e.g. {"data-tauri-drag-region": ""}. */
-  strip?: { insetLeft?: number; insetRight?: number; attributes?: Record<string, string> };
+  /** The tab strip's left inset in CSS px (the app's traffic lights), its right inset (what the app stands at the strip's end, e.g. the agent's mark), its height (34 with 6 over the tabs unless said; the tabs fill a height given), and attributes put on the strip element, e.g. {"data-tauri-drag-region": ""}. */
+  strip?: { insetLeft?: number; insetRight?: number; height?: number; attributes?: Record<string, string> };
   /**
    * Build the viewer once in the background as the Workspace starts, from `host.warm()`'s structure, so the first
    * file opened finds its renderer, programs and code already made. Off by default.

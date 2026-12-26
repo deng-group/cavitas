@@ -16,7 +16,7 @@ The same viewer comes in three forms, built from one source:
 
 | Form | For | Start with |
 |---|---|---|
-| **A desktop app** (macOS) | Opening files from Finder, in tabs and splits, with no Python | [The app](#the-app) |
+| **A desktop app** (Windows; Mac coming soon) | Opening files in tabs and splits, with no Python | [The app](#the-app) |
 | **A Python package** (`pip install cavitas`) | Notebooks, scripts and clusters: view, compare, export pictures and offline pages, find cavities | [The Python package](#the-python-package) |
 | **A web component** | Embedding the viewer in your own page or React app | [The web component](#the-web-component) |
 

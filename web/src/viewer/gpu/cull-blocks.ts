@@ -93,7 +93,7 @@ function weightsOf(ctx: DrawerContext, item: Item): number[] | null {
  * The block culler over `ctx`, its shaders in `module` (`CULL_ENGINE + CULL_BLOCKS`) and the engine's `scan`.
  * Usage: `culler.cull(...)` in the culling pass in place of the single-phase test.
  */
-export async function blockCullerFor(ctx: DrawerContext, module: GPUShaderModule, scan: GPUComputePipeline): Promise<BlockCuller> {
+export function blockCullerFor(ctx: DrawerContext, module: () => GPUShaderModule, scan: () => GPUComputePipeline): BlockCuller {
   const { device } = ctx;
   const C = GPUShaderStage.COMPUTE;
   const entry = (binding: number, type: GPUBufferBindingType, hasDynamicOffset = false): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type, hasDynamicOffset } });
@@ -107,12 +107,10 @@ export async function blockCullerFor(ctx: DrawerContext, module: GPUShaderModule
   const slotLayout = layoutOf([entry(0, "uniform"), entry(1, "uniform", true), entry(2, "read-only-storage"), entry(3, "read-only-storage"), entry(10, "uniform"), entry(14, "storage")]);
   const combineLayout = layoutOf([entry(0, "uniform"), ...[1, 2, 3, 4].map((at) => entry(at, "read-only-storage")), entry(5, "storage"), entry(6, "read-only-storage")]);
   const argsLayout = layoutOf([entry(0, "storage"), entry(1, "storage")]);
-  const pipeline = (layout: GPUBindGroupLayout, from: GPUShaderModule, entryPoint: string) =>
-    device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: from, entryPoint } });
-  const slotBoxes = pipeline(slotLayout, module, "slotBoxes");
-  const [blocksTest, rowsListed, scatterListed] = ["blocksTest", "rowsListed", "scatterListed"].map((name) => pipeline(blockLayout, module, name));
-  const combineBoxes = pipeline(combineLayout, await ctx.moduleOf(BLOCK_COMBINE), "combineBoxes");
-  const listArgs = pipeline(argsLayout, await ctx.moduleOf(BLOCK_ARGS), "listArgs");
+  const slotBoxes = ctx.compute(slotLayout, module, "slotBoxes");
+  const [blocksTest, rowsListed, scatterListed] = ["blocksTest", "rowsListed", "scatterListed"].map((name) => ctx.compute(blockLayout, module, name));
+  const combineBoxes = ctx.compute(combineLayout, ctx.moduleLater(() => BLOCK_COMBINE), "combineBoxes");
+  const listArgs = ctx.compute(argsLayout, ctx.moduleLater(() => BLOCK_ARGS), "listArgs");
   const noBoxes = ctx.blank(32, ctx.U.STORAGE);
   const noDeviation = ctx.blank(16, ctx.U.STORAGE);
   /** Bytes of one frame's boxes of a block. */
@@ -153,7 +151,7 @@ export async function blockCullerFor(ctx: DrawerContext, module: GPUShaderModule
     boxes.usedAt = now;
     const key = slotKeyOf(texture, ctx.sending(texture), frame);
     if (boxes.key !== key) {
-      pass.setPipeline(slotBoxes);
+      pass.setPipeline(slotBoxes());
       pass.setBindGroup(0, ctx.bindCache.groupOf(slotLayout, [ctx.frameBuffer, { buffer: ctx.groupBuffer, size: GROUP_SIZE }, rows, ctx.mirror(texture), cull, boxes.buffer], slotBindings), [offset]);
       pass.dispatchWorkgroups(...ctx.workgroups(item.count));
       boxes.key = key;
@@ -177,7 +175,7 @@ export async function blockCullerFor(ctx: DrawerContext, module: GPUShaderModule
     boxes.usedAt = now;
     const key = swappedKeyOf(staged);
     if (boxes.key === key) return;
-    pass.setPipeline(slotBoxes);
+    pass.setPipeline(slotBoxes());
     pass.setBindGroup(0, ctx.bindCache.groupOf(slotLayout, [ctx.frameBuffer, { buffer: ctx.groupBuffer, size: GROUP_SIZE }, rows, ctx.mirrored.get(staged)!.buffer, cull, boxes.buffer], slotBindings), [offset]);
     pass.dispatchWorkgroups(...ctx.workgroups(item.count));
     boxes.key = key;
@@ -192,22 +190,22 @@ export async function blockCullerFor(ctx: DrawerContext, module: GPUShaderModule
 
   /** The combine, the block test, the listed blocks' arguments, their rows' test, the scan and the listed scatter. */
   const dispatchListed = (pass: GPUComputePassEncoder, blocks: number, groups: { combine: GPUBindGroup; block: GPUBindGroup; cull: GPUBindGroup }, listing: BlockListing, offset: number, valued: boolean): void => {
-    pass.setPipeline(combineBoxes);
+    pass.setPipeline(combineBoxes());
     pass.setBindGroup(0, groups.combine);
     pass.dispatchWorkgroups(...blockGroups(blocks * QUARTERS));
-    pass.setPipeline(valued ? ctx.looks.compute(blockLayout, CULL_ENGINE + CULL_BLOCKS, "blocksTest") : blocksTest);
+    pass.setPipeline(valued ? ctx.looks.compute(blockLayout, CULL_ENGINE + CULL_BLOCKS, "blocksTest") : blocksTest());
     pass.setBindGroup(0, groups.block, [offset]);
     pass.dispatchWorkgroups(...blockGroups(blocks));
-    pass.setPipeline(listArgs);
+    pass.setPipeline(listArgs());
     pass.setBindGroup(0, ctx.bindCache.groupOf(argsLayout, [listing.listing, listing.args]));
     pass.dispatchWorkgroups(1);
-    pass.setPipeline(valued ? ctx.looks.compute(blockLayout, CULL_ENGINE + CULL_BLOCKS, "rowsListed") : rowsListed);
+    pass.setPipeline(valued ? ctx.looks.compute(blockLayout, CULL_ENGINE + CULL_BLOCKS, "rowsListed") : rowsListed());
     pass.setBindGroup(0, groups.block, [offset]);
     pass.dispatchWorkgroupsIndirect(listing.args, 0);
-    pass.setPipeline(scan);
+    pass.setPipeline(scan());
     pass.setBindGroup(0, groups.cull, [offset]);
     pass.dispatchWorkgroups(1);
-    pass.setPipeline(scatterListed);
+    pass.setPipeline(scatterListed());
     pass.setBindGroup(0, groups.block, [offset]);
     pass.dispatchWorkgroupsIndirect(listing.args, 0);
   };

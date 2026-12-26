@@ -115,7 +115,8 @@ describe("the backend's job queue", () => {
 
   it("hands each job to the user's own submit command as a script, and cancels it with theirs", async () => {
     const submitter = join(root, "my-submit");
-    writeFileSync(submitter, `#!/bin/sh\necho "$2" >> ${root}/submitted\nsetsid bash "$1" > /dev/null 2>&1 &\necho handle-$!\n`, { mode: 0o755 });
+    // `set -m` gives the job a process group of its own, which the canceller ends; macOS has no `setsid`.
+    writeFileSync(submitter, `#!/bin/bash\nset -m\necho "$2" >> ${root}/submitted\nbash "$1" > /dev/null 2>&1 &\necho handle-$!\n`, { mode: 0o755 });
     const canceller = join(root, "my-cancel");
     writeFileSync(canceller, `#!/bin/sh\necho "$1" >> ${root}/cancelled\nkill -- -\${1#handle-}\n`, { mode: 0o755 });
     const config: RunnerConfig = { runner: "command", python: join(root, "fake-python"),

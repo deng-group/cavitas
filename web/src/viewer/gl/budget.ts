@@ -50,7 +50,7 @@ const START = 20_000;
 const CEILING = 50_000_000;
 /** What a quad costs, in milliseconds, on SwiftShader and on a GPU. */
 export const SOFTWARE_QUAD = 1e-3;
-const HARDWARE_QUAD = 2e-5;
+export const HARDWARE_QUAD = 2e-5;
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 
 /** What one quad costs this context, in milliseconds, by what draws it. */
@@ -59,6 +59,10 @@ export function quadPrice(gl: WebGLRenderingContext | WebGL2RenderingContext): n
   const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "");
   return SOFTWARE.test(name) ? SOFTWARE_QUAD : HARDWARE_QUAD;
 }
+
+/** The same by a WebGPU adapter's name, for a viewer that holds no WebGL context to ask. */
+export const adapterPrice = (info: Partial<GPUAdapterInfo> | undefined): number =>
+  info?.isFallbackAdapter || SOFTWARE.test([info?.vendor, info?.architecture, info?.device, info?.description].join(" ")) ? SOFTWARE_QUAD : HARDWARE_QUAD;
 
 export interface Budget {
   /** Quads the next frame may spend. */

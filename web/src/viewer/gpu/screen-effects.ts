@@ -22,6 +22,8 @@ export interface EffectsStage {
     stampsFor: (name: PassName) => GPURenderPassTimestampWrites | undefined, reopen: () => GPURenderPassEncoder): GPURenderPassEncoder;
   /** Bytes the stage holds on the card. */
   held(): number;
+  /** The buffers sized to the frame given back; the next frame with an effect makes them again. */
+  rest(): void;
   dispose(): void;
 }
 
@@ -148,6 +150,12 @@ export function screenEffectsFor(ctx: DrawerContext): EffectsStage {
       return reopen();
     },
     held: () => occlusion.size + nearest.size + uniforms.size,
+    rest() {
+      occlusion.destroy();
+      nearest.destroy();
+      occlusion = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE });
+      nearest = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE });
+    },
     dispose() {
       occlusion.destroy();
       nearest.destroy();

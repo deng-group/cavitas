@@ -1,23 +1,23 @@
 import { libraryRuntime, rootOf, type Runtime } from "../../state/runtime";
-import { Object3D, OrthographicCamera, PerspectiveCamera, Scene, type Camera } from "three";
-import { budgetFor, FLOOR, quadPrice, SOFTWARE_QUAD } from "./budget";
+import { Object3D, OrthographicCamera, PerspectiveCamera, Scene, type Camera, type WebGLRenderer } from "three";
+import { budgetFor, FLOOR, HARDWARE_QUAD, quadPrice, SOFTWARE_QUAD } from "./budget";
 import { choose, standInPixels } from "./primitives";
 import { leastPixels, showCoverage } from "./coverage";
 import type { Detail } from "./detail";
 import { refinerFor, type Refiner } from "./refine";
-import { multisampledOnto } from "./target-copy";
+import { multisampledOnto, type Multisampled } from "./target-copy";
 import { pageCanvas, type PaneSource } from "./shared";
 import { rowSender, rowsOnThePage } from "./rows-upload";
 import { compilePrograms, prepareOpening } from "./opening";
 import { sliceSender } from "./slice-upload";
 import { floatsBeforeUpload } from "./packed-textures";
-import { gpuTimer } from "./gpu-timer";
+import { gpuTimer, type GpuTimer } from "./gpu-timer";
 import { CURVE_PASS, curvePassFor, type CurvePass } from "./curve-pass";
 import { addPhase, timed } from "../../lib/present-profile";
 import { probe } from "../../lib/probe";
-import { drawnPixels, sizeWithinBuffer } from "./density";
+import { drawnPixels, sizeWithinBuffer, sizeWithoutContext } from "./density";
 import { tiledThroughBuffer } from "./tiles";
-import { holdWhileSeen, keepRestorable } from "./visibility";
+import { holdWhileSeen, keepRestorable, type Holding } from "./visibility";
 import { lensOf } from "../lens";
 import { numberInPixel } from "./number-pass";
 import { fit as fitCamera, place as placeCamera, runOnUp, stance, FIELD_OF_VIEW, type Stance } from "./camera-math";
@@ -34,9 +34,12 @@ export { CAMERA_Z, FIELD_OF_VIEW } from "./camera-math";
  *
  * `keepRows` keeps each group's rows on the page after they are uploaded, for a renderer another backend draws
  * through (`viewer/gpu/backend.ts`), which mirrors them from there.
+ *
+ * `onDemand` makes no WebGL context until WebGL has a frame or a picture to draw (`Renderer.closeContext`): a context's
+ * canvas, its depth and its driver's own memory would stand unused under every frame another backend draws.
  */
 export function rendererFor(
-  host: HTMLElement, key?: Runtime, { antialias = true, plainCanvas = false, keepRows = false }: { antialias?: boolean; plainCanvas?: boolean; keepRows?: boolean } = {},
+  host: HTMLElement, key?: Runtime, { antialias = true, plainCanvas = false, keepRows = false, onDemand = false }: { antialias?: boolean; plainCanvas?: boolean; keepRows?: boolean; onDemand?: boolean } = {},
 ): Renderer {
   const scene = new Scene();
 
@@ -65,14 +68,14 @@ export function rendererFor(
     }, scene, camera: () => camera, details: () => details, subject, orientation };
   const shared = key ? pageCanvas(key) : null;
   const pane = shared && key ? shared.attach(key, source) : null;
-  const webgl = pane ? null : canvasRenderer(antialias && !plainCanvas);
   // A pane's own canvas draws nothing: it is what the pane is laid out and
-  // pointed at by, and its page's canvas behind it shows through.
-  const canvas = webgl ? webgl.domElement : window.document.createElement("canvas");
+  // pointed at by, and its page's canvas behind it shows through. Nor does that
+  // of a viewer whose context is opened on demand, on a canvas laid over it.
+  const canvas = window.document.createElement("canvas");
   if (pane) rootOf(host).dataset.sharedCanvas = "";
-  const multisampled = webgl && antialias && plainCanvas ? multisampledOnto(webgl) : null;
+  let webgl: WebGLRenderer | null = null;
+  let multisampled: Multisampled | null = null;
   const ground = { color: "#ffffff", alpha: 1 };
-  webgl?.setClearColor(0xffffff, 1);
   // A canvas is inline by default, so the line box under it would leave a few
   // pixels of container showing below the scene and a resize observer chasing
   // its own tail as the two sizes disagreed.
@@ -81,6 +84,7 @@ export function rendererFor(
 
   let width = 1;
   let height = 1;
+  let density = 1;
   let enlarged = 1;
   let near = -SLAB;
   let far = SLAB;
@@ -113,38 +117,29 @@ export function rendererFor(
 
   /** The scenes whose rows are chosen per frame, the budget they share, and the rest draw. */
   const details = new Set<Detail>();
-  const ownPrice = webgl ? quadPrice(webgl.getContext()) : 0;
+  let ownPrice = HARDWARE_QUAD;
   const price = (): number => (pane ? pane.price() : ownPrice);
-  const budget = budgetFor(ownPrice);
+  let budget = budgetFor(ownPrice);
+  const priced = (quad: number): void => {
+    if (quad === ownPrice) return;
+    ownPrice = quad;
+    budget = budgetFor(quad);
+  };
   let handOn = false;
   let pinned: number | null = null;
   const quads = (): number => pinned ?? (pane ? pane.budget() : budget.quads) * (handOn ? HAND : 1);
   // A pinned budget stands for a machine of that size, floor and all.
   const floor = (): number => (pinned !== null ? FLOOR : pane ? pane.floor() : budget.floor);
-  // A pane's page refines it, in the page's own frames; see `gl/shared.ts`.
-  const refiner: Refiner = pane
+  // A pane's page refines it, in the page's own frames; see `gl/shared.ts`. Without a context there is no picture of WebGL's to refine.
+  const unrefined: Refiner = { schedule() {}, cancel() {}, dispose() {} };
+  let refiner: Refiner = pane
     ? { schedule: () => pane.refine(quads()), cancel: () => pane.cancelRefine(), dispose() {} }
-    : refinerFor(webgl!, scene, () => camera, () => details, quads, {
-        size: () => drawing(),
-        present: (copied, onto) => webgl!.render(copied, onto),
-      }, antialias ? 4 : 0);
+    : unrefined;
 
   /** The pixels this viewer draws into: its own canvas's, or its rectangle of the page's. */
   function drawing(): { width: number; height: number } {
-    return drawnPixels(webgl ? webgl.domElement : { width, height }, webgl ? null : pane!.ratio());
+    return pane ? drawnPixels({ width, height }, pane.ratio()) : drawnPixels(webgl?.domElement ?? canvas, null);
   }
-
-  if (webgl) keepRestorable(webgl);
-  webgl?.domElement.addEventListener("webglcontextlost", (event) => {
-    event.preventDefault();
-    lost = true;
-    holding?.lost();
-  });
-  webgl?.domElement.addEventListener("webglcontextrestored", () => {
-    lost = false;
-    for (const handler of restored) handler();
-    holding?.restored();
-  });
 
   // Out of sight, the context goes back to the browser and the picture stays
   // behind as the canvas's own background, until the context is back and has
@@ -152,30 +147,87 @@ export function rendererFor(
   let standIn = false;
   // An embedded viewer keeps its context: its page may ask it for a picture out of sight, and holds two at most.
   const embedded = Boolean(key && libraryRuntime(key));
-  const holding = !webgl
-    ? null
-    : holdWhileSeen(canvas, {
-        release() {
-          if (lost) return;
-          if (drawnOnce && !standIn) {
-            self.draw();
-            canvas.style.background = `url(${webgl.domElement.toDataURL("image/png")}) center / 100% 100%`;
-            standIn = true;
-          }
-          webgl.forceContextLoss();
-        },
-        reclaim() {
-          webgl.forceContextRestore();
-        },
-      }, embedded);
+  let holding: Holding | null = null;
   let drawnOnce = false;
   const sendRows = rowSender((rows) => {
-    if (!lost) (webgl ?? shared!.renderer).initTexture(rows);
+    if (!lost) (webgl ?? shared?.renderer)?.initTexture(rows);
   });
-  const sendSlice = sliceSender(() => (lost ? null : webgl ?? shared!.renderer));
+  const sendSlice = sliceSender(() => (lost ? null : webgl ?? shared?.renderer ?? null));
   let curve: { shape: readonly [number, number]; pass: CurvePass | null } | null = null;
   /** The card's time for a render and its coverage pass, where a probe asks and the browser can say (`gpu-timer.ts`). */
-  const timer = probe && webgl ? gpuTimer(webgl.getContext() as WebGL2RenderingContext) : null;
+  let timer: GpuTimer | null = null;
+
+  /** This viewer's WebGL renderer, its context opened now if it is not: on `canvas`, or on demand on one laid over it. */
+  function opened(): WebGLRenderer {
+    if (webgl) return webgl;
+    const onto = onDemand ? window.document.createElement("canvas") : canvas;
+    const made = canvasRenderer(onto, antialias && !plainCanvas);
+    webgl = made;
+    multisampled = antialias && plainCanvas ? multisampledOnto(made) : null;
+    made.setClearColor(ground.color, ground.alpha);
+    keepRestorable(made);
+    onto.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+      if (webgl !== made) return;
+      lost = true;
+      holding?.lost();
+    });
+    onto.addEventListener("webglcontextrestored", () => {
+      if (webgl !== made) return;
+      lost = false;
+      for (const handler of restored) handler();
+      holding?.restored();
+    });
+    lost = standIn = drawnOnce = false;
+    holding = holdWhileSeen(canvas, {
+      release() {
+        if (lost) return;
+        if (drawnOnce && !standIn) {
+          self.draw();
+          onto.style.background = `url(${onto.toDataURL("image/png")}) center / 100% 100%`;
+          standIn = true;
+        }
+        made.forceContextLoss();
+      },
+      reclaim() {
+        made.forceContextRestore();
+      },
+    }, embedded);
+    priced(quadPrice(made.getContext()));
+    refiner = refinerFor(made, scene, () => camera, () => details, quads, {
+      size: () => drawing(),
+      present: (copied, over) => made.render(copied, over),
+    }, antialias ? 4 : 0);
+    timer = probe ? gpuTimer(made.getContext() as WebGL2RenderingContext) : null;
+    if (onDemand) {
+      if (window.getComputedStyle(host).position === "static") host.style.position = "relative";
+      Object.assign(onto.style, { position: "absolute", left: "0", top: "0", pointerEvents: "none" });
+      onto.dataset.backend = "webgl";
+      canvas.after(onto);
+      made.setPixelRatio(density);
+      sizeWithinBuffer(made, width, height);
+    }
+    return made;
+  }
+
+  /** The context given back, with everything made in it. */
+  function closed(): void {
+    const made = webgl;
+    if (!made) return;
+    holding?.stop();
+    holding = null;
+    refiner.dispose();
+    refiner = unrefined;
+    multisampled?.dispose();
+    multisampled = null;
+    curve?.pass?.dispose();
+    curve = timer = null;
+    webgl = null;
+    if (!lost) made.forceContextLoss();
+    lost = false;
+    made.dispose();
+    made.domElement.remove();
+  }
 
   function place(): void {
     placeCamera(camera as PerspectiveCamera | OrthographicCamera, stood);
@@ -191,6 +243,7 @@ export function rendererFor(
     pane.posed(() => ({ view, shape, orthographic: orthographicNow, band: bandOf(canvas) }));
   }
 
+  if (!pane && !onDemand) opened();
   resizeTo(host.clientWidth || 1, host.clientHeight || 1);
 
   function resizeTo(nextWidth: number, nextHeight: number, pixelRatio?: number, nextEnlarged = 1): void {
@@ -210,7 +263,9 @@ export function rendererFor(
       fit();
       return;
     }
-    if (!webgl) return;
+    density = pixelRatio ?? density;
+    if (onDemand) sizeWithoutContext(canvas, width, height, density);
+    if (!webgl) return fit();
     if (pixelRatio !== undefined) webgl.setPixelRatio(pixelRatio);
     // The style is written as well as the buffer. Without it the canvas is laid
     // out at its buffer size, which on a retina display is twice the box it was
@@ -295,22 +350,24 @@ export function rendererFor(
     },
 
     compile(): Promise<void> | null {
-      return lost ? null : compilePrograms(webgl ?? shared!.renderer, scene, camera);
+      const renderer = webgl ?? shared?.renderer;
+      return lost || !renderer ? null : compilePrograms(renderer, scene, camera);
     },
 
     prepare(signal): Promise<void> {
       place();
-      return prepareOpening(webgl ?? shared!.renderer, scene, subject, details,
-        { camera, height: drawing().height, budget: quads(), floor: floor(), price: pinned === null ? price() : undefined }, signal);
+      return prepareOpening(webgl ?? shared?.renderer ?? null, scene, subject, details,
+        { camera, height: drawing().height, budget: quads(), floor: floor(), price: pinned === null ? price() : undefined }, price() >= SOFTWARE_QUAD, signal);
     },
 
     draw(exact = false, layOnly = false, measuredExactly = exact, passing = false): void {
       if (lost) return;
       const began = performance.now();
+      const own = pane ? null : layOnly ? webgl : opened();
       drawnOnce = true;
       if (standIn) {
         standIn = false;
-        canvas.style.background = "";
+        if (own) own.domElement.style.background = "";
       }
       refiner.cancel();
       place();
@@ -333,8 +390,8 @@ export function rendererFor(
         const render = (): void => {
           const rendering = performance.now();
           addPhase("plan", rendering - began);
-          if (layOnly) { scene.updateMatrixWorld(); if (camera.parent === null) camera.updateMatrixWorld(); } else if (webgl) {
-            const onto = (): void => (timer ? timer.render(scene, () => webgl.render(scene, camera)) : webgl.render(scene, camera));
+          if (layOnly) { scene.updateMatrixWorld(); if (camera.parent === null) camera.updateMatrixWorld(); } else if (own) {
+            const onto = (): void => (timer ? timer.render(scene, () => own.render(scene, camera)) : own.render(scene, camera));
             if (multisampled && subject.visible && !passing) multisampled.render(onto); else onto();
           }
           else pane!.render(scene, camera, ground, above);
@@ -375,12 +432,12 @@ export function rendererFor(
     size: () => ({ width, height }),
 
     numberAt(x, y, { inverse }) {
-      const pixels = drawing();
-      return lost ? Promise.resolve(null)
-        : numberInPixel(webgl ?? shared!.renderer, scene, subject, camera, pixels, Math.floor(x * pixels.width / width), Math.floor(y * pixels.height / height), inverse);
+      const pixels = drawing(), renderer = webgl ?? shared?.renderer;
+      return lost || !renderer ? Promise.resolve(null)
+        : numberInPixel(renderer, scene, subject, camera, pixels, Math.floor(x * pixels.width / width), Math.floor(y * pixels.height / height), inverse);
     },
 
-    paneRatio: () => (webgl ? null : pane!.ratio()),
+    paneRatio: () => (pane ? pane.ratio() : null),
 
     drawing,
 
@@ -390,14 +447,25 @@ export function rendererFor(
 
     releaseSamples: () => multisampled?.release(),
 
+    onDemand,
+
+    closeContext(): void {
+      if (onDemand) closed();
+    },
+
+    priced,
+
+    get pixels() {
+      return webgl?.domElement ?? canvas;
+    },
+
     snapshot(drawExact?: () => void): Promise<HTMLCanvasElement> {
       // Read now, in the task the exact draw was made in: the buffer is not
       // kept past it.
-      if (webgl) {
-        drawExact?.();
-        return Promise.resolve(copyOf(webgl.domElement));
-      }
-      return pane!.snapshot(ground, drawExact);
+      if (pane) return pane.snapshot(ground, drawExact);
+      const own = opened();
+      drawExact?.();
+      return Promise.resolve(copyOf(own.domElement));
     },
 
     async tiledPicture(across, down, tileSize, draw): Promise<HTMLCanvasElement> {
@@ -410,13 +478,13 @@ export function rendererFor(
           tiledHeight = null;
         }
       }
-      const originalRatio = webgl!.getPixelRatio();
+      const own = opened(), originalRatio = own.getPixelRatio();
       try {
-        return tiledThroughBuffer(webgl!, across, down, tileSize, draw);
+        return tiledThroughBuffer(own, across, down, tileSize, draw);
       } finally {
         tiledHeight = null;
-        webgl!.setDrawingBufferSize(width, height, originalRatio);
-        sizeWithinBuffer(webgl!, width, height);
+        own.setDrawingBufferSize(width, height, originalRatio);
+        sizeWithinBuffer(own, width, height);
         fit();
       }
     },
@@ -476,21 +544,15 @@ export function rendererFor(
       // is still on the page, so in a notebook already near the browser's cap
       // the difference between releasing the slot here and releasing it at some
       // later garbage collection is whether the new frame draws anything.
-      holding?.stop();
-      refiner.dispose();
-      multisampled?.dispose();
+      closed();
       details.clear();
       restored.clear();
+      // The page's context is the page's to hand back.
       if (pane) {
-        // The page's context is the page's to hand back.
+        refiner.dispose();
         pane.dispose();
-        canvas.remove();
-        return;
       }
-      if (!webgl) return;
-      if (!lost) webgl.forceContextLoss();
-      webgl.dispose();
-      webgl.domElement.remove();
+      canvas.remove();
     },
   };
   return self;

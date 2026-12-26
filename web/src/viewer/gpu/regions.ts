@@ -414,6 +414,8 @@ export class Regions {
     if (this.edgeRect[2] <= 0 || this.edgeRect[3] <= 0) return;
     pass.setScissorRect(...this.edgeRect); pass.setPipeline(this.pipeline("edge")); pass.setBindGroup(0, this.edgeBind, [draw.offset]); pass.draw(3);
   }
+  /** The layers of the last frame given back; the next makes them again. */
+  rest(): void { this.engine.resize(); this.resolver.rest(); }
   held(): Record<string, number> {
     return { ...this.engine.held(), "surface bake": this.bake.bytes(), "surface march": this.resolver.held(), "surface uniforms": (this.draws.size + 1) * UNIFORM_BYTES, "surface placeholders": 6 }; }
   /** Whether the last frame made a field anew. */

@@ -73,7 +73,7 @@ class Stills:
 
     @property
     def gpu(self) -> str:
-        """The WebGL renderer the browser reports; it names SwiftShader when the picture is drawn on a CPU."""
+        """The graphics card the browser reports, of WebGPU where that draws; it names SwiftShader when the picture is drawn on a CPU."""
         return str(self._tab.evaluate("window.cavitas.gpu ? window.cavitas.gpu() : ''"))
 
     def step(self, frame: int) -> None:

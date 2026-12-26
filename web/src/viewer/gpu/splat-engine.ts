@@ -11,6 +11,7 @@
  * Usage: `const bin = await engineSplatterFor(device, format, moduleOf, pixels); bin.plan(items, view, isEngine)`, then
  * `bin.run(...)` with the planned items' jobs where the frame's passes begin.
  */
+import { once } from "../../lib/once";
 import { htmlBoot } from "../../state/html-boot";
 import type { FrameView, Item } from "./drawer-context";
 import { splattable, subpixelsOf } from "./splat";
@@ -122,6 +123,8 @@ export interface EngineSplatter {
   run(encoder: GPUCommandEncoder, size: readonly [number, number], jobs: readonly EngineSplatJob[], shared: EngineSplatShared,
     resolvePass: () => GPURenderPassEncoder, depthFormat: GPUTextureFormat, stamps?: GPUComputePassTimestampWrites): void;
   held(): number;
+  /** The owners' buffer given back; the next run makes it again. */
+  rest(): void;
   dispose(): void;
 }
 
@@ -161,17 +164,18 @@ const storageOf = (device: GPUDevice, bytes: number, extra = 0): GPUBuffer =>
 export async function engineSplatterFor(device: GPUDevice, format: GPUTextureFormat, pixels: number,
   moduleOf: (code: string) => Promise<GPUShaderModule>): Promise<EngineSplatter> {
   const subpixels = await subpixelsOf(device, moduleOf);
-  const [splatModule, resolveModule] = await Promise.all([moduleOf(engineSplatShader(subpixels)), moduleOf(engineResolveShader(subpixels))]);
+  const splatModule = once(() => device.createShaderModule({ code: engineSplatShader(subpixels) }) as GPUShaderModule);
+  const resolveModule = once(() => device.createShaderModule({ code: engineResolveShader(subpixels) }) as GPUShaderModule);
   const computeLayout = computeLayoutOf(device);
   const resolveLayout = resolveLayoutOf(device);
   const computePipelines = device.createPipelineLayout({ bindGroupLayouts: [computeLayout] });
-  const [nearest, owner] = ["nearest", "owner"].map((entryPoint) => device.createComputePipeline({ layout: computePipelines, compute: { module: splatModule, entryPoint } }));
+  const [nearest, owner] = ["nearest", "owner"].map((entryPoint) => once(() => device.createComputePipeline({ layout: computePipelines, compute: { module: splatModule(), entryPoint } }) as GPUComputePipeline));
   const resolvePipelines = device.createPipelineLayout({ bindGroupLayouts: [resolveLayout] });
   const resolvers = new Map<string, GPURenderPipeline>();
   const resolverFor = (depthFormat: GPUTextureFormat, looks: AtomLooks | null): GPURenderPipeline => {
     const key = `${depthFormat} ${looks !== null}`;
     let made = resolvers.get(key);
-    if (!made) resolvers.set(key, (made = resolvePipelineOf(device, looks ? looks.layoutOver(resolveLayout) : resolvePipelines, looks ? looks.module(engineResolveShader(subpixels)) : resolveModule, format, depthFormat)));
+    if (!made) resolvers.set(key, (made = resolvePipelineOf(device, looks ? looks.layoutOver(resolveLayout) : resolvePipelines, looks ? looks.module(engineResolveShader(subpixels)) : resolveModule(), format, depthFormat)));
     return made;
   };
   let owners: GPUBuffer | null = null;
@@ -207,7 +211,7 @@ export async function engineSplatterFor(device: GPUDevice, format: GPUTextureFor
       shared.looks.bind(splatting);
       for (const [entryPoint, pipeline] of [["nearest", nearest], ["owner", owner]] as const) {
         jobs.forEach((job, at) => {
-          splatting.setPipeline(job.valued ? shared.looks.compute(computeLayout, engineSplatShader(subpixels), entryPoint) : pipeline);
+          splatting.setPipeline(job.valued ? shared.looks.compute(computeLayout, engineSplatShader(subpixels), entryPoint) : pipeline());
           splatting.setBindGroup(0, computeGroups[at], [job.offset]);
           const blocks = Math.ceil(Math.max(1, job.count) / ROWS_A_GROUP);
           splatting.dispatchWorkgroups(Math.min(blocks, 65535), Math.ceil(blocks / 65535));
@@ -224,6 +228,10 @@ export async function engineSplatterFor(device: GPUDevice, format: GPUTextureFor
       resolving.end();
     },
     held: () => (owners?.size ?? 0) + (counts.length + batches.length) * 16,
+    rest() {
+      owners?.destroy();
+      owners = null;
+    },
     dispose() {
       owners?.destroy();
       owners = null;

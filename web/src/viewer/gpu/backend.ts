@@ -13,7 +13,10 @@ import { GOVERNOR_STEPS } from "../gl/governor";
  * mark badge. If so, WebGL
  * clears its canvas and WebGPU draws those meshes, in three's own order, on a
  * canvas laid over it that lets the pointer through; if not, WebGL draws as it
- * always has and the WebGPU canvas is hidden. A group's opaque atoms and bonds
+ * always has and the WebGPU canvas is hidden. A viewer with a canvas of its own
+ * holds no WebGL context while WebGPU draws it (`Renderer.onDemand`): one is
+ * opened for a frame or a picture WebGPU cannot draw, and given back at the
+ * next frame it can. A group's opaque atoms and bonds
  * (`gl/scene.ts` `Batch`) are culled; everything else is drawn whole. A
  * snapshot is the frame WebGPU draws when it draws; a tiled picture is WebGL's.
  */
@@ -25,6 +28,7 @@ import {
 } from "three";
 import type { Renderer } from "../gl/renderer";
 import { pointSeen, viewDepthOf } from "../gl/number-pass";
+import { adapterPrice } from "../gl/budget";
 import { drawerFor, type Drawer, type FrameView, type Item, type Timing } from "./drawer";
 import { CULLS } from "./backend-choice";
 import { record } from "./backend-drawn";
@@ -34,8 +38,14 @@ const PROFILE_EVERY = Math.max(1, Math.round(Number(htmlBoot("__CAVITAS_PROBE_EV
 import { webGpuTiles } from "./backend-tiles";
 
 export { askedBackend, pointsRefusalOf, wantsWebGpu, webGlMultisampled, type Backend } from "./backend-choice";
-export { captureWebGpu, drawnBy, loseWebGpu, timeWebGpu, webGpuBytes, type Drawn } from "./backend-drawn";
+export { captureWebGpu, drawnBy, loseWebGpu, timeWebGpu, webGpuBytes, webGpuCard, type Drawn } from "./backend-drawn";
 
+/**
+ * What a frame costs the card, in ms, from which its smaller frames' pipelines are made ahead: half the governor's budget
+ * (`gl/governor.ts`). A scene drawn faster is never drawn smaller, and the smaller frame's pipelines would be held
+ * for the life of the page all the same.
+ */
+const WARM_FROM_MS = 7;
 /** How many times an export reads the rows back before it gives up. */
 const RESTORES = 8;
 /** How many times a points scene's lost or failed device is asked for again before the viewer gives up on it. */
@@ -57,8 +67,12 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
   // scene's first whole frame, and the whole frame again straight after it in the same task, so the screen never shows
   // it and the first drag finds them made.
   let warmedFor = "";
+  /** What the last whole frame drew, as `warmedFor` names it, and the last of these whose frame was drawn again to be timed. */
+  let shown = "", timedAgain = "";
   /** Whether WebGL has drawn a frame since rows began going to the card. */
   let drawnWhileUploading = false;
+  /** Whether the last frame waited for its rows, drawing nothing. */
+  let waiting = false;
   /** `window.__CAVITAS_WARM__ = false`, read once at boot, leaves the warming frame out: for checks. */
   const WARM = htmlBoot("__CAVITAS_WARM__") !== false;
   let warming: ReturnType<typeof setTimeout> | undefined;
@@ -79,6 +93,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
       (made) => {
         if (disposed) { made?.dispose(); return; }
         drawer = made;
+        if (made && gl.onDemand) gl.priced(adapterPrice(made.card));
         // Over the host only once the device is up: a viewer whose device fails has no second canvas to leave behind.
         if (made && !canvas.parentElement) {
           if (window.getComputedStyle(host).position === "static") host.style.position = "relative";
@@ -177,7 +192,8 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
   };
   /**
    * WebGL's own copies of the subject's textures, uploaded to draw an export, given back once it is drawn while WebGPU
-   * draws the frames: WebGPU holds its own, and WebGL uploads them again only for the next export.
+   * draws the frames: WebGPU holds its own, and WebGL uploads them again only for the next export. The context goes with
+   * them where it was opened for that export.
    */
   const releaseGl = (): void => {
     if (!drawer || exporting) return;
@@ -190,6 +206,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
         }
       }
     });
+    gl.closeContext();
   };
   const exported = async (take: () => Promise<HTMLCanvasElement>): Promise<HTMLCanvasElement> => {
     exporting += 1;
@@ -231,10 +248,13 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
     },
     drawShare: 1,
     get drawnWhole() {
-      return gl.drawnWhole && !starting && !(canvas.style.display === "block" && drawer!.filling);
+      return gl.drawnWhole && !starting && !waiting && !(canvas.style.display === "block" && drawer!.filling);
     },
     get camera() {
       return gl.camera;
+    },
+    get pixels() {
+      return canvas.style.display === "block" ? canvas : gl.pixels;
     },
     // While WebGPU draws, a staged frame is mirrored whole at its swap (`gpu/drawer.ts`): WebGL's copy waits for a frame it draws.
     // WebGPU reads the four frames itself; the pass is WebGL's.
@@ -284,8 +304,8 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
       }
       if (!drawer && starting) {
         show(false);
-        record.drawn = { backend: "webgl", reason: "starting", batches: 0 };
-        return layOnly();
+        record.drawn = { backend: gl.onDemand ? "none" : "webgl", reason: "starting", batches: 0 };
+        return layOnly(!gl.onDemand);
       }
       if (!drawer) return drawGl(exact, failed);
       if (drawer.error) return drawGl(exact, `WebGPU error: ${drawer.error}`);
@@ -293,7 +313,8 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
       // clears its canvas; WebGPU draws it. The subject is hidden whole: a twinned mesh hidden on its own is shown again by
       // the frame's choice of primitive (gl/primitives.ts choose), and WebGL then drew every atom a second time under the
       // WebGPU canvas. A laid frame that clears hides the meshes outside the subject that WebGPU draws too.
-      const clear = glClear || gl.paneRatio() !== null;
+      // A context opened on demand is closed once this frame is drawn, its canvas with it, so there is nothing to clear.
+      const clear = (glClear && !gl.onDemand) || gl.paneRatio() !== null;
       const asked = clear ? timed("items", () => itemsOf(gl.scene, gl.camera)) : [];
       if (typeof asked === "string") return drawGl(exact, asked);
       const outside = asked.map((item) => item.mesh).filter((mesh) => !isWithin(mesh, gl.subject));
@@ -313,7 +334,13 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
       // frame of a heavy scene held the card the upload waits on (seconds a frame on a slow card). A picture still draws.
       // A layer's pieces on their way are left out until they are there: the atoms never go back to WebGL for them.
       const items = exact ? screen.items : screen.items.filter((item) => item.kind !== "pieces" || drawer!.mirrorsReady([item]));
-      if (!drawer.mirrorsReady(items)) {
+      waiting = !drawer.mirrorsReady(items);
+      // The picture before stays until the rows are there, when the card asks for this frame again.
+      if (waiting && gl.onDemand && !exact) {
+        record.drawn = { backend: "none", reason: "rows uploading", batches: 0 };
+        return;
+      }
+      if (waiting) {
         if (!exact && drawnWhileUploading) {
           record.drawn = { backend: "webgl", reason: "rows uploading", batches: 0 };
           return;
@@ -357,12 +384,18 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, anti
         .flatMap((item) => (item.rows ? [item.rows] : [])), aliveRows());
       show(true);
       record.drawer = drawer;
-      const signature = found.map((item) => `${item.kind}:${(item.material as unknown as { id: number }).id}`).join(" ");
-      if (WARM && !exact && (wrapped.drawShare ?? 1) === 1 && signature !== warmedFor) {
-        warmedFor = signature;
-        clearTimeout(warming);
+      if (!exact && (wrapped.drawShare ?? 1) === 1) shown = found.map((item) => `${item.kind}:${(item.material as unknown as { id: number }).id}`).join(" ");
+      if (WARM && shown !== warmedFor && warming === undefined && !drawer.error) {
         warming = setTimeout(() => {
-          if (disposed || (wrapped.drawShare ?? 1) !== 1) return;
+          warming = undefined;
+          if (disposed || (wrapped.drawShare ?? 1) !== 1 || (drawer?.finishedIn ?? 0) < WARM_FROM_MS) return;
+          // A scene's first frame is timed with its pipelines being made, so it is timed once more before it is called slow.
+          if (timedAgain !== shown) {
+            timedAgain = shown;
+            wrapped.draw(false);
+            return;
+          }
+          warmedFor = shown;
           wrapped.drawShare = GOVERNOR_STEPS[GOVERNOR_STEPS.length - 1];
           warmingNow = true;
           try { wrapped.draw(false); } finally { wrapped.drawShare = 1; warmingNow = false; }

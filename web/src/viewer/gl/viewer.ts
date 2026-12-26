@@ -13,6 +13,7 @@ import { CAMERA_Z, FIELD_OF_VIEW, rendererFor, type Renderer, type View } from "
 import { pageCanvas } from "./shared";
 import { lensOf, setLensOf, type Lens } from "../lens";
 import { pointsRefusalOf, wantsWebGpu, webGlMultisampled, withWebGpu } from "../gpu/backend";
+import { browserGpu } from "../gpu/backend-choice";
 
 /**
  * The viewer the rest of the app talks to, and the only thing that draws.
@@ -52,6 +53,8 @@ export interface Viewer {
   readonly subject: Object3D;
   readonly host: HTMLElement;
   getCanvas(): HTMLCanvasElement;
+  /** The canvas the last draw left its picture on, to be read in the same task; `getCanvas` is what the viewer is laid out and pointed at by. */
+  readonly pixels: HTMLCanvasElement;
   getView(): View;
   setView(view: View): void;
   /** The move laid over the picture in its own plane (`viewer/lens.ts`), which leaves the view alone. */
@@ -194,7 +197,8 @@ export function viewerFor(host: HTMLElement, pane?: Runtime, options?: { antiali
   const onPage = Boolean(pane && pageCanvas(pane));
   const throughWebGpu = wantsWebGpu();
   // A pane on its page's canvas uploads again when that context comes back, without building its scene again.
-  const own = rendererFor(host, pane, { ...options, plainCanvas: !webGlMultisampled(onPage), keepRows: throughWebGpu || onPage });
+  // A viewer WebGPU draws opens no WebGL context until WebGL has something to draw (`spec/rendering/contexts.md`).
+  const own = rendererFor(host, pane, { ...options, plainCanvas: !webGlMultisampled(onPage), keepRows: throughWebGpu || onPage, onDemand: throughWebGpu && !onPage && Boolean(browserGpu()) });
   // Under `auto` a lone viewer asks for a WebGPU device only once it holds a points scene.
   const pointsRefusal = pointsRefusalOf(onPage);
   const renderer: Renderer = throughWebGpu || pointsRefusal === null ? withWebGpu(own, host, { lazy: !throughWebGpu, antialias: options?.antialias }) : own;
@@ -246,6 +250,9 @@ export function viewerFor(host: HTMLElement, pane?: Runtime, options?: { antiali
     three: renderer.camera,
 
     getCanvas: () => renderer.canvas,
+    get pixels() {
+      return renderer.pixels;
+    },
     lens: () => lensOf(renderer.canvas),
     setLens(lens): void {
       setLensOf(renderer.canvas, lens);

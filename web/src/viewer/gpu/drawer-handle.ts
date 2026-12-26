@@ -2,6 +2,7 @@ import { letGoRows } from "../gl/instances";
 import type { DataTexture } from "three";
 import { restoreReleased } from "./rows-restore";
 import { numberPassFor } from "./number-pass";
+import { restingFor } from "./drawer-rest";
 import { recordWork } from "../../lib/probe";
 import type { Drawer } from "./drawer-context";
 import { passMilliseconds } from "./pass-timing";
@@ -11,6 +12,7 @@ import { drawnSize, Timing, DrawerContext } from "./drawer-context";
 export function drawerHandle(ctx: DrawerContext): Drawer {
   let disposed = false;
   let finishedIn: number | null = null;
+  const resting = restingFor(ctx, () => finishedIn);
   /** The restore in flight, which a second ask waits for rather than reading the card again. */
   let restoring: Promise<void> | null = null;
   const restore = (): Promise<void> => (restoring ??= restoreReleased(ctx).finally(() => (restoring = null)));
@@ -22,6 +24,9 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
     },
     get filling() {
       return ctx.density?.filling ?? false;
+    },
+    get card() {
+      return ctx.adapter?.info;
     },
     get error() {
       return ctx.error;
@@ -39,6 +44,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       // A tile is drawn whole: what culling keeps is measured on the frame the screen shows.
       whole ||= Boolean(view.tile);
       ctx.last = { items, view };
+      resting.drawn();
       const encoder = ctx.device.createCommandEncoder();
       ctx.uploaded = 0;
       const shouldTime = Boolean(timed);
@@ -113,6 +119,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
     },
     async capture(whole = false) {
       if (!ctx.last) return null;
+      resting.drawn();
       const [width, height] = drawnSize(ctx.last.view);
       const target = ctx.device.createTexture({ size: [width, height], format: ctx.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
@@ -204,6 +211,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
     },
     dispose() {
       disposed = true;
+      resting.stop();
       ctx.keepOnly([]);
       ctx.rowStore.dispose();
       ctx.positionsStage.dispose();

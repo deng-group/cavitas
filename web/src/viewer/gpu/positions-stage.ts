@@ -12,6 +12,7 @@
  * blocks are bounded by the tween's box widened by it (`gpu/shader-cull-blocks.ts` `BLOCK_COMBINE`), this project's
  * own construction.
  */
+import { once } from "../../lib/once";
 import type { Texture } from "three";
 import { htmlBoot } from "../../state/html-boot";
 import { SLOTS, type Item, type Uniforms } from "./drawer-context";
@@ -187,10 +188,10 @@ function paramsOf(item: Item, count: number, read: readonly boolean[]): ArrayBuf
  */
 export function positionsStageFor(inputs: StageInputs): PositionsStage {
   const { device } = inputs;
-  const module = device.createShaderModule({ code: SHADER });
+  const module = once(() => device.createShaderModule({ code: SHADER }) as GPUShaderModule);
   const entry = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } });
   const layout = device.createBindGroupLayout({ entries: [entry(0, "uniform"), ...[1, 2, 3, 4].map((at) => entry(at, "read-only-storage")), entry(5, "storage"), entry(6, "storage")] });
-  const pipelineOf = (entryPoint: string) => device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module, entryPoint } });
+  const pipelineOf = (entryPoint: string) => once(() => device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: module(), entryPoint } }) as GPUComputePipeline);
   const tween = pipelineOf("blendSites");
   const curve = pipelineOf("blendCurve");
   const live = new Map<string, Blend>();
@@ -263,7 +264,7 @@ export function positionsStageFor(inputs: StageInputs): PositionsStage {
       for (const blend of live.values()) {
         if (!blend.stale) continue;
         const groups = Math.ceil(Math.max(1, blend.count) / WORKGROUP);
-        pass.setPipeline(blend.curved ? curve : tween);
+        pass.setPipeline(blend.curved ? curve() : tween());
         pass.setBindGroup(0, blend.group);
         pass.dispatchWorkgroups(Math.min(groups, 65535), Math.ceil(groups / 65535));
         blend.stale = false;

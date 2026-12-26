@@ -6,7 +6,7 @@ import type { DrawerContext, Targets } from "./drawer-context";
  * draws smaller is drawn into the top-left rectangle of the same targets (`gpu/drawer-present.ts`), so a step of the
  * governor rewrites the pyramid's level table and makes no texture. One set is kept a sample count, so a motion that
  * goes from four samples to one and back does not make them again; a set not drawn with for `IDLE_MS` is given back, so
- * a long motion does not hold the resting frame's 90 MB beside its own.
+ * a long motion does not hold the resting frame's 90 MB beside its own. A view at rest holds none (`gpu/drawer-rest.ts`).
  */
 
 /** Milliseconds a target set of the other sample count is kept unused before it is given back. */

@@ -21,16 +21,16 @@ import { listedShapesFor } from "./listed-shapes";
 export async function drawerEngine(ctx: DrawerContext) {
   const positionsStage = positionsStageFor({ device: ctx.device, slotsRead: ctx.slotsRead, mirror: ctx.mirror, sending: ctx.sending, noPositions: ctx.noPositions });
   const rowStore = rowStoreFor(ctx.device, (bytes) => { ctx.uploaded += bytes; });
-  const module = await ctx.moduleOf(CULL_ENGINE + CULL_BLOCKS);
+  const module = ctx.moduleLater(() => CULL_ENGINE + CULL_BLOCKS);
   const engineTest = ctx.compute(ctx.cullLayout, module, "test");
   const engineScan = ctx.compute(ctx.cullLayout, module, "scan");
   const engineScatter = ctx.compute(ctx.cullLayout, module, "scatter");
-  const blockCuller = await blockCullerFor(ctx, module, engineScan);
+  const blockCuller = blockCullerFor(ctx, module, engineScan);
   let engineItems = new Set<Item>();
   const enginePixels = ctx.splatter ? 0 : engineSplatPixelsOf(profileOf(deviceKey(ctx.adapter?.info)));
   const engineSplatter: EngineSplatter | null = enginePixels > 0 ? await engineSplatterFor(ctx.device, ctx.format, enginePixels, ctx.moduleOf) : null;
   // Each culled engine group's listed rows' records, which its quads read (`gpu/listed-shapes.ts`).
-  const listedShapes = await listedShapesFor(ctx);
+  const listedShapes = listedShapesFor(ctx);
 
   /** The items a frame splats: the boot splat path's (`gpu/splat.ts`), else the size bin's (`gpu/splat-engine.ts`); call after `prepareEngine`. */
   const splatPlanFor = (items: readonly Item[], view: FrameView): Item[] => (ctx.splatter
@@ -71,11 +71,11 @@ export async function drawerEngine(ctx: DrawerContext) {
     if (engine && blockCuller.cull(pass, item, rowsOf(item), offset, kept, side, pyramid, levels)) return;
     pass.setBindGroup(0, ctx.bindings(ctx.cullLayout, [ctx.frameBuffer, ctx.groupBuffer, rowsOf(item), engine ? ctx.positionsOf(item)[1] : held.shapes, pyramid,
       kept.flags, kept.list, kept.blocks, kept.counts, levels, kept.cull[side], engine ? ctx.noList : held.bounds]), [offset]);
-    pass.setPipeline(valued ? ctx.looks.compute(ctx.cullLayout, engine ? CULL_ENGINE + CULL_BLOCKS : CULL, "test") : engine ? engineTest : ctx.test);
+    pass.setPipeline(valued ? ctx.looks.compute(ctx.cullLayout, engine ? CULL_ENGINE + CULL_BLOCKS : CULL, "test") : engine ? engineTest() : ctx.test);
     pass.dispatchWorkgroups(...ctx.workgroups(item.count));
-    pass.setPipeline(engine ? engineScan : ctx.scan);
+    pass.setPipeline(engine ? engineScan() : ctx.scan);
     pass.dispatchWorkgroups(1);
-    pass.setPipeline(engine ? engineScatter : ctx.scatter);
+    pass.setPipeline(engine ? engineScatter() : ctx.scatter);
     pass.dispatchWorkgroups(...ctx.workgroups(item.count));
   };
 

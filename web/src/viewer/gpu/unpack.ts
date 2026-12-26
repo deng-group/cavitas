@@ -1,3 +1,4 @@
+import { once } from "../../lib/once";
 import type { Packed } from "../gl/packed-textures";
 import { checksDecode, largestError, recordDecoded } from "../../lib/probe";
 import { decodeFloats } from "../gl/packed-positions";
@@ -51,8 +52,7 @@ const sized = (bytes: number) => Math.max(16, Math.ceil(bytes / 4) * 4);
 /** The decoder of `device`: one pipeline, and each run's per-site integers as storage buffers made once. */
 export function decoderFor(device: GPUDevice): Decoder {
   const U = GPUBufferUsage;
-  const module = device.createShaderModule({ code: SHADER });
-  const pipeline = device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "unpack" } });
+  const made = once(() => device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: SHADER }), entryPoint: "unpack" } }) as GPUComputePipeline);
   const tileBuffers = new WeakMap<Int32Array, GPUBuffer>();
   const siteBuffer = (values: Int32Array) => {
     let buffer = tileBuffers.get(values);
@@ -85,7 +85,7 @@ export function decoderFor(device: GPUDevice): Decoder {
     },
     decode(packed, held, into) {
       const encoder = device.createCommandEncoder();
-      const pass = encoder.beginComputePass();
+      const pass = encoder.beginComputePass(), pipeline = made();
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),

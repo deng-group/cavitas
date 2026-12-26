@@ -66,6 +66,19 @@ export function drawnPixels(canvas: { width: number; height: number }, paneRatio
   return { width: Math.max(1, Math.round(canvas.width * paneRatio)), height: Math.max(1, Math.round(canvas.height * paneRatio)) };
 }
 
+/** The longest side of a WebGPU canvas on every card, and the most pixels Chromium gives a WebGL one (5760 squared), which a canvas with no context is held to as well. */
+const SIDE_MAX = 8192;
+const AREA_MAX = 5760 * 5760;
+
+/** Size `canvas`, which has no context, as `sizeWithinBuffer` sizes a renderer's: its element, and its pixels at `ratio` or the density a buffer would hold. */
+export function sizeWithoutContext(canvas: HTMLCanvasElement, width: number, height: number, ratio: number): void {
+  const fits = Math.min(ratio, SIDE_MAX / width, SIDE_MAX / height, Math.sqrt(AREA_MAX / (width * height)));
+  canvas.width = Math.max(1, Math.floor(width * fits));
+  canvas.height = Math.max(1, Math.floor(height * fits));
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+}
+
 /**
  * Size a renderer's canvas, at a lower density if the browser will not hold it.
  *

@@ -6,7 +6,8 @@ import type { Drawer, Timing } from "./drawer";
 
 /** What drew the last frame, for a check to read. */
 export interface Drawn {
-  backend: "webgl" | "webgpu";
+  /** "none" where nothing was drawn: WebGPU was not ready, and no WebGL context is opened to stand in for it. */
+  backend: "webgl" | "webgpu" | "none";
   /** Why WebGPU did not, when it did not. */
   reason: string;
   batches: number;
@@ -49,5 +50,10 @@ export const timeWebGpu = (work: () => void): Promise<Timing | null> =>
 export const captureWebGpu = (whole = false) => record.drawer?.capture(whole) ?? Promise.resolve(null);
 /** The bytes the WebGPU drawer holds on the card, by what they hold; null where WebGPU has drawn nothing. */
 export const webGpuBytes = (): Record<string, number> | null => record.drawer?.held() ?? null;
+/** The card WebGPU draws on, by its adapter's words; empty where WebGPU has drawn nothing. */
+export const webGpuCard = (): string => {
+  const { vendor, architecture, device, description } = record.drawer?.card ?? {};
+  return [vendor, architecture, device, description].filter(Boolean).join(" ");
+};
 /** The last drawer's device destroyed, as a lost one is: for a check of what follows. */
 export const loseWebGpu = (): void => record.drawer?.lose();

@@ -50,11 +50,11 @@ export interface ListedShapes {
   held(): number;
 }
 
-/** The listed records of the drawer `ctx`, its pipeline compiled. */
-export async function listedShapesFor(ctx: DrawerContext): Promise<ListedShapes> {
+/** The listed records of the drawer `ctx`. */
+export function listedShapesFor(ctx: DrawerContext): ListedShapes {
   const { C, uniform, grouped, read, write } = ctx;
   const layout = ctx.layoutOf([[C, uniform], [C, grouped], [C, read], [C, read], [C, read], [C, read], [C, read], [C, read], [C, read], [C, write], [C, uniform]]);
-  const pipeline = ctx.compute(layout, await ctx.moduleOf(LISTED_SHAPES), "record");
+  const pipeline = ctx.compute(layout, ctx.moduleLater(() => LISTED_SHAPES), "record");
   const byKept = new Map<Kept, Records>();
 
   /** `state`'s records and uniforms made for its capacity (again after a reading asked for another). */
@@ -106,7 +106,7 @@ export async function listedShapesFor(ctx: DrawerContext): Promise<ListedShapes>
       if (!groups.length) return;
       const now = performance.now();
       const pass = encoder.beginComputePass({ timestampWrites: stamps });
-      pass.setPipeline(pipeline);
+      pass.setPipeline(pipeline());
       for (const group of groups) {
         const state = stateOf(group);
         if (which === "kept" && state.wanted && state.wanted !== state.capacity) { state.capacity = state.wanted; sized(state); }

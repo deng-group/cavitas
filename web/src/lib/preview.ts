@@ -51,18 +51,16 @@ async function capture(handle: ViewerHandle): Promise<string | null> {
   // A pane drawn by its page has no picture of its own canvas to copy: the
   // page draws it once more and hands it back.
   const drawnByPage = "sharedCanvas" in rootOf(handle.viewer.getCanvas()).dataset;
-  const source: CanvasImageSource & { width: number; height: number } = drawnByPage
-    ? await handle.viewer.picture()
-    : handle.viewer.getCanvas();
+  // The drawing buffer is not kept past the frame it is shown in, so the
+  // scene is drawn and copied in one task.
+  if (!drawnByPage) handle.viewer.draw();
+  const source = drawnByPage ? await handle.viewer.picture() : handle.viewer.pixels;
   if (!source.width || !source.height) return null;
   const canvas = window.document.createElement("canvas");
   canvas.width = Math.min(WIDTH, source.width);
   canvas.height = Math.max(1, Math.round((source.height * canvas.width) / source.width));
   const painter = canvas.getContext("2d");
   if (!painter) return null;
-  // The drawing buffer is not kept past the frame it is shown in, so the
-  // scene is drawn and copied in one task.
-  if (!drawnByPage) handle.viewer.draw();
   painter.drawImage(source, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
   if (!blob) return null;

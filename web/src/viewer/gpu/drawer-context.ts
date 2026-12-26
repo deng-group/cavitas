@@ -224,6 +224,8 @@ export interface Drawer {
   readonly canvas: HTMLCanvasElement;
   /** The device destroyed as a lost one is, for a check of what follows a loss (`window.cavitas.loseWebGpu`). */
   lose(): void;
+  /** The card's name, as its adapter gives it. */
+  readonly card: Partial<GPUAdapterInfo> | undefined;
   /** The first error the device reported, or null: a frame with an error draws nothing, so it is never ignored. */
   readonly error: string | null;
   /** Whether the last frame held a points scene whose columns are not on the card yet, and drew none of its atoms. */
@@ -329,6 +331,8 @@ export interface DrawerContext {
   /** Whether a marker pair can be drawn from a list of rows (binding 11). */
   pairListed: boolean;
   moduleOf: (code: string) => Promise<GPUShaderModule>;
+  /** A shader module made the first time it is asked for (`gpu/drawer-setup.ts`). */
+  moduleLater: (code: () => string) => () => GPUShaderModule;
   sphere: any;
   sphereFull: any;
   stick: any;
@@ -347,7 +351,7 @@ export interface DrawerContext {
   pipelineFor: (item: Item, depthFormat: GPUTextureFormat, layer?: "depth" | "colour", planar?: boolean) => GPURenderPipeline;
   writers: Map<string, GPURenderPipeline>;
   writerFor: (item: Item) => GPURenderPipeline;
-  compute: (layout: GPUBindGroupLayout, module: GPUShaderModule, entryPoint: string) => any;
+  compute: (layout: GPUBindGroupLayout, module: () => GPUShaderModule, entryPoint: string) => () => GPUComputePipeline;
   shapeAll: any;
   firstLevel: any;
   nextLevel: any;
@@ -401,6 +405,8 @@ export interface DrawerContext {
   /** Every target set held, one a sample count (`gpu/drawer-targets.ts`). */
   allTargets: Targets[];
   dropTargets: () => void;
+  trimCanvas: (draw: () => void) => void;
+  restStage: () => void;
   targetsFor: (capacity: readonly [number, number], drawn: readonly [number, number], depthFormat: GPUTextureFormat, culling: boolean, transient?: boolean, brief?: boolean) => Targets;
   /** The size of the targets the last presented frame was drawn into (`gpu/drawer-present.ts`), or null before one. */
   frameCapacity: [number, number] | null;

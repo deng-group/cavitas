@@ -23,7 +23,7 @@ import type { GroupLooks } from "../viewer/gl/scene";
 import { planeOf } from "../viewer/cut-plane";
 import { drawnCells } from "./cells";
 import { chosenPrimitives, type Chosen } from "../viewer/gl/primitives";
-import { captureWebGpu, drawnBy, loseWebGpu, timeWebGpu, webGpuBytes, type Drawn } from "../viewer/gpu/backend";
+import { captureWebGpu, drawnBy, loseWebGpu, timeWebGpu, webGpuBytes, webGpuCard, type Drawn } from "../viewer/gpu/backend";
 import { testDevice, type TestOptions } from "../viewer/points/device-test";
 import type { DeviceProfile } from "../viewer/points/device-profile";
 import { pointsReport } from "../viewer/points/eligible";
@@ -476,7 +476,10 @@ export function automationFor(runtime: Runtime): Automation {
     setMarks: (marks) => currentViewerHandle(runtime)?.setMarks(marks),
     gpu: () => {
       // The canvas that already holds the context: a pane's own canvas has none, and asking it would make one.
-      const canvas = window.document.querySelector<HTMLCanvasElement>("canvas.shell-canvas") ?? currentViewerHandle(runtime)?.viewer.getCanvas();
+      // A viewer WebGPU draws holds no context at all.
+      const card = webGpuCard();
+      if (card) return card;
+      const canvas = window.document.querySelector<HTMLCanvasElement>("canvas.shell-canvas") ?? currentViewerHandle(runtime)?.viewer.pixels;
       const gl = canvas?.getContext("webgl2");
       const named = gl?.getExtension("WEBGL_debug_renderer_info");
       return gl ? String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : "";

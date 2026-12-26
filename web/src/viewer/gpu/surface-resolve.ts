@@ -151,6 +151,11 @@ export class SurfaceResolve {
     return m ? m.index.size + m.blocks.size + m.refined.size + m.control.size + m.args.size + m.tiles.size : 0;
   }
 
+  /** The march's buffers given back; what the card last listed is kept, so the next frame's are as large. */
+  rest(): void {
+    this.drop();
+  }
+
   dispose(): void {
     this.drop(); this.placeholder.destroy(); this.count?.destroy();
   }

@@ -76,6 +76,8 @@ function packageBundle(): Plugin {
 // the Python package ships the single artefact this produces.
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile(), packageBundle(), packageSchema()],
+  // Written in ASCII, a page's script is kept by the browser at one byte a letter; a single other letter makes it two.
+  esbuild: { charset: "ascii" },
   build: {
     outDir: OUT_DIR,
     emptyOutDir: false,

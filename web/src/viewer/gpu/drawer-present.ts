@@ -56,6 +56,8 @@ export function drawerPresent(ctx: DrawerContext) {
   const span = ctx.blank(16, ctx.U.UNIFORM | ctx.U.COPY_DST);
   let spanFor = "";
   let alphaMode: GPUCanvasAlphaMode = "premultiplied";
+  /** Frames presented since the canvas was last configured. */
+  let presented = 0;
 
   /** The stage at `width` x `height`, made again only when that changes. */
   const stageFor = (width: number, height: number): GPUTexture => {
@@ -125,6 +127,7 @@ export function drawerPresent(ctx: DrawerContext) {
     configureAlpha(view);
     const drawn = drawnSize(view);
     capacity = fixedTargetsFor(items, view, Boolean(ctx.splatter)) ? [width, height] : drawn;
+    presented += 1;
     const output = ctx.context.getCurrentTexture().createView();
     if (drawn[0] === width && drawn[1] === height) {
       dropIdleStage();
@@ -151,7 +154,27 @@ export function drawerPresent(ctx: DrawerContext) {
     encoder.copyTextureToTexture({ texture: source }, { texture: target }, [drawn[0], drawn[1]]);
   };
 
+  /**
+   * The canvas's spare textures given back: a burst of frames leaves the browser holding several, each as large as the
+   * canvas, for as long as the canvas is configured, and a picture at rest needs one. The canvas is configured anew, which
+   * empties it, and `draw` presents the same frame again in the same task.
+   */
+  const trimCanvas = (draw: () => void): void => {
+    if (presented <= 2) return;
+    ctx.context.configure({ device: ctx.device, format: ctx.format, alphaMode });
+    presented = 0;
+    draw();
+  };
+
+  /** The stage given back; a frame drawn smaller makes it again. */
+  const restStage = (): void => {
+    stage?.destroy();
+    stage = null;
+  };
+
   return {
+    trimCanvas: { enumerable: true, get: () => trimCanvas },
+    restStage: { enumerable: true, get: () => restStage },
     frameCapacity: { enumerable: true, get: () => capacity },
     stageBytes: { enumerable: true, get: () => (stage ? stage.width * stage.height * 4 : 0) },
     presentFrame: { enumerable: true, get: () => presentFrame },

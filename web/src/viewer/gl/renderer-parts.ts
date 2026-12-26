@@ -81,6 +81,18 @@ export interface Renderer {
   pictureReady?(): Promise<void>;
   /** Give back the target WebGL's own frames are multisampled in, where the canvas has one sample a pixel. */
   releaseSamples(): void;
+  /**
+   * Whether WebGL's context is opened by the first frame or picture WebGL has to draw, on a canvas of its own over `canvas`,
+   * and given back by `closeContext`: for a viewer another backend draws, which then holds no WebGL context at all
+   * (`spec/rendering/contexts.md`).
+   */
+  readonly onDemand: boolean;
+  /** Give the context back, its canvas with it, where it is opened on demand; the next frame WebGL draws opens another. */
+  closeContext(): void;
+  /** What a quad costs on the card, for a viewer that holds no context to ask (`gl/budget.ts` `adapterPrice`). */
+  priced(quad: number): void;
+  /** The canvas the last draw left its picture on, to be read in the same task. */
+  readonly pixels: HTMLCanvasElement;
   /** The size of the viewer's box, in CSS pixels. */
   size(): { width: number; height: number };
   /** The atom or piece drawn at a point of the box, in CSS pixels from its top left (`gl/number-pass.ts`); null over neither. */
@@ -188,8 +200,9 @@ export function copyOf(source: HTMLCanvasElement): HTMLCanvasElement {
   return copy;
 }
 
-/** The renderer of a viewer with a canvas of its own. */
-export const canvasRenderer = (antialias: boolean): WebGLRenderer => new WebGLRenderer({
+/** The renderer that draws on `canvas`, a viewer's own. */
+export const canvasRenderer = (canvas: HTMLCanvasElement, antialias: boolean): WebGLRenderer => new WebGLRenderer({
+  canvas,
   antialias,
   // Not kept: a kept buffer is copied out on every frame the page shows,
   // one full canvas per pane, where an unkept one is swapped. A capture

@@ -7,6 +7,8 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 export default defineConfig({
   base: "./",
+  // Written in ASCII, a page's script is kept by the browser at one byte a letter; a single other letter makes it two.
+  esbuild: { charset: "ascii" },
   plugins: [react(), tailwindcss(), viteSingleFile(), {
     name: "cavitas:static-player",
     closeBundle() {

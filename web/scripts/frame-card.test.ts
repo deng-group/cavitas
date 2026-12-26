@@ -3,7 +3,7 @@
  * lines `cavitas.View(card)` reads back, the lines for the reader, and the
  * lines left out.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,6 +31,10 @@ const document = {
 const at = (site: number) => ({ site, image: [0, 0, 0] as [number, number, number], at: positions[site] });
 const card = (overrides: Partial<Parameters<typeof frameCard>[0]> = {}) =>
   frameCard({ document, frame: 2, atoms: [], settings: DEFAULT_SETTINGS, defaults: DEFAULT_SETTINGS, ...overrides });
+
+/** A Python that can read a card, or undefined on a machine that has none with the package's requirements. */
+const python = [process.env.PYTHON, "python", "python3"].find((name) =>
+  name && spawnSync(name, ["-c", "from cavitas.studio.frame_card import read_card"], { cwd: resolve(import.meta.dirname, "../..") }).status === 0);
 
 describe("the frame card", () => {
   it("names the file, its digest and the frame, then what the reader needs", () => {
@@ -94,7 +98,7 @@ describe("the frame card", () => {
     expect(card({ atoms: [at(0), copy] })).toContain("select   #0 O, #2 H (cell 0 0 1)");
   });
 
-  it("carries the scene's layers, which cavitas.View(card) reads back as they were", () => {
+  it.skipIf(!python && !process.env.CI)("carries the scene's layers, which cavitas.View(card) reads back as they were", () => {
     const layers = {
       anchor: {
         engineApi: "0.1.0",
@@ -113,7 +117,7 @@ describe("the frame card", () => {
     const source = { host: "here", path, sha256: createHash("sha256").update("3\n\nO 0 0 0\nH 1 0 0\nH 0 1 0\n").digest("hex"), frames: 3 };
     try {
       const text = card({ document: { ...document, source, layers } as unknown as SceneDocument });
-      const read = execFileSync(process.env.PYTHON ?? "python", ["-c", "import json, sys\nfrom cavitas.studio.frame_card import read_card\nprint(json.dumps(read_card(sys.stdin.read()).layers))"],
+      const read = execFileSync(python ?? "python", ["-c", "import json, sys\nfrom cavitas.studio.frame_card import read_card\nprint(json.dumps(read_card(sys.stdin.read()).layers))"],
         { input: text, cwd: resolve(import.meta.dirname, "../.."), encoding: "utf8" });
       expect(JSON.parse(read)).toEqual(layers);
     } finally {

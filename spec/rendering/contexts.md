@@ -12,7 +12,22 @@
   so that at full warm up it can be smooth"; "cavitas should use a shared code base. if cavitas cannot do it, ask a
   subagent to fix cavitas")*
 
+- **While WebGPU draws, WebGL is off completely.** *(user, 2026-12-27: "when its on webgpu then turn off webgl completely")*
+- **A structure of 200 atoms takes less than 200 MB**, and as little as it can. *(user, 2026-12-27: "I need it below 200 mb for 200 atoms"; "try cut as much as possible")*
+
 ## Behaviour
+
+- **A lone viewer WebGPU draws holds no WebGL context** (`Renderer.onDemand`, `viewer/gl/renderer.ts`). Its canvas is only
+  what it is laid out and pointed at by. The first frame or picture WebGPU cannot draw opens a context on a canvas laid
+  over it, and the next frame WebGPU draws gives it back, canvas and all. While rows are on their way to the card the
+  picture before stays; WebGL does not stand in. `renderedBy()` says "none" for a frame nothing drew.
+- **A view at rest holds no more than its picture** (`viewer/gpu/drawer-rest.ts`): 3 s after its last frame it gives back
+  the frame's targets, the regions' and effects' layers and the canvas's spare textures; the next frame makes them again.
+  A quick scene is drawn once more for the canvas to let go of its spares; one with a density, far cells or a points
+  scene is not.
+- **Shaders and pipelines are made when a scene first draws with them** (`viewer/gpu/drawer-setup.ts` `moduleLater`,
+  `compute`), and the smaller frames' only for a scene the frame-cost governor may draw smaller (`viewer/gpu/backend.ts`
+  `WARM_FROM_MS`).
 
 - **One context per split page** (`viewer/gl/shared.ts`). The shell holds a
   canvas behind the panes. Each pane is drawn into its own rectangle of it, in
@@ -81,6 +96,9 @@
   laid out and pointed at by.
 
 ## Status
+
+- A split's page, and frames of one page that share a context, still hold their one WebGL context while WebGPU draws the
+  panes (2026-12-27).
 
 - A notebook split opened grey with its chrome standing on any screen scaled
   past 100% (Windows at 125–200%), until a resize. Attaching a pane changed the

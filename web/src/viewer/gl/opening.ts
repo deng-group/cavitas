@@ -4,7 +4,6 @@ import type { Detail, DetailView } from "./detail";
 import { sliceSender } from "./slice-upload";
 import { showCoverage, leastPixels } from "./coverage";
 import { choose, standInPixels } from "./primitives";
-import { quadPrice, SOFTWARE_QUAD } from "./budget";
 import { floatsOf } from "./packed-textures";
 
 /** The same program compilation used by normal viewers, including panes sharing one context. */
@@ -27,18 +26,21 @@ export function compilePrograms(renderer: WebGLRenderer, scene: Scene, camera: C
   return renderer.compileAsync(visible, camera, scene).then(() => undefined, () => undefined);
 }
 
-/** Initial GPU work runs beside the tab model. No draw can see a partly uploaded scene. */
-export async function prepareOpening(renderer: WebGLRenderer, scene: Scene, subject: Object3D, details: Iterable<Detail>,
-  view: DetailView, signal: AbortSignal): Promise<void> {
+/**
+ * Initial GPU work runs beside the tab model. No draw can see a partly uploaded scene. With no `renderer` (WebGPU draws the
+ * viewer) the first frame is planned and nothing is uploaded. `software`: the card is a processor (`gl/budget.ts`).
+ */
+export async function prepareOpening(renderer: WebGLRenderer | null, scene: Scene, subject: Object3D, details: Iterable<Detail>,
+  view: DetailView, software: boolean, signal: AbortSignal): Promise<void> {
   await yieldPage(signal);
   const covered = showCoverage(scene, leastPixels(view.camera, subject, details, view.height));
   const ortho = view.camera.projectionMatrix.elements[15] > .5;
-  choose(scene, standInPixels(ortho ? view.camera.projectionMatrix.elements[5] * view.height / 2 : 0,
-    quadPrice(renderer.getContext()) >= SOFTWARE_QUAD), covered);
+  choose(scene, standInPixels(ortho ? view.camera.projectionMatrix.elements[5] * view.height / 2 : 0, software), covered);
   scene.updateMatrixWorld();
   const planned = performance.now();
   for (const detail of details) await detail.prepare(view, signal);
   performance.measure("cavitas.open.plan", { start: planned, end: performance.now() });
+  if (!renderer) return;
   const textures = new Set<DataTexture>();
   scene.traverseVisible((object) => {
     const materials = (object as Object3D & { material?: { visible?: boolean; uniforms?: Record<string, { value: unknown }> } }).material;

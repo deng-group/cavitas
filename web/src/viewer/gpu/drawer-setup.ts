@@ -1,5 +1,6 @@
 
 
+import { once } from "../../lib/once";
 import { ARROW } from "./shader-arrow";
 import { markerPair } from "./marker-pair";
 import { COVERAGE } from "./coverage";
@@ -111,10 +112,25 @@ export async function drawerSetup(ctx: DrawerContext) {
     return module;
   };
 
-  const [sphere, sphereFull, stick, stickFull, badge, surface, shapeModule, pyramidModule, cullModule, arrow, pair, cover, pyramidSingleModule] =
-    await Promise.all([sphereShader(false), sphereShader(true), stickShader(false), stickShader(true), BADGE, SURFACE, SHAPE, PYRAMID, CULL, ARROW, markerPair(pairListed), COVERAGE,
-      PYRAMID_SINGLE]
-      .map(moduleOf));
+  /**
+   * A shader module made the first time a pipeline needs it, as every pipeline here is: each costs the browser's GPU process
+   * its compiled program for the life of the page, and a scene of a few hundred atoms draws with a handful of them. An error in
+   * one is the device's own, as a pipeline's is (`uncaptured`).
+   */
+  const moduleLater = (code: () => string) => once(() => device.createShaderModule({ code: code() }) as GPUShaderModule);
+  const sphere = moduleLater(() => sphereShader(false));
+  const sphereFull = moduleLater(() => sphereShader(true));
+  const stick = moduleLater(() => stickShader(false));
+  const stickFull = moduleLater(() => stickShader(true));
+  const badge = moduleLater(() => BADGE);
+  const surface = moduleLater(() => SURFACE);
+  const shapeModule = moduleLater(() => SHAPE);
+  const pyramidModule = moduleLater(() => PYRAMID);
+  const cullModule = moduleLater(() => CULL);
+  const arrow = moduleLater(() => ARROW);
+  const pair = moduleLater(() => markerPair(pairListed));
+  const cover = moduleLater(() => COVERAGE);
+  const pyramidSingleModule = moduleLater(() => PYRAMID_SINGLE);
 
   /** Whether a mesh needs the full atom or stick shader: sectors, or a border cut by the parts depth. */
   const fullFor = (item: Item): boolean => Boolean(item.material.uniforms.sectorRows || item.material.uniforms.partsDepth);
@@ -161,7 +177,7 @@ export async function drawerSetup(ctx: DrawerContext) {
     if (!made) {
       // A points scene draws through `viewer/points/`, never through a pipeline of these.
       const kind = item.kind as Exclude<Item["kind"], "points" | "regions" | "region-edge" | "density" | "coverage" | "far-volume" | "pieces">;
-      const module = valued ? ctx.looks.module(kind === "atoms" ? sphereShader(full) : stickShader(full)) : { atoms: full ? sphereFull : sphere, bonds: full ? stickFull : stick, badges: badge, arrows: arrow, surfaces: surface, lines: surface }[kind];
+      const module = valued ? ctx.looks.module(kind === "atoms" ? sphereShader(full) : stickShader(full)) : { atoms: full ? sphereFull : sphere, bonds: full ? stickFull : stick, badges: badge, arrows: arrow, surfaces: surface, lines: surface }[kind]();
       const vertex = { atoms: "atomVertex", bonds: "stickVertex", badges: "badgeVertex", arrows: freeArrow ? "freeArrowVertex" : "arrowVertex", surfaces: "surfaceVertex", lines: "surfaceVertex" }[kind];
       const fragment = { atoms: flat ? "atomFragmentFlat" : "atomFragment", bonds: "stickFragment", badges: "badgeFragment", arrows: "arrowFragment", surfaces: "surfaceFragment", lines: "lineFragment" }[kind] + (leftToRaster ? "Planar" : "");
       const layout = valued ? ctx.looks.layoutOver(drawLayout) : { atoms: drawPipelineLayout, bonds: drawPipelineLayout, badges: badgePipelineLayout, arrows: arrowPipelineLayout,
@@ -203,8 +219,8 @@ export async function drawerSetup(ctx: DrawerContext) {
       const face: GPUStencilFaceState = { compare: "always", failOp: "keep", depthFailOp: "keep", passOp: "keep" };
       made = device.createRenderPipeline({
         layout: pairPipelineLayout,
-        vertex: { module: pair, entryPoint: "pairVertex" },
-        fragment: { module: pair, entryPoint: "pairFragment", targets: [{ format, blend: {
+        vertex: { module: pair(), entryPoint: "pairVertex" },
+        fragment: { module: pair(), entryPoint: "pairFragment", targets: [{ format, blend: {
           color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
           alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
         } }] },
@@ -228,8 +244,8 @@ export async function drawerSetup(ctx: DrawerContext) {
       const face: GPUStencilFaceState = { compare: "always", failOp: "keep", depthFailOp: "keep", passOp: "keep" };
       made = device.createRenderPipeline({
         layout: valued ? ctx.looks.layoutOver(coverLayout) : coverPipelineLayout,
-        vertex: { module: valued ? ctx.looks.module(COVERAGE, false) : cover, entryPoint: "coverVertex" },
-        fragment: { module: valued ? ctx.looks.module(COVERAGE, false) : cover, entryPoint: "coverFragment", targets: [{ format, blend: {
+        vertex: { module: valued ? ctx.looks.module(COVERAGE, false) : cover(), entryPoint: "coverVertex" },
+        fragment: { module: valued ? ctx.looks.module(COVERAGE, false) : cover(), entryPoint: "coverFragment", targets: [{ format, blend: {
           color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
           alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
         } }] },
@@ -250,7 +266,7 @@ export async function drawerSetup(ctx: DrawerContext) {
     const valued = ctx.looks.valued(item), key = `${item.kind} ${valued}`;
     let made = writers.get(key);
     if (!made) {
-      const module = valued ? ctx.looks.module(item.kind === "atoms" ? sphereShader(false) : stickShader(false)) : item.kind === "atoms" ? sphere : stick;
+      const module = valued ? ctx.looks.module(item.kind === "atoms" ? sphereShader(false) : stickShader(false)) : item.kind === "atoms" ? sphere() : stick();
       const prefix = item.kind === "atoms" ? "atom" : "stick";
       made = device.createRenderPipeline({
         layout: valued ? ctx.looks.layoutOver(drawLayout) : drawPipelineLayout,
@@ -264,8 +280,9 @@ export async function drawerSetup(ctx: DrawerContext) {
     return made;
   };
 
-  const compute = (layout: GPUBindGroupLayout, module: GPUShaderModule, entryPoint: string) =>
-    device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module, entryPoint } });
+  /** A compute pipeline of `module`'s `entryPoint`, made the first time it is dispatched. */
+  const compute = (layout: GPUBindGroupLayout, module: () => GPUShaderModule, entryPoint: string) =>
+    once(() => device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: module(), entryPoint } }) as GPUComputePipeline);
 
   const shapeAll = compute(shapeLayout, shapeModule, "shape");
 
@@ -344,15 +361,16 @@ return {
     pairPipelineFor: { enumerable: true, get: () => pairPipelineFor },
     pairListed: { enumerable: true, get: () => pairListed },
     moduleOf: { enumerable: true, get: () => moduleOf },
-    sphere: { enumerable: true, get: () => sphere },
-    sphereFull: { enumerable: true, get: () => sphereFull },
-    stick: { enumerable: true, get: () => stick },
-    stickFull: { enumerable: true, get: () => stickFull },
-    badge: { enumerable: true, get: () => badge },
-    surface: { enumerable: true, get: () => surface },
-    shapeModule: { enumerable: true, get: () => shapeModule },
-    pyramidModule: { enumerable: true, get: () => pyramidModule },
-    cullModule: { enumerable: true, get: () => cullModule },
+    moduleLater: { enumerable: true, get: () => moduleLater },
+    sphere: { enumerable: true, get: sphere },
+    sphereFull: { enumerable: true, get: sphereFull },
+    stick: { enumerable: true, get: stick },
+    stickFull: { enumerable: true, get: stickFull },
+    badge: { enumerable: true, get: badge },
+    surface: { enumerable: true, get: surface },
+    shapeModule: { enumerable: true, get: shapeModule },
+    pyramidModule: { enumerable: true, get: pyramidModule },
+    cullModule: { enumerable: true, get: cullModule },
     fullFor: { enumerable: true, get: () => fullFor },
     drawPipelineLayout: { enumerable: true, get: () => drawPipelineLayout },
     badgePipelineLayout: { enumerable: true, get: () => badgePipelineLayout },
@@ -362,14 +380,14 @@ return {
     writers: { enumerable: true, get: () => writers },
     writerFor: { enumerable: true, get: () => writerFor },
     compute: { enumerable: true, get: () => compute },
-    shapeAll: { enumerable: true, get: () => shapeAll },
-    firstLevel: { enumerable: true, get: () => firstLevel },
-    nextLevel: { enumerable: true, get: () => nextLevel },
-    firstLevelSingle: { enumerable: true, get: () => firstLevelSingle },
-    nextLevelSingle: { enumerable: true, get: () => nextLevelSingle },
-    test: { enumerable: true, get: () => test },
-    scan: { enumerable: true, get: () => scan },
-    scatter: { enumerable: true, get: () => scatter },
+    shapeAll: { enumerable: true, get: shapeAll },
+    firstLevel: { enumerable: true, get: firstLevel },
+    nextLevel: { enumerable: true, get: nextLevel },
+    firstLevelSingle: { enumerable: true, get: firstLevelSingle },
+    nextLevelSingle: { enumerable: true, get: nextLevelSingle },
+    test: { enumerable: true, get: test },
+    scan: { enumerable: true, get: scan },
+    scatter: { enumerable: true, get: scatter },
     splatter: { enumerable: true, get: () => splatter },
     pointer: { enumerable: true, get: () => pointer, set: (value: DrawerContext["pointer"]) => { pointer = value; } },
     pointerStarted: { enumerable: true, get: () => pointerStarted, set: (value: DrawerContext["pointerStarted"]) => { pointerStarted = value; } },

@@ -1,6 +1,6 @@
 
 
-import { DetailGroup, Detail, startsOf, DetailContext } from "./detail-context";
+import { DetailGroup, Detail, startsOf, DetailContext, type RowSet } from "./detail-context";
 import { preparationOf, type PreparedRows } from "./prepared-rows";
 import { detailSeen } from "./detail-seen";
 export function detailHandle(ctx: DetailContext) {
@@ -12,6 +12,8 @@ export function detailHandle(ctx: DetailContext) {
     const set = ctx.setOf(kind, count, { brickOf: () => held.brickOf, ...(site ? { ordered: () => ({ site, radius: radius!, alpha: alpha! }) } : {}) }, held.perBrick, drawnBy, group);
     set.start = held.start;
   };
+  /** Whether columns of the rows are of this scene's bricks: another scene over the same rows numbers its own. */
+  const isOurs = (held: NonNullable<PreparedRows["detail"]>): boolean => Boolean(ctx.prepared) || ctx.sets.includes(held as RowSet);
   /** `counts`, 0 where a brick holds none of the rows counted. */
   const dense = (counts: readonly number[]): Uint32Array => Uint32Array.from({ length: counts.length }, (_, brick) => counts[brick] ?? 0);
 
@@ -24,7 +26,7 @@ export function detailHandle(ctx: DetailContext) {
       return {
         atoms(rows, drawnBy) {
           const prepared = preparationOf(rows);
-          if (prepared.detail) return adopt("atoms", rows.length, prepared.detail, drawnBy, group);
+          if (prepared.detail && isOurs(prepared.detail)) return adopt("atoms", rows.length, prepared.detail, drawnBy, group);
           const counts: number[] = [];
           rows.forEach((row) => {
             const brick = ctx.brickOf(row.site, row.offset);
@@ -56,7 +58,7 @@ export function detailHandle(ctx: DetailContext) {
         },
         bonds(rows, drawnBy) {
           const prepared = preparationOf(rows);
-          if (prepared.detail) return adopt("bonds", rows.length, prepared.detail, drawnBy, group);
+          if (prepared.detail && isOurs(prepared.detail)) return adopt("bonds", rows.length, prepared.detail, drawnBy, group);
           const counts: number[] = [];
           rows.forEach((row) => {
             const brick = ctx.brickOf(row.start, row.offset);

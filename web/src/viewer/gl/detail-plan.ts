@@ -327,6 +327,8 @@ export function detailPlan(ctx: DetailContext) {
       burial.reset(width, height);
     }
     addPhase("bricks", performance.now() - placing);
+    // The atoms' columns, made at the first count, before its clock starts.
+    if (counting) for (const set of ctx.sets) void set.site;
     const began = performance.now(), pausedBeforeBurial = paused;
     let drawnCount = 0;
     let spent = 0;
@@ -384,10 +386,11 @@ export function detailPlan(ctx: DetailContext) {
     // frame is the picture at rest wherever it draws.
     // Lists already on the card for these very bricks are not written again: while a run plays, a plan made
     // again for atoms that moved a little mostly draws the same bricks.
+    // Made before the clock starts: what lists cost a row is learnt here, and making them the first time is no part of it.
+    ctx.sets.forEach(listsOf);
     const listing = performance.now();
     if (!listedLevels || listedLevels.length !== levels.length || !listedLevels.every((level, brick) => level === levels[brick])) {
       for (const set of ctx.sets) {
-        listsOf(set);
         const listed = set.bits!.write(levels, listedLevels, set.list.data);
         recordWork("listedRows", listed);
         sendList(set.list, listed);

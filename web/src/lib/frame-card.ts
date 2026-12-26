@@ -93,6 +93,7 @@ export function frameCard({ document, title, frame, atoms, camera, settings, def
   for (const key of VIEW_SETTINGS) {
     if (JSON.stringify(settings[key]) !== JSON.stringify(defaults[key])) view.push(`${pythonKeyword(key)}=${python(settings[key])}`);
   }
+  if (document.featureSettings) view.push(`feature_settings=${python(document.featureSettings)}`);
   if (view.length) lines.push(line("view", view.join(", ")));
   if (document.layers && Object.keys(document.layers).length) lines.push(line("layers", JSON.stringify(document.layers)));
   return lines.join("\n");

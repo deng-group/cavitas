@@ -20,6 +20,9 @@ interface CameraState {
   frame: CameraFrame;
   /** Whether the scene has been framed, and the numbers therefore mean anything. */
   ready: boolean;
+  /** What was asked of the camera before the scene was framed; the framing carries it out (`viewer/viewport-rebuild.tsx`). */
+  asked: Partial<CameraFrame> | null;
+  ask(values: Partial<CameraFrame>): void;
   report(frame: CameraFrame): void;
   forget(): void;
 }
@@ -37,6 +40,8 @@ export const useCamera = paneStore((runtime) => {
   return createStore<CameraState>((set) => ({
   frame: linkedOpening ? { ...HOME_FRAME, angles: linkedOpening.angles } : HOME_FRAME,
   ready: linkedOpening !== undefined,
+  asked: null,
+  ask: (values) => set((state) => ({ asked: { ...state.asked, ...values } })),
   report: (frame) => set({ frame, ready: true }),
   forget: () => set({ frame: HOME_FRAME, ready: false }),
 }));

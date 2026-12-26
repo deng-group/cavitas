@@ -12,7 +12,7 @@
 import {
   FIELD, Replica, TRAVELLING_KEYS, reconnectDelay, checkSettings, pythonName, settingByName, type Change, type Settings, type TabRecord, type WorkspaceHandle,
   type WorkspaceModel,
-} from "@cavitas/studio";
+} from "cavitas";
 import { invoke, tauri } from "./bridge";
 
 const WS = "main";

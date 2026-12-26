@@ -10,7 +10,8 @@ import type { Texture } from "three";
 import { htmlBoot } from "../../state/html-boot";
 import { SLOTS, type DrawerContext, type Item, type Kept, type Uniforms } from "./drawer-context";
 import { BLOCK, GROUP_SIZE } from "./shader-common";
-import { BLOCK_ARGS, BLOCK_COMBINE, BLOCKS_A_GROUP, QUARTERS } from "./shader-cull-blocks";
+import { BLOCK_ARGS, BLOCK_COMBINE, BLOCKS_A_GROUP, CULL_BLOCKS, QUARTERS } from "./shader-cull-blocks";
+import { CULL_ENGINE } from "./shader-cull-engine";
 import { tweenPairOf } from "./positions-stage";
 import type { StagedMirror } from "./stage-upload";
 import { recordWork } from "../../lib/probe";
@@ -190,17 +191,17 @@ export async function blockCullerFor(ctx: DrawerContext, module: GPUShaderModule
   };
 
   /** The combine, the block test, the listed blocks' arguments, their rows' test, the scan and the listed scatter. */
-  const dispatchListed = (pass: GPUComputePassEncoder, blocks: number, groups: { combine: GPUBindGroup; block: GPUBindGroup; cull: GPUBindGroup }, listing: BlockListing, offset: number): void => {
+  const dispatchListed = (pass: GPUComputePassEncoder, blocks: number, groups: { combine: GPUBindGroup; block: GPUBindGroup; cull: GPUBindGroup }, listing: BlockListing, offset: number, valued: boolean): void => {
     pass.setPipeline(combineBoxes);
     pass.setBindGroup(0, groups.combine);
     pass.dispatchWorkgroups(...blockGroups(blocks * QUARTERS));
-    pass.setPipeline(blocksTest);
+    pass.setPipeline(valued ? ctx.looks.compute(blockLayout, CULL_ENGINE + CULL_BLOCKS, "blocksTest") : blocksTest);
     pass.setBindGroup(0, groups.block, [offset]);
     pass.dispatchWorkgroups(...blockGroups(blocks));
     pass.setPipeline(listArgs);
     pass.setBindGroup(0, ctx.bindCache.groupOf(argsLayout, [listing.listing, listing.args]));
     pass.dispatchWorkgroups(1);
-    pass.setPipeline(rowsListed);
+    pass.setPipeline(valued ? ctx.looks.compute(blockLayout, CULL_ENGINE + CULL_BLOCKS, "rowsListed") : rowsListed);
     pass.setBindGroup(0, groups.block, [offset]);
     pass.dispatchWorkgroupsIndirect(listing.args, 0);
     pass.setPipeline(scan);
@@ -257,7 +258,7 @@ export async function blockCullerFor(ctx: DrawerContext, module: GPUShaderModule
       const cull = ctx.bindings(ctx.cullLayout, [ctx.frameBuffer, ctx.groupBuffer, rows, ctx.positionsOf(item)[1], pyramid, kept.flags, kept.list,
         kept.blocks, kept.counts, levels, kept.cull[side], ctx.noList]);
       const combine = ctx.bindCache.groupOf(combineLayout, [listing.params, ...boxes, listing.combined, deviation ?? noDeviation]);
-      dispatchListed(pass, blocks, { combine, block, cull }, listing, offset);
+      dispatchListed(pass, blocks, { combine, block, cull }, listing, offset, ctx.looks.valued(item));
       if (BOXES_AHEAD) boxAhead(pass, item, rows, kept.cull[side], offset, now, textures);
       return true;
     },

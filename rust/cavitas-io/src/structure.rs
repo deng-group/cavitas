@@ -50,7 +50,7 @@ pub fn sites_of(keys: &[u64], cartesian: Vec<f64>) -> Result<Sites> {
         }
         species.push(last.1);
     }
-    Ok(Sites { symbols: seen.into_iter().map(key_symbol).collect(), species, cartesian })
+    Ok(Sites { symbols: seen.into_iter().map(key_symbol).collect(), species, cartesian, residues: None })
 }
 
 /// A cell in three periodic directions with its origin at zero.

@@ -148,6 +148,9 @@ class BuildOptions(TypedDict, total=False):
     loop_cycle: Iterable[Mapping[str, Any]] | None
     """Settings applied one a pass while faded, such as [{"show_cavities": False}, {"show_cavities": True, "cavity_mode": "regions"}]."""
 
+    feature_settings: Mapping[str, Mapping[str, Any]] | None
+    """Where the settings of features stand as the page opens, by a feature's id and a setting's name: {"cavitas.bio": {"color": "structure"}}. Each is a keyword of its own too, cavitas_bio_color="structure"."""
+
     panel_place: str | None
     """The page the settings panel opens on, over the one it was last left at: "home", "cavities", "structure", "selection", "summary", "properties", "scene", "export", "settings", "preferences", "interaction", "cache" or "widgets". It opens the panel."""
 

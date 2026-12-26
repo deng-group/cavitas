@@ -77,4 +77,4 @@ from .studio import (
     trace_band,
 )
 
-from . import agent as agent, cavity as cavity, settings as settings, studio as studio
+from . import agent as agent, cavity as cavity, features as features, settings as settings, shapes as shapes, studio as studio

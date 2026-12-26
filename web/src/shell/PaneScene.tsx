@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { App } from "../App";
+import { closeRoot } from "../lib/close-root";
 import { installBridge } from "../lib/bridge";
 import { installPreview } from "../lib/preview";
 import { yieldPage } from "../lib/yield-page";
@@ -9,9 +10,11 @@ import { watchFramePoses } from "../state/frame-poses";
 import { watchLazyPolyhedra } from "../state/lazy-polyhedra";
 import { installMemory } from "../state/persistence";
 import { watchScene } from "../state/playback";
-import { holdRoot, libraryRuntime, onDispose, RuntimeContext, type Runtime } from "../state/runtime";
+import { holdRoot, libraryRuntime, onDispose, RuntimeContext, windowRuntime, type Runtime } from "../state/runtime";
 import { drawInto } from "../viewer/gl/shared";
+import { startFeatures } from "../feature/registry";
 import { installPane } from "./pane";
+import { panesPage } from "./protocol";
 import { pageCanvas } from "./PaneRoot";
 import { useShell } from "./store";
 import { releaseOpeningFill } from "../state/opening-fill";
@@ -38,6 +41,8 @@ export function PaneScene({ scene, host }: { scene: Runtime; host: HTMLDivElemen
         }
         onDispose(scene, watchScene(scene)); onDispose(scene, watchFramePoses(scene));
         onDispose(scene, watchLazyPolyhedra(scene)); installPane(scene);
+        // The Workspace starts them itself, in the tabs a person opens and not in the one that warms the viewer up.
+        if (!panesPage(windowRuntime())?.workspace) startFeatures(scene);
         const index = (scene.boot.__CAVITAS_PANE__ as { index: number }).index;
         let stop = () => {};
         const ready = () => {
@@ -58,7 +63,7 @@ export function PaneScene({ scene, host }: { scene: Runtime; host: HTMLDivElemen
     return () => {
       job.abort(new DOMException("The tab was closed", "AbortError"));
       // The shell can be committing its own close. Finish that commit before unmounting this independent root.
-      if (root) queueMicrotask(() => root!.unmount());
+      if (root) queueMicrotask(() => closeRoot(root!));
     };
   }, [scene, host]);
   return <div ref={container} style={{ position: "absolute", inset: 0 }} />;

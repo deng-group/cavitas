@@ -1,4 +1,4 @@
-export type { SceneDocument, SiteDocument, SiteTable, BondDocument, BondTable, Vec3, Mat3 } from "../types";
+export type { SceneDocument, SiteDocument, SiteTable, BondDocument, BondTable, CavityTrackDocument, CellIndex, FramePoses, MarkOverride, Pose, RegionGridDocument, Vec3, Mat3 } from "../types";
 export type { Resource, Source, SourceInfo } from "./source-types";
 export { kernelSource, staticSource, resourcePath, resourceFor, responseBytes } from "../library/source";
 export { encodeDocument, decodeDocument } from "../document/codec";

@@ -1163,6 +1163,18 @@
       "help": "Draw a contour around each atom, so overlapping spheres stay apart"
     },
     {
+      "python": "adaptive_resolution",
+      "kind": "setting",
+      "key": "adaptiveResolution",
+      "annotation": "bool",
+      "default": false,
+      "scope": "live",
+      "app": "Scene",
+      "group": "scene.canvas",
+      "label": "Lower resolution while moving",
+      "help": "Draw a turning or playing scene at a lower resolution when the card cannot keep up; off keeps every frame sharp."
+    },
+    {
       "python": "ambient_occlusion",
       "kind": "setting",
       "key": "ambientOcclusion",
@@ -1357,7 +1369,7 @@
       "kind": "setting",
       "key": "chromeOnHover",
       "annotation": "bool",
-      "default": true,
+      "default": false,
       "scope": "figure",
       "app": "Scene",
       "group": "scene.canvas",
@@ -1627,6 +1639,20 @@
       "app": "Selection",
       "label": "Picking and finding atoms",
       "help": "Picks and measures atoms on screen; Python reads them with view.selection."
+    },
+    "layers": {
+      "kind": "panel",
+      "python": [],
+      "app": "Layers",
+      "label": "Layers",
+      "help": "Shows or hides one layer; Python has view.layers."
+    },
+    "feature": {
+      "kind": "panel",
+      "python": [],
+      "app": "Features",
+      "label": "A feature's own controls",
+      "help": "Runs a feature's command or stands in what it draws on its page."
     },
     "playback": {
       "kind": "panel",

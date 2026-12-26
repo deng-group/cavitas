@@ -1,0 +1,94 @@
+{
+ "1bna.pdb": {
+  "sites": 566,
+  "models": 1,
+  "residues": 104,
+  "chains": [
+   "A",
+   "B"
+  ],
+  "helices": 0,
+  "strands": 0,
+  "periodic": true,
+  "columns": "645881df57f6157412a9ecd8d8fe982e59b50b82d137bffb3c1abd6cec6e4708",
+  "symbols": "8e4a5e06bcde1cdddd23cc87206aeb7a06a8c8dd45fe3ba8c6af9400bd3b6dc2"
+ },
+ "1crn.cif": {
+  "sites": 327,
+  "models": 1,
+  "residues": 46,
+  "chains": [
+   "A"
+  ],
+  "helices": 2,
+  "strands": 2,
+  "periodic": true,
+  "columns": "01a53f6d6144e37e6b8740b486ae2e1f6c837b0abeef3d01a09eed19d4dd3afa",
+  "symbols": "5271254ec429e1532cc26e864bc3e95aa30d42155560b2016cb8bc4923123d26"
+ },
+ "1crn.pdb": {
+  "sites": 327,
+  "models": 1,
+  "residues": 46,
+  "chains": [
+   "A"
+  ],
+  "helices": 2,
+  "strands": 2,
+  "periodic": true,
+  "columns": "01a53f6d6144e37e6b8740b486ae2e1f6c837b0abeef3d01a09eed19d4dd3afa",
+  "symbols": "5271254ec429e1532cc26e864bc3e95aa30d42155560b2016cb8bc4923123d26"
+ },
+ "1ehz.pdb": {
+  "sites": 1821,
+  "models": 1,
+  "residues": 245,
+  "chains": [
+   "A"
+  ],
+  "helices": 0,
+  "strands": 0,
+  "periodic": true,
+  "columns": "20229c89a55a11711ddc8c6c555dcab8bf7a000fc8f498b29c6b6df2c869b234",
+  "symbols": "da6785aae923cda1e1139d9817a7215e7804239fba099822ca8a56112dba1afa"
+ },
+ "1ejg.pdb": {
+  "sites": 843,
+  "models": 1,
+  "residues": 48,
+  "chains": [
+   "A"
+  ],
+  "helices": 2,
+  "strands": 2,
+  "periodic": true,
+  "columns": "01506db339d5dd780b172b43cbd7b0fc7d90de0b23dac8ca46a4fab1d86b9a97",
+  "symbols": "ab128479e76ba27301222c35c1fe3b6f32e909f32f2ebbf902ddefbb5d267486"
+ },
+ "1l2y.pdb": {
+  "sites": 304,
+  "models": 3,
+  "residues": 20,
+  "chains": [
+   "A"
+  ],
+  "helices": 2,
+  "strands": 0,
+  "periodic": false,
+  "columns": "03501cabe7d22081765a2aaa870b5a9ec9457616f7b36c150967fb06de951b68",
+  "symbols": "550b0a023908a57e78012741cfc9872a495967eac7252b7c461c5737f04ca517"
+ },
+ "2ptn.pdb": {
+  "sites": 1712,
+  "models": 1,
+  "residues": 306,
+  "chains": [
+   "A"
+  ],
+  "helices": 3,
+  "strands": 13,
+  "periodic": true,
+  "columns": "42f6f7774e96e5408d145841345483db6ce8fe16109c9e07e01003693344758a",
+  "symbols": "59ffe8656d5d6405cad58aaa62bfcdb8081ba08b2c04ba79789d2fdc20977461"
+ }
+}

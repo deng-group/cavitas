@@ -3,7 +3,8 @@
  * memory with the playhead put on the last frame, it goes round the seam and on at about the rate the presents
  * allow, binding each frame about once.
  *
- * Usage: node scripts/webgpu-playback.test.mjs <url> <expected.json>
+ * Usage: node scripts/webgpu-playback.test.mjs   (its Python test builds the page and starts this again), or
+ *   node scripts/webgpu-playback.test.mjs <url> <expected.json>
  *
  * `url` is a served page of a streamed run of tens of thousands of sites playing at 30 frames a second, and
  * `expected.json` says `{ "count": frames }`. The page is told to draw with WebGPU (`__CAVITAS_RENDERER__`, with
@@ -18,6 +19,9 @@
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { gpuLaunch } from "./gpu-browser.mjs";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_streams.py", "test_a_run_composed_in_a_worker_and_drawn_by_webgpu");
 
 const [url, expectedPath] = process.argv.slice(2);
 const { count } = JSON.parse(readFileSync(expectedPath, "utf8"));
@@ -37,6 +41,9 @@ page.on("pageerror", (error) => errors.push(error.message));
 await page.goto(url);
 await page.waitForFunction(() => window.cavitas?.renderer?.() && window.cavitas.frames > 0, null, { timeout: 60_000 });
 await page.waitForFunction(() => window.cavitas.frameStream().exact(0) && window.cavitas.probe().bound.length > 0, null, { timeout: 60_000 });
+
+// WebGPU compiles for seconds in software, and nothing is drawn until it is up.
+await page.waitForFunction(() => window.cavitas.renderedBy().backend === "webgpu", null, { timeout: 60_000 }).catch(() => undefined);
 
 const play = () => page.keyboard.press("Space");
 await page.locator("canvas").first().click({ position: { x: 160, y: 100 } });

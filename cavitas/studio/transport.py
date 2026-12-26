@@ -90,6 +90,9 @@ class PanelTransport(Protocol):
     def bind_agent(self, handler: Any) -> None:
         """Take the callable that answers the agent channel's messages (`spec/agent/channel.md`)."""
 
+    def bind_compute(self, handler: Any) -> None:
+        """Take the callable that runs a feature's Python (`spec/engine/workers.md`)."""
+
     def bind_device(self, handler: Any) -> None:
         """Take the callable that keeps the device profile the page measured (`spec/rendering/device-profile.md`)."""
 
@@ -140,6 +143,7 @@ class LoopbackTransport:
         self._item: Any | None = None
         self._search: Any | None = None
         self._agent: Any | None = None
+        self._compute: Any | None = None
         self._device: Any | None = None
 
     def bind(self) -> None:
@@ -192,6 +196,9 @@ class LoopbackTransport:
     def bind_agent(self, handler: Any) -> None:
         self._agent = handler
 
+    def bind_compute(self, handler: Any) -> None:
+        self._compute = handler
+
     def bind_device(self, handler: Any) -> None:
         self._device = handler
 
@@ -202,6 +209,10 @@ class LoopbackTransport:
     def agent(self, body: bytes) -> dict[str, Any]:
         """Answer one agent channel message, on the server's own thread."""
         return self._answer(self._agent, body, "agent", "talk to the agent from")
+
+    def compute(self, body: bytes) -> dict[str, Any]:
+        """Answer one question about a feature's Python, on the server's own thread, held while there is no news."""
+        return self._answer(self._compute, body, "compute", "run Python for")
 
     def export(self, body: bytes) -> dict[str, Any]:
         """Answer one posted export request, on the server's own thread.

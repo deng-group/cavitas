@@ -41,6 +41,21 @@ await page.waitForTimeout(1500);
 check("with the chrome taken off it settles again after the re-fit, on the same picture as later",
   bare === (await capture()), `${chrome} ms`);
 
+// A camera asked for as the page's handle appears, before there is a scene to frame, is where the scene opens.
+const asking = await browser.newPage({ viewport: { width: 900, height: 700 } });
+await asking.addInitScript(() => {
+  let handle;
+  Object.defineProperty(window, "cavitas", {
+    configurable: true,
+    get: () => handle,
+    set: (made) => { handle = made; window.framedWhenAsked = Boolean(made.renderer()); made.setCamera({ angles: [20, 30, 0] }); },
+  });
+});
+await asking.goto(url, { waitUntil: "networkidle" });
+await asking.waitForFunction(() => window.cavitas?.renderer());
+const opened = await asking.evaluate(async () => { await cavitas.settled(); return { framed: framedWhenAsked, angles: cavitas.camera().angles.map(Math.round) }; });
+check("a camera set before the scene is framed is where it opens", !opened.framed && opened.angles.join() === "20,30,0", JSON.stringify(opened));
+
 await browser.close();
 for (const line of checks) console.log(line);
 if (checks.some((line) => line.startsWith("FAIL"))) process.exit(1);

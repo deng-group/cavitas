@@ -1,9 +1,10 @@
-import { bootValue, onlyRuntime, viewWidth, type Runtime } from "./runtime";
+import { bootValue, onlyRuntime, viewHeight, viewWidth, type Runtime } from "./runtime";
 import type { SceneDocument, Settings } from "../types";
 import { mergedWidgets } from "../settings/widget-sets";
 import { SettingsSchema } from "../settings/schema";
 import type { Remembered } from "./memory";
 import { isSequence } from "../document/context";
+import { LIST_WIDTH, roomBeside } from "../viewer/cover-rule";
 import { inPane, livePanes, paneFrames, panesPage, type PanesPage } from "../shell/protocol";
 
 /**
@@ -86,55 +87,15 @@ export function sharedPlayhead(split: PanesPage, panes: readonly number[] = live
   };
 }
 
-/** The clear border a surface stands in, in pixels. The stylesheet's `--panel-inset`. */
-const SURFACE_INSET = 12;
-
-/** The width the room rule counts a surface at: the frame strip's, which the settings panel was until it widened to 400. */
-export const SURFACE_WIDTH = 328;
-
-/**
- * Whether this window has room for its surfaces *and* the scene they are about.
- *
- * The surfaces float over a full-bleed canvas and take opposite edges, so each
- * one costs a pane and the inset it stands in, and what is left over is the
- * only part of the picture anybody can see. On a narrow window two of them
- * leave nothing at all and one of them leaves a sliver — and a viewer that
- * opens showing its controls and not what they are for has put its chrome in
- * front of the one thing it was asked to draw.
- *
- * The share the scene is given is a whole pane, so the picture is never the
- * narrowest thing on the screen. That is a window of about 680px for a single
- * structure and about 1020px for a set, which has a list as well as a panel;
- * below it they start closed and the scene has the window, and either is one
- * press away — `p` for the panel, `l` for the list.
- *
- * This decides how a page *opens* and nothing else. A state somebody chose, a
- * scene that remembers one, and a caller who named one in Python all outrank
- * it, and none of them is revisited when the window is resized: a surface
- * somebody opened stays open at any width.
- */
-export function roomForSurfaces(count: number, runtime: Runtime = onlyRuntime()): boolean {
-  if (typeof window === "undefined") return true;
-  return roomForSurfacesIn(viewWidth(runtime), count);
-}
-
-/** Whether `width` pixels hold `count` surfaces and a scene as wide as one of them. */
-export function roomForSurfacesIn(width: number, count: number): boolean {
-  return width >= (count + 1) * (SURFACE_WIDTH + SURFACE_INSET);
-}
-
-/**
- * How many surfaces this page has to find room for.
- *
- * The panel always, and the list when the page carries a set — read off the
- * same global `state/selection.ts` reads it off, and under the same rule that
- * one member is not a set, rather than imported from there: the list is built
- * out of these settings, so asking it would be a circle.
- */
-function surfacesOnThisPage(runtime: Runtime): number {
-  if (typeof window === "undefined") return 1;
+/** Whether this page carries a list beside its scene: the rule `selectionOf` in `state/selection.ts` reads it under, not imported from there because the list is built out of these settings. */
+function carriesList(runtime: Runtime): boolean {
   const set = bootValue<{ items?: unknown[] }>(runtime, "__CAVITAS_SELECTION__");
-  return Array.isArray(set?.items) && set.items.length > 1 ? 2 : 1;
+  return Array.isArray(set?.items) && set.items.length > 1;
+}
+
+/** Whether the panel may open by itself, or because it was left open: see `roomBeside`. */
+function panelHasRoom(runtime: Runtime, panelWidth: number): boolean {
+  return roomBeside(viewWidth(runtime), viewHeight(runtime), panelWidth, carriesList(runtime) ? LIST_WIDTH : 0).panel;
 }
 
 /**
@@ -242,17 +203,15 @@ export function resolveSettings(document: SceneDocument, remembered: Remembered,
     showGuestPeriodicContext:
       explicit.showGuestPeriodicContext ??
       (isSequence(document) ? (shared.showGuestPeriodicContext ?? DEFAULT_SETTINGS.showGuestPeriodicContext) : false),
-    // On a narrow window the surfaces are the whole window, so opening with
-    // them up shows the controls and none of what they are for. The scene comes
-    // first there and each surface is one press away. A caller or a remembered
-    // scene that chose a state explicitly still gets it. A pane of a split
-    // opens with its panel closed, whatever a lone viewer last left: the page
-    // opens on its scenes side by side.
+    // Open by itself, or because it was left open, only where it floats beside the structure (`roomBeside`): a panel
+    // that covers the viewer would open on the controls and none of what they are for. A caller who names the state
+    // still gets it. A pane of a split opens with its panel closed, whatever a lone viewer last left: the page opens
+    // on its scenes side by side.
     panelOpen:
       explicit.panelOpen ??
-      (inPane(runtime)
-        ? false
-        : (shared.panelOpen ?? (DEFAULT_SETTINGS.panelOpen && roomForSurfaces(surfacesOnThisPage(runtime), runtime)))),
+      (!inPane(runtime) &&
+        (shared.panelOpen ?? DEFAULT_SETTINGS.panelOpen) &&
+        panelHasRoom(runtime, explicit.panelWidth ?? shared.panelWidth ?? DEFAULT_SETTINGS.panelWidth)),
     // The repeat is not a style keyword, so it comes off the document rather
     // than out of `style`. It comes from nowhere else: how many cells are drawn
     // is a property of this cell's picture, so there is no device-wide repeat

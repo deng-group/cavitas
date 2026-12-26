@@ -68,6 +68,7 @@ const SCENES_KEPT = 8;
 /** Everything one structure was left in, which is nothing about the panel. */
 export interface SceneSnapshot {
   layers?: import("../types").SceneDocument["layers"];
+  featureSettings?: import("../types").SceneDocument["featureSettings"];
   periodic?: Partial<Pick<Settings, "showPeriodicContext" | "periodicContext" | "boundaryPadding">>;
   /** When this was last written, which is what decides who is dropped first. */
   at: number;
@@ -201,6 +202,7 @@ function snapshotFrom(value: unknown): SceneSnapshot | null {
     periodic: periodic.success ? periodic.data : undefined,
     at: typeof source.at === "number" ? source.at : 0,
     layers: source.layers && typeof source.layers === "object" ? source.layers as SceneSnapshot["layers"] : undefined,
+    featureSettings: source.featureSettings && typeof source.featureSettings === "object" ? source.featureSettings as SceneSnapshot["featureSettings"] : undefined,
     overrides: sanitizedOverrides(source.overrides),
     poses: sanitizedPoses(source.poses),
     framePoses: sanitizedFramePoses(source.framePoses),

@@ -5,8 +5,8 @@
  */
 import { htmlBoot } from "../../state/html-boot";
 import { farAtomsSmall, NearLists, type NearList } from "./near-rows";
-import { GROUP_SIZE } from "./shaders";
-import { drawnSize, SAMPLES, type DrawerContext, type FrameView, type Held, type Item } from "./drawer-context";
+import { GROUP_SIZE, SHAPE } from "./shaders";
+import { drawnSize, type DrawerContext, type FrameView, type Held, type Item } from "./drawer-context";
 
 /** One item a frame draws: its window in the group buffer and, for atoms and bonds, what the card holds of it. */
 export interface LiveItem { item: Item; offset: number; held: Held | null }
@@ -53,10 +53,11 @@ export function shapeStaleRows(ctx: DrawerContext, encoder: GPUCommandEncoder, l
   const stale = live.filter(({ item, held }) => held && !ctx.computes(item) && held.shapedFor !== ctx.shapedFrom(item));
   if (!stale.length) return stale;
   const shaping = encoder.beginComputePass({ timestampWrites: stamps });
-  shaping.setPipeline(ctx.shapeAll);
+  ctx.looks.bind(shaping);
   for (const { item, offset, held } of stale) {
     if (!held) continue;
     held.shapedFor = ctx.shapedFrom(item);
+    shaping.setPipeline(ctx.looks.valued(item) ? ctx.looks.compute(ctx.shapeLayout, SHAPE, "shape") : ctx.shapeAll);
     shaping.setBindGroup(0, ctx.bindings(ctx.shapeLayout, [ctx.frameBuffer, ctx.groupBuffer, ctx.mirror(item.rows), ...ctx.positionsOf(item), held.shapes, held.batch, held.bounds]),
       [offset]);
     shaping.dispatchWorkgroups(...ctx.workgroups(item.count));
@@ -69,7 +70,7 @@ export function shapeStaleRows(ctx: DrawerContext, encoder: GPUCommandEncoder, l
  * The edged parts' widened silhouettes alone, into the parts depth an edge_through="parts" border is cut by.
  * @param drawFor the draw bind group of live item n (`drawer-encode.ts`), here for the parts
  */
-export function writePartsDepth(ctx: DrawerContext, encoder: GPUCommandEncoder, live: readonly LiveItem[], view: FrameView,
+export function writePartsDepth(ctx: DrawerContext, encoder: GPUCommandEncoder, live: readonly LiveItem[], viewport: [number, number, number, number],
   frameTargets: ReturnType<DrawerContext["targetsFor"]>, drawFor: (n: number) => GPUBindGroup): void {
   const writing = live.map((_, n) => n).filter((n) => live[n].item.partsWriter);
   if (!writing.length) return;
@@ -77,7 +78,8 @@ export function writePartsDepth(ctx: DrawerContext, encoder: GPUCommandEncoder, 
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   const parts = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
     view: ctx.bindCache.viewOf(frameTargets.parts!), depthLoadOp: "clear", depthStoreOp: "store", depthClearValue: 1 } });
-  parts.setViewport(0, 0, ...drawnSize(view), 0, 1);
+  parts.setViewport(...viewport, 0, 1);
+  ctx.looks.bind(parts);
   for (const n of writing) {
     parts.setPipeline(ctx.writerFor(live[n].item));
     parts.setBindGroup(0, drawFor(n), [live[n].offset]);
@@ -100,8 +102,8 @@ export function splatItems(ctx: DrawerContext, encoder: GPUCommandEncoder, view:
     ctx.splatter.run(encoder, drawnSize(view), splats.map(({ item, offset, held }) => ({ offset, count: item.count, rows: ctx.mirror(item.rows),
       shapes: (held as Held).shapes, batch: (held as Held).batch, positions: ctx.positionsOf(item) })), shared, resolveOpen, depthFormat, stamps);
   } else if (ctx.engineSplatter) {
-    ctx.engineSplatter.run(encoder, drawnSize(view), splats.map(({ item, offset }) => ({ offset, count: item.count, rows: ctx.rowsOf(item), positions: ctx.positionsOf(item)[1] })),
-      shared, resolveOpen, depthFormat, stamps);
+    ctx.engineSplatter.run(encoder, drawnSize(view), splats.map(({ item, offset }) => ({ offset, count: item.count, rows: ctx.rowsOf(item), positions: ctx.positionsOf(item)[1], valued: ctx.looks.valued(item) })),
+      { ...shared, looks: ctx.looks }, resolveOpen, depthFormat, stamps);
   }
   return (ctx.splatter ?? ctx.engineSplatter)?.counts.slice(0, splats.length) ?? [];
 }
@@ -141,6 +143,7 @@ export function ranPasses(ctx: DrawerContext, view: FrameView, runs: FrameRuns):
   if (runs.marchesFar) ran.splice(ran.includes("layer") ? ran.indexOf("layer") + 1 : ran.indexOf("drawn") + 1, 0, "far-volume");
   if (runs.effectsOn) ran.push(...(view.effects!.ambientOcclusion ? ["ao"] : []), "effects");
   if (runs.hasSurface) ran.unshift("region-surface", ...(ctx.regions.marches ? ["region-march"] : []), ...(ctx.regions.computesEdges ? ["region-edge-compute"] : []));
+  if (ctx.regions.bakes) ran.unshift("region-bake");
   return ran;
 }
 
@@ -152,11 +155,12 @@ export function ranPasses(ctx: DrawerContext, view: FrameView, runs: FrameRuns):
  * at the pixel's centre, which moved up to 0.46 % of a supercell's pixels where a face cuts an atom. Perspective keeps
  * the written depth, as the buffer holds depth linear in distance. `__CAVITAS_PLANAR_DEPTH__ = false`
  * keeps it everywhere.
+ * @param ctx the drawer
  * @param view the frame
  * @returns true where the planar fragment entry points may be used
  */
-export function planarDepthOf(view: FrameView): boolean {
-  return SAMPLES === 1 && view.projection.elements[15] > 0.5 && htmlBoot("__CAVITAS_PLANAR_DEPTH__") !== false;
+export function planarDepthOf(ctx: DrawerContext, view: FrameView): boolean {
+  return ctx.samples === 1 && view.projection.elements[15] > 0.5 && htmlBoot("__CAVITAS_PLANAR_DEPTH__") !== false;
 }
 
 /**

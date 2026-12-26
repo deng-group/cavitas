@@ -4,13 +4,14 @@
  */
 import { LEVELS } from "../gpu/shader-common";
 import { DISPATCH_AT } from "./wgsl-frame";
+import { valuedOcclude } from "./wgsl-values";
 import { BLOCK_CELLS, CELL, CULL_ATOMS, GATHER, HEADER, OCCLUDE, RECORDS, ZERO } from "./wgsl-occlude";
 
 export interface OccluderPass {
   /** Size the grid for the frame's target, before the pass `run` records into. */
   fit(target: { width: number; height: number }): void;
-  /** Clear the grid, then mark the listed quad atoms hidden behind the atoms in front of them. */
-  run(pass: GPUComputePassEncoder, buffers: OccluderBuffers, points: number): void;
+  /** Clear the grid, then mark the listed quad atoms hidden behind the atoms in front of them, at the radii the looks bound at group 1 give them where `looks` is their layout. */
+  run(pass: GPUComputePassEncoder, buffers: OccluderBuffers, points: number, looks?: GPUBindGroupLayout): void;
   /** The grid's farthest bounds and its levels, as `GRID_READ` binds them, once `run` is recorded. */
   readonly near: GPUBuffer;
   readonly grid: GPUBuffer;
@@ -42,6 +43,9 @@ export async function occluderPass(device: GPUDevice, moduleOf: (code: string) =
   const pipeline = (layout: GPUBindGroupLayout, module: GPUShaderModule, entryPoint: string) => device.createComputePipeline({
     layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module, entryPoint } });
   const occlude = pipeline(writeLayout, writeModule, "occlude");
+  let sizedByLooks: GPUComputePipeline | null = null;
+  const occludeOver = (looks: GPUBindGroupLayout): GPUComputePipeline => (sizedByLooks ??= device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [writeLayout, looks] }),
+    compute: { module: device.createShaderModule({ code: valuedOcclude(OCCLUDE) }), entryPoint: "occlude" } }));
   const gather = pipeline(gatherLayout, gatherModule, "gather");
   const cull = pipeline(cullLayout, cullModule, "cullAtoms");
   const zero = pipeline(zeroLayout, zeroModule, "zero");
@@ -77,7 +81,7 @@ export async function occluderPass(device: GPUDevice, moduleOf: (code: string) =
           nears: [0, 1].map(() => device.createBuffer({ size: Math.max(16, total * 4), usage: U.STORAGE | U.COPY_DST })), turn: 0 };
       }
     },
-    run(pass, b, points) {
+    run(pass, b, points, looks) {
       if (!sized) return;
       sized.turn = 1 - sized.turn;
       const near = sized.nears[sized.turn];
@@ -95,7 +99,7 @@ export async function occluderPass(device: GPUDevice, moduleOf: (code: string) =
       const headAt = [0, 1, 2, 3, 4, 6, 8, 9, 11];
       const entries = (more: [number, GPUBuffer][]) => [...read.map((buffer, at) => [headAt[at], buffer] as [number, GPUBuffer]), ...more]
         .map(([binding, buffer]) => ({ binding, resource: binding === 1 ? { buffer, size: b.groupSize } : { buffer } }));
-      pass.setPipeline(occlude);
+      pass.setPipeline(looks ? occludeOver(looks) : occlude);
       pass.setBindGroup(0, device.createBindGroup({ layout: writeLayout, entries: entries([[5, b.lists], [7, sized.occ], [10, records]]) }), [b.groupOffset]);
       pass.dispatchWorkgroupsIndirect(b.counters, DISPATCH_AT);
       const [w, h] = sized.levels[0];

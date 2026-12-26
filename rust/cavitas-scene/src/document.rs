@@ -176,39 +176,54 @@ pub fn bond_pairs(structure: &Structure) -> Result<Vec<[u32; 2]>> {
     }).collect())
 }
 
-fn build_scene(structure: &Structure, title: &str, typed: bool, topology: Option<&[[u32; 2]]>) -> Result<Built> {
-    let mut stages = cavitas_core::stages::Stages::start("scene");
+/// Where a scene draws every site of `structure`: each molecule whole, as `build` places it, or as `build_with_topology`
+/// does with the run's bonds in `topology`.
+pub fn placed(structure: &Structure, topology: Option<&[[u32; 2]]>) -> Result<Vec<f64>> {
     let sites = &structure.sites;
-    let n = sites.len();
     let matrix = structure.cell.lattice;
-    let inv = inverse(&matrix);
-    if n == 0
-        || sites.cartesian.len() != 3 * n
-        || !matrix.iter().flatten().all(|v| v.is_finite())
-        || !inv.iter().flatten().all(|v| v.is_finite())
-        || !sites.cartesian.iter().all(|v| v.is_finite())
-    {
-        return Err(Error::Refused("invalid scene: empty sites, nonfinite coordinates or singular cell; repair coordinates and lattice before opening".into()));
-    }
-    let chem = chemistry();
-    let table = cutoff_table(&chem, &sites.symbols)?;
-    stages.mark("read");
-    let contacts = contact_columns(&sites.cartesian, &structure.cell, &sites.species, &table, 1.25);
-    let rows: Vec<_> = match topology {
-        Some(pairs) => pairs
-            .iter()
-            .filter(|&&[a, b]| (a as usize) < n && (b as usize) < n)
-            .map(|&[a, b]| {
-                let first = row_times(row(&sites.cartesian, a as usize), &inv);
-                let second = row_times(row(&sites.cartesian, b as usize), &inv);
-                (a, b, [0, 1, 2].map(|d| (first[d] - second[d]).round() as i32))
-            })
-            .collect(),
-        None => contacts.bonds.chunks_exact(5).map(|r| (r[0] as u32, r[1] as u32, [r[2], r[3], r[4]])).collect(),
+    let rows = match topology {
+        Some(pairs) => nearest_images(&sites.cartesian, &inverse(&matrix), pairs),
+        None => {
+            let table = cutoff_table(&chemistry(), &sites.symbols)?;
+            bond_rows(&contact_columns(&sites.cartesian, &structure.cell, &sites.species, &table, 1.25).bonds)
+        }
     };
-    let topology: Vec<[u32; 2]> = rows.iter().map(|&(a, b, _)| [a, b]).collect();
-    stages.mark("contacts");
-    let components = components(n, rows.as_slice());
+    Ok(placement(&sites.cartesian, &matrix, &rows).coordinates)
+}
+
+/// A bond as its two sites and the whole cells between the first and the second's nearest copy.
+type BondRow = (u32, u32, [i32; 3]);
+
+fn bond_rows(bonds: &[i32]) -> Vec<BondRow> {
+    bonds.chunks_exact(5).map(|r| (r[0] as u32, r[1] as u32, [r[2], r[3], r[4]])).collect()
+}
+
+/// A run's bonded pairs in one frame, each across the image nearest in that frame's own cell.
+fn nearest_images(cartesian: &[f64], inv: &[[f64; 3]; 3], pairs: &[[u32; 2]]) -> Vec<BondRow> {
+    let n = cartesian.len() / 3;
+    pairs
+        .iter()
+        .filter(|&&[a, b]| (a as usize) < n && (b as usize) < n)
+        .map(|&[a, b]| {
+            let first = row_times(row(cartesian, a as usize), inv);
+            let second = row_times(row(cartesian, b as usize), inv);
+            (a, b, [0, 1, 2].map(|d| (first[d] - second[d]).round() as i32))
+        })
+        .collect()
+}
+
+/// The bonded pieces of a structure, each finite one brought together about its first site.
+struct Placement {
+    /// Per site, the whole cells it is drawn away from where the file has it.
+    shifts: Vec<i32>,
+    units: Vec<Vec<usize>>,
+    guest: Vec<bool>,
+    coordinates: Vec<f64>,
+}
+
+fn placement(cartesian: &[f64], matrix: &[[f64; 3]; 3], rows: &[BondRow]) -> Placement {
+    let n = cartesian.len() / 3;
+    let components = components(n, rows);
     let mut shifts = components.shifts;
     let mut units = vec![Vec::new(); components.extended.len()];
     for i in 0..n {
@@ -228,10 +243,38 @@ fn build_scene(structure: &Structure, title: &str, typed: bool, topology: Option
             }
         }
     }
-    let guests: Vec<_> = (0..n).filter(|&i| guest[i]).collect();
-    let coordinates: Vec<_> = (0..n)
-        .flat_map(|i| hop(row(&sites.cartesian, i), shifts[3 * i..3 * i + 3].try_into().unwrap(), &matrix))
+    let coordinates = (0..n)
+        .flat_map(|i| hop(row(cartesian, i), shifts[3 * i..3 * i + 3].try_into().unwrap(), matrix))
         .collect();
+    Placement { shifts, units, guest, coordinates }
+}
+
+fn build_scene(structure: &Structure, title: &str, typed: bool, topology: Option<&[[u32; 2]]>) -> Result<Built> {
+    let mut stages = cavitas_core::stages::Stages::start("scene");
+    let sites = &structure.sites;
+    let n = sites.len();
+    let matrix = structure.cell.lattice;
+    let inv = inverse(&matrix);
+    if n == 0
+        || sites.cartesian.len() != 3 * n
+        || !matrix.iter().flatten().all(|v| v.is_finite())
+        || !inv.iter().flatten().all(|v| v.is_finite())
+        || !sites.cartesian.iter().all(|v| v.is_finite())
+    {
+        return Err(Error::Refused("invalid scene: empty sites, nonfinite coordinates or singular cell; repair coordinates and lattice before opening".into()));
+    }
+    let chem = chemistry();
+    let table = cutoff_table(&chem, &sites.symbols)?;
+    stages.mark("read");
+    let contacts = contact_columns(&sites.cartesian, &structure.cell, &sites.species, &table, 1.25);
+    let rows = match topology {
+        Some(pairs) => nearest_images(&sites.cartesian, &inv, pairs),
+        None => bond_rows(&contacts.bonds),
+    };
+    let topology: Vec<[u32; 2]> = rows.iter().map(|&(a, b, _)| [a, b]).collect();
+    stages.mark("contacts");
+    let Placement { shifts, units, guest, coordinates } = placement(&sites.cartesian, &matrix, &rows);
+    let guests: Vec<_> = (0..n).filter(|&i| guest[i]).collect();
     let mut plain = Vec::new();
     let mut crossing = Vec::new();
     for &r in &rows {
@@ -326,9 +369,9 @@ fn build_scene(structure: &Structure, title: &str, typed: bool, topology: Option
     let centre_symbols: Vec<String> =
         centres.iter().map(|&site| sites.symbols[sites.species[site as usize] as usize].clone()).collect();
     let deferred = PolyhedraInput { corners, centres: centres.clone(), symbols: centre_symbols, coordinates: Vec::new(), matrix };
-    // A packed scene the session opens leaves its polyhedra unbuilt until they are shown (spec/desktop/launch.md);
-    // every other build makes them now, as Python's kernel does.
-    let (polys, polyhedra) = if typed {
+    // A packed scene the session opens leaves its polyhedra unbuilt until they are shown (spec/desktop/launch.md), and
+    // so does every scene in a browser, which has no Qhull; every other build makes them now, as Python's kernel does.
+    let (polys, polyhedra) = if typed || cfg!(target_arch = "wasm32") {
         (Vec::new(), Some(PolyhedraInput { coordinates: coordinates.clone(), ..deferred }))
     } else {
         (polyhedra_records(&PolyhedraInput { coordinates: coordinates.clone(), ..deferred }), None)
@@ -388,6 +431,10 @@ fn build_scene(structure: &Structure, title: &str, typed: bool, topology: Option
     }
     if polyhedra.is_some() {
         fields.insert("polyhedraBuilt".into(), Value::Bool(false));
+    }
+    if let Some(residues) = &sites.residues {
+        fields.insert("residues".into(), crate::residues::document(residues));
+        fields.insert("style".into(), crate::residues::opening_style());
     }
     stages.mark("copies and document");
     Ok(Built { document, reference: coordinates, units, topology, columns, polyhedra })

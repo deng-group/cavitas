@@ -46,6 +46,7 @@ import { composerFor, OFF_THREAD_SITES } from "./stream-composer";
 import { pieceHold, type HoldShape } from "./stream-hold";
 import { noteOf, type HeldNote } from "./stream-pieces";
 import { cpuFrames, texelWindow } from "./stream-texels";
+import { frameReader, restfulness } from "./stream-read";
 import { shapeOf } from "../viewer/gl/positions";
 import { AHEAD_SECONDS, BUDGET_SET, COMPOSED_AHEAD, COMPOSER_SET, HOLD_CEILING, HOLD_FLOOR, IN_FLIGHT, PACED_STEP } from "./stream-limits";
 export function streamFor(
@@ -131,6 +132,8 @@ export function streamFor(
     busy: () => queue.length > 0 || inFlight.size > 0,
     asks: (path) => inFlight.has(path),
   });
+  const picture = restfulness(() => !disposed && (queue.length > 0 || inFlight.size > 0));
+  const read = frameReader({ sites, groups, span, tileOf, groupSites, groupStarts, kept: (path) => fetchPiece.kept(path), stored: fetchPiece, network, idle: picture.idle });
   /** Chunks asked for past the one under the playhead: a second of playback at its pace, at least the two frames the next gap's curve reads; a whole loop that fits. */
   const ahead = () => (holdsWholeRun() ? chunkCount : Math.min(16, Math.max(Math.ceil(2 / span), Math.ceil((pace * AHEAD_SECONDS) / span))));
   const aim = (): Aim => ({ frame: aimed, way: Math.sign(heading || 1), count, loop: looping });
@@ -264,6 +267,7 @@ export function streamFor(
       });
     }
     fill.poke();
+    picture.rest();
   }
 
   /**
@@ -386,6 +390,7 @@ export function streamFor(
     span,
     offThread: composer.offThread,
     frame: (index) => cpu.frame(clamp(index)),
+    read: (index, signal) => read(clamp(index), signal),
     prepare: (frames, way) => texels.prepare(onward(frames.map(clamp), way, aim(), COMPOSED_AHEAD)),
     ready: (index) => texels.ready(clamp(index)),
     take: (index) => texels.take(clamp(index)),
@@ -465,6 +470,7 @@ export function streamFor(
       fetchPiece.close();
       for (const controller of inFlight.values()) controller.abort();
       inFlight.clear();
+      picture.rest();
       listeners.clear();
       chunks.clear();
       lone.clear();

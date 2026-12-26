@@ -49,6 +49,8 @@
 `tests/test_volume.py`: every vertex on its level (six-tetrahedron evaluation, relative error under 10⁻⁶); the enclosed
 probability against independent clipped-simplex integration and a periodic Gaussian; no vertex outside `[0, 1]³` (fractional) and a
 straddling blob's area equal to the unstraddled one's; normals in a sheared cell perpendicular to their faces.
+`web/scripts/density-pictures.check.mjs`: every pixel against a saved bundle, and the first picture of a page against the
+same pose later; `density-capture.check.mjs`: tiles against the whole picture; `density-rest.check.mjs` (`full-view.md`).
 `web/scripts/volume.test.ts`: the window's shifts and span, every triangle kept, levels ranked.
 `web/scripts/check-density-integral.py`: independently clip and integrate every level of the browser fixtures,
 using their actual float32 scalar payloads and thresholds; readout error at most 2e-12 absolute probability.

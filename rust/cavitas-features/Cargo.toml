@@ -1,0 +1,13 @@
+[package]
+name = "cavitas-features"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+license.workspace = true
+description = "Installs a cavitas feature from its zip, in the folder and the record the Python package shares"
+
+[dependencies]
+flate2 = "1"
+getrandom = "0.3"
+regex = "1"
+serde_json = "1"

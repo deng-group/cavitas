@@ -39,7 +39,6 @@ export function useStructureState() {
 
   const polyhedraRule = describePolyhedraRule(polyhedra);
 
-  const cavities = document.cavities.length;
 
   // Which elements each size readout has to name. A guest's atoms are sites of
   // the structure like any other, so the two lists are the one site list split
@@ -76,5 +75,5 @@ export function useStructureState() {
   const edited = document.guests.filter((guest) => poseIsEdited(document, poses, guest.label));
 
   const shape = AXES.map(({ key }) => settings.repeat[key].count).join("×");
-return { settings, patch, setPartStyle, setRepeat, openBox, openCut, document, poses, resetAllPoses, cells, polyhedra, polyhedraRule, cavities, isGuest, symbols, frameworkElements, guestElements, scenePreset, hasGuests, declined, dashed, envelope, declinedSummary, edited, shape };
+return { settings, patch, setPartStyle, setRepeat, openBox, openCut, document, poses, resetAllPoses, cells, polyhedra, polyhedraRule, isGuest, symbols, frameworkElements, guestElements, scenePreset, hasGuests, declined, dashed, envelope, declinedSummary, edited, shape };
 }

@@ -10,9 +10,9 @@
  * depth-weighted bilinear upsample in the composite.
  *
  * The outline is drawn where the depth steps: a pixel takes the contour's ink when a neighbour within the contour's
- * width lies nearer by more than 1.5 pixels of depth and by more than twice the neighbour's own slope over as many
- * pixels (a sphere's depth steepens towards its rim by less than that), and the pixel past that neighbour lies nearer
- * too (so a feature under two pixels across draws none). Its coverage
+ * width lies nearer by more than 1.5 pixels of depth and its surface ends there, the pixel before it on the way lying
+ * farther by that and by more than twice the neighbour's own slope (a sphere's depth steepens towards its rim by less
+ * than that), and the pixel past that neighbour lies nearer too (so a feature under two pixels across draws none). Its coverage
  * follows the contour's width in pixels at the neighbour's depth, as the widened copy's ring would; its ink fades with
  * the fog at that depth. Detecting silhouettes from depth discontinuities is the method of Saito and Takahashi (1990).
  */
@@ -119,7 +119,8 @@ fn occlusionAt(c: vec2i, d: f32) -> f32 {
   let slices = u32(fx.budget.x);
   let half = vec2u(c) / 2u;
   let turn = f32((half.x & 1u) + 2u * (half.y & 1u)) * 0.25;
-  let jitter = fract(52.9829189 * fract(0.06711056 * f32(c.x) + 0.00583715 * f32(c.y)));
+  let place = vec2f(c) + fx.picture.xy;
+  let jitter = fract(52.9829189 * fract(0.06711056 * place.x + 0.00583715 * place.y));
   var visible = 0.0;
   for (var s = 0u; s < slices; s += 1u) {
     visible += sliceVisibility(c, p, v, normal, (f32(s) + turn) * PI / f32(slices), reach, jitter);
@@ -206,15 +207,18 @@ fn ring(c: vec2i, dist: f32) -> vec2f {
       let cover = clamp(fx.ink.w / size - (sqrt(f32(squared)) - 1.0), 0.0, 1.0);
       if (cover <= best) { continue; }
       let tolerance = 1.5 * size;
-      // The pixel past the neighbour is read only once the neighbour itself stands nearer.
       if (!(near < dist - tolerance)) { continue; }
-      let step = vec2i(clamp(x, -1, 1), clamp(y, -1, 1));
+      let along = abs(vec2i(x, y));
+      let step = select(vec2i(0), sign(vec2i(x, y)), 2 * along > vec2i(max(along.x, along.y)));
+      // The surface has to end at the neighbour, on the side of c: the pixel before it, the neighbour and the pixel past
+      // it stand on one line, and the last is read only where the first says so. A step no more than twice the
+      // neighbour's own slope is the curve of one surface towards its rim (a sphere's depth steepens by less than that),
+      // not an edge.
+      let outer = distanceOf(depthAt(q - step));
+      if (!(outer - near > tolerance)) { continue; }
       let inner = distanceOf(depthAt(q + step));
-      // A step no more than twice the neighbour's own slope over the same run is the curve of one surface towards its
-      // rim (a sphere's depth steepens by less than that), not an edge.
-      let run = sqrt(f32(squared)) / length(vec2f(step));
       let slope = max(near - inner, 0.0);
-      if (inner < dist - tolerance && dist - near > tolerance + 2.0 * slope * run) {
+      if (inner < dist - tolerance && outer - near > tolerance + 2.0 * slope) {
         best = cover;
         at = near;
       }

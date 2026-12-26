@@ -53,6 +53,8 @@ def scene_data(
         pieces.urls = list(urls or [])
     if pieces is not None and pieces.blocks:
         shown = {**shown, "pieces": pieces.record(list(urls or []))}
+    if pieces is not None and pieces.arrays:
+        shown = {**shown, "layerSource": {"token": pieces.token, "urls": list(urls or [])}}
     return shown
 
 
@@ -64,6 +66,7 @@ def scene_page(
     pieces: Any = None,
     urls: list[str] | None = None,
     defer_polyhedra: bool = False,
+    features: str = "",
 ) -> str:
     """Put one scene document inside the built application.
 
@@ -72,7 +75,7 @@ def scene_page(
     ``</`` is escaped because a closing tag inside a script's text ends that
     script wherever it appears, including inside a string.
 
-    ``return_url`` is where the panel posts what it currently has, relative to
+    ``return_url`` is where the panel posts what it currently has (``.`` where it posts nothing and only asks), relative to
     wherever the page was fetched from. A page with none — one shown inline, or
     one written to disk — reports to whatever window is holding it instead, and
     a page with neither simply never speaks.
@@ -90,13 +93,14 @@ def scene_page(
     scene already written here. A client that does not know about it still
     draws that scene.
 
+    ``features`` is the data block of the features the page runs (`cavitas/features/page.py`).
     """
     page = bundle_html()
     shown = scene_data(document, pieces=pieces, urls=urls, defer_polyhedra=defer_polyhedra)
     encoded = json.dumps(shown, separators=(",", ":")).replace("</", "<\\/")
     # A data block, not a script that assigns it: an executed script's text stays held by the page's engine after it
     # runs, a hundred megabytes at a million sites, where a data block read and removed goes.
-    script = f'<script type="application/json" id="cavitas-scene">{encoded}</script>' + boot_script()
+    script = f'<script type="application/json" id="cavitas-scene">{encoded}</script>' + features + boot_script()
     if return_url is not None:
         script += f"<script>window.__CAVITAS_RETURN__={json.dumps(return_url)};</script>"
     if selection is not None:

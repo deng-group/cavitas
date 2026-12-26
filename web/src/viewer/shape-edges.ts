@@ -9,11 +9,11 @@ import { originOffset, siteHomes } from "./origin";
 /**
  * What the scene draws beside its atoms, said in no renderer's vocabulary.
  *
- * Cavity markers, coordination polyhedra, the unit cell's own edges, the bonds
+ * markers, coordination polyhedra, the unit cell's own edges, the bonds
  * no single cell can close and the dashes of a contact the bonding rule
  * declined: five layers that used to be built by calling a library's
  * `addSphere` and `addCylinder` directly, so that every rule about *what* they
- * are — which copies of a cavity exist, how wide a rim stands past its fill,
+ * are — which copies of a mark exist, how wide a rim stands past its fill,
  * how many dashes fit in a contact — was tangled up with the question of how to
  * hand a sphere to a particular renderer.
  *
@@ -170,7 +170,7 @@ export type HomeOf = (site: number) => CellIndex | undefined;
  *
  * It is kept apart from the markers because it changes for different reasons —
  * which cells are drawn, and two toggles — and rebuilding it alongside every
- * cavity edit was most of what a colour drag was paying for.
+ * mark edit was most of what a colour drag was paying for.
  */
 export function frameRows(
   document: SceneDocument,

@@ -30,7 +30,13 @@
     stick), at the place its copy stands;
   - a bond is its stick, a capsule of the stick radius from one drawn atom to the other;
   - a shape is its own triangles (`shapes=`), so a dashed line is its dashes;
-  - a cavity marker (page only) is the sphere of the cavity's radius at its centre.
+  - a cavity marker (page only) is the sphere of the cavity's radius at its centre;
+  - a layer's shapes (page only) are the pieces they are drawn in, a stretch of a ribbon, of a tube, a sphere, a
+    triangle: each placed from the rows and sizes the card places it by, and cut where the card cuts it.
+
+  An atom a layer draws at another size is that size. One it hides is not drawn: neither it nor its bonds cover
+  anything or can be a target. So under a protein's ribbon ([Bio](bio.md)) the ribbon covers, not the atoms
+  it stands for.
 
   The depth of an object at a pixel is the distance along the camera's axis to the nearest surface the ray meets.
 - **The target** is the union of its objects. Its footprint is the pixels any of them meets; its depth at a pixel
@@ -49,7 +55,9 @@
   - what it is: `kind` `"atom"` with `site`, `image` (the lattice image of the copy), `element`, `part`, `copy`
     (`"box"`, the lattice box's own; `"context"`, added by periodic context; `"repeat"`, a repeated cell) and
     `opacity` as drawn; `kind` `"bond"` with `sites`, `images`, `elements`, `attached` (one end is a target atom)
-    and `opacity`; `kind` `"shape"` with `shape` (its index), `label`, `text` and `opacity`; `kind` `"cavity"`
+    and `opacity`; `kind` `"piece"` with `layer`, `shape` (its name in the layer), `number` (the piece, as a click
+    names it), `site` (the atom it stands on, which names the residue; null for one fixed to none), `image` and
+    `opacity`; `kind` `"shape"` with `shape` (its index), `label`, `text` and `opacity`; `kind` `"cavity"`
     with `label` and `opacity`.
 
   The list is ordered by `pixels`, most first. `sites` lists every covering atom's site once, in that order.
@@ -90,16 +98,17 @@
 ## Status
 
 - The pure function draws a single structure: a document with several frames, a cut plane, a camera given by
-  `camera_view` and cavity markers are refused by name or left out (`omitted` says which); the live page measures
-  all of them as drawn.
-- Coordination polyhedra, density layers and text labels are not counted as covering objects.
+  `camera_view`, cavity markers, a chain's ribbon, and layers that do more than colour atoms are refused by name; the
+  live page measures all of them as drawn.
+- Coordination polyhedra, density and field surfaces, and text labels are not counted as covering objects.
 - In a notebook, `view.covering` from inside a running cell is refused as `view.state` is (the widget answers only
   after the cell ends); `cavitas covering` from a shell, or `cavitas.covering`, answer at once.
 
 ## Where it lives
 
-- `web/src/viewer/covering.ts`: the rays, the footprints and the comparison, and the drawn objects read from the
-  scene's groups; `covering-live.ts`: the live camera. The page stands its camera for the view it holds before it
+- `web/src/viewer/covering.ts`: the footprints and the comparison, and the drawn objects read from the
+  scene's groups; `covering-rays.ts`: where a ray meets each solid, and what a cut keeps of it; `covering-pieces.ts`:
+  the layers' shapes as solids; `covering-live.ts`: the live camera. The page stands its camera for the view it holds before it
   measures (`standFor` in `viewport-lifecycle.tsx`), since a view set since the last draw still stands where the last
   view's front put it. `window.cavitas.covering` (`lib/automation.ts`), `view.covering` on the agent channel
   (`lib/agent.ts`).
@@ -111,6 +120,8 @@
 - `web/scripts/covering.test.ts` (vitest): solids placed by hand in both cameras; a ball in front covers, beside or
   behind does not, a large ball whose centre is behind covers and is hidden by the nearer one, sticks and triangles,
   the margin, `NEARER`.
+- `web/scripts/covering-pieces.test.ts` (vitest): each kind of piece where its shape stands, wrapped, repeated and cut.
+  `web/scripts/bio.check.mjs`: what covers an ion from a dozen sides against what is drawn over it.
 - `tests/test_covering.py`: the synthetic scene (an atom in front of the target, one beside it, one behind it, an
   atom whose centre is behind the target's but whose surface covers it, one in front but clear of it until the
   margin grows) gives exact lists, turned round as well; the target forms and their refusals; the camera constants

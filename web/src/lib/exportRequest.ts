@@ -1,7 +1,8 @@
 import { onlyRuntime, type Runtime } from "../state/runtime";
 import type { Cell, CavityOverride, Pose, SceneDocument, Settings, Vec3 } from "../types";
 import { drawnCells } from "./cells";
-import { drawnMarkers } from "../viewer/shapes";
+import { drawnMarks } from "../viewer/marks";
+import { sceneLayersFor } from "../state/scene-layers";
 import { elementHex } from "./colors";
 import { muted } from "./color";
 import { sizesFor } from "./sizes";
@@ -109,19 +110,21 @@ function guestAlpha(settings: Settings, cell: Cell): number {
 /** Everything the scene draws, as numbers an exporter elsewhere can act on. */
 export function drawingRequest({ document, settings, overrides, poses }: PanelDrawing, runtime: Runtime = onlyRuntime()): DrawingRequest {
   const cells = drawnCells(document.lattice, settings.repeat, settings.periodicOpacity);
+  const layers = sceneLayersFor(runtime).of({ document, settings, overrides }).map(({ layer }) => layer);
+  const marks = drawnMarks(layers, { document, settings, cells });
   const framework = sizesFor(settings, false);
   const guest = sizesFor(settings, true);
   const styledParts = document.parts?.some((part) => part.style && Object.keys(part.style).length);
   return {
     ...(document.periodicContext || settings.periodicContext === "manual" || styledParts ? { primitives: contextPrimitives(document, settings,
-      document.frames ? frameCoordinates(usePlayback.of(runtime).getState().index, undefined, runtime) : positionsFor(document, poses), overrides) } : {}),
+      document.frames ? frameCoordinates(usePlayback.of(runtime).getState().index, undefined, runtime) : positionsFor(document, poses), marks) } : {}),
     cells: cells.map((cell) => ({
       index: cell.index,
       offset: cell.offset,
       alpha: cell.opacity,
       guestAlpha: guestAlpha(settings, cell),
     })),
-    markers: drawnMarkers(document, settings, overrides, cells).map((marker) => ({
+    markers: marks.map((marker) => ({
       label: marker.label,
       color: marker.color,
       center: marker.center,

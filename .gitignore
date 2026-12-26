@@ -77,3 +77,6 @@ rust/cavitas-desktop/binaries/
 
 # Local extraction comparisons and baseline archive
 .engine-validation/
+.scratch/
+# What a check builds beside the web sources and removes when it ends; the build would read style names from a leftover
+web/.*-[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]/

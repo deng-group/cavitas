@@ -136,6 +136,8 @@ if (!(await frame.locator('nav[aria-label="Panel sections"]').isVisible())) {
 await frame.locator('nav[aria-label="Panel sections"] button:has-text("Settings")').click();
 await frame.locator('nav[aria-label="Settings pages"] button:has-text("Interaction")').click();
 await frame.locator('[role="radiogroup"][aria-label="What a plain scroll over the scene does"] button:has-text("Scene")').click();
+// In a cell this low the panel is the whole viewer, so the scene is reached once it is closed.
+await frame.locator('button[aria-label="Close the panel (P)"]').click();
 await page.waitForTimeout(200);
 
 await overScene();

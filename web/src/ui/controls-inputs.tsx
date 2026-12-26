@@ -64,7 +64,7 @@ export function Toggle({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-[18px] w-8 shrink-0 overflow-hidden rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`toggle relative h-[18px] w-8 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${
         checked ? "bg-ink-strong" : "bg-line"
       }`}
     >
@@ -140,7 +140,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`flex items-center gap-0.5 rounded-full bg-whisper p-0.5 ${
+      className={`segmented flex items-center gap-0.5 rounded-full bg-whisper p-0.5 ${
         wide ? "w-full" : ""
       }`}
     >
@@ -214,11 +214,11 @@ export function ColorField({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
-        className={`relative block h-[22px] w-[22px] shrink-0 cursor-pointer overflow-hidden rounded-[7px] ring-1 transition-[transform,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-110 ${
+        className={`color-field relative block h-[22px] w-[22px] shrink-0 cursor-pointer rounded-[7px] ring-1 transition-[transform,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-110 ${
           open ? "scale-110 ring-ink-strong" : "ring-line"
         }`}
       >
-        <span className="absolute inset-0" style={{ background: swatch ?? value }} />
+        <span className="absolute inset-0 rounded-[inherit]" style={{ background: swatch ?? value }} />
       </button>
       {open && button.current && (
         <ColorPicker
@@ -247,14 +247,16 @@ export function TextField({
   className?: string;
 }) {
   return (
-    <input
-      type="text"
-      value={value}
-      spellCheck={false}
-      aria-label={ariaLabel}
-      placeholder={placeholder}
-      onChange={(event) => onChange(event.target.value)}
-      className={`field-input ${className}`}
-    />
+    <label className="field block">
+      <input
+        type="text"
+        value={value}
+        spellCheck={false}
+        aria-label={ariaLabel}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        className={`field-input ${className}`}
+      />
+    </label>
   );
 }

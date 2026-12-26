@@ -1,19 +1,5 @@
-import {
-  Color,
-  GLSL3,
-  Mesh,
-  NearestFilter,
-  NoBlending,
-  OrthographicCamera,
-  PlaneGeometry,
-  Scene,
-  ShaderMaterial,
-  SRGBColorSpace,
-  WebGLRenderTarget,
-  type Camera,
-  type Object3D,
-  type WebGLRenderer,
-} from "three";
+import { Color, WebGLRenderTarget, type Camera, type Mesh, type Object3D, type Scene, type WebGLRenderer } from "three";
+import { displayTarget, targetCopy } from "./target-copy";
 import { cornersOf } from "./instances";
 import type { Detail } from "./detail";
 import { floatsBeforeUpload } from "./packed-textures";
@@ -71,36 +57,13 @@ export function refinerFor(
     /** Put the finished picture where the viewer's picture goes. */
     present(copied: Scene, onto: Camera): void;
   },
+  samples = 4,
 ): Refiner {
   let pending = 0;
   let target: WebGLRenderTarget | null = null;
   const probe = new WebGLRenderTarget(1, 1);
 
-  const copy = new ShaderMaterial({
-    glslVersion: GLSL3,
-    blending: NoBlending,
-    depthTest: false,
-    depthWrite: false,
-    uniforms: { source: { value: null } },
-    // By the quad's own coordinates rather than the fragment's, so the copy is
-    // exact wherever on its canvas the viewer's picture stands: a pane of a
-    // split page draws into its own rectangle of the page's.
-    vertexShader: /* glsl */ `
-      out vec2 vUv;
-      void main() { vUv = uv; gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform highp sampler2D source;
-      in vec2 vUv;
-      out vec4 fragment;
-      void main() { fragment = texture(source, vUv); }
-    `,
-  });
-  const copyScene = new Scene();
-  const copyQuad = new Mesh(new PlaneGeometry(1, 1), copy);
-  copyQuad.frustumCulled = false;
-  copyScene.add(copyQuad);
-  const copyCamera = new OrthographicCamera();
+  const copy = targetCopy();
 
   function wait(then: () => void, frames: number): void {
     pending = window.requestAnimationFrame(() => {
@@ -158,18 +121,7 @@ export function refinerFor(
     const { width, height } = surface.size();
     if (!target || target.width !== width || target.height !== height) {
       target?.dispose();
-      target = new WebGLRenderTarget(width, height, { samples: 4, stencilBuffer: true, depthBuffer: true });
-      // Drawn into as if it were the screen: three encodes its own materials'
-      // output (the badges) for the target's colour space only on a target it
-      // takes for a display's. The storage is named outright, because the
-      // multisampled buffer would otherwise be sRGB and the texture it resolves
-      // into linear, and a blit between the two is refused. So the copy carries
-      // exactly the bytes a direct draw would have left.
-      target.texture.colorSpace = SRGBColorSpace;
-      target.texture.internalFormat = "RGBA8";
-      target.texture.minFilter = NearestFilter;
-      target.texture.magFilter = NearestFilter;
-      (target as WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+      target = displayTarget(width, height, samples);
     }
     const every = leaves();
     const shown = every.map((object) => object.visible);
@@ -218,8 +170,8 @@ export function refinerFor(
         wait(slice, 1);
         return;
       }
-      copy.uniforms.source.value = target!.texture;
-      surface.present(copyScene, copyCamera);
+      copy.of(target!.texture);
+      surface.present(copy.scene, copy.camera);
     };
     slice();
   }
@@ -238,7 +190,6 @@ export function refinerFor(
       target?.dispose();
       probe.dispose();
       copy.dispose();
-      copyQuad.geometry.dispose();
     },
   };
 }

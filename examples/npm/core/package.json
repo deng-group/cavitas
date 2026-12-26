@@ -6,12 +6,7 @@
     "build": "tsc --noEmit && node build.mjs"
   },
   "dependencies": {
-    "@cavitas/core": "file:../../../web/artifacts/cavitas-core-0.2.0.tgz"
-  },
-  "pnpm": {
-    "overrides": {
-      "@cavitas/core": "file:../../../web/artifacts/cavitas-core-0.2.0.tgz"
-    }
+    "cavitas": "file:../../../web/artifacts/cavitas.tgz"
   },
   "devDependencies": {
     "typescript": "5.9.3",

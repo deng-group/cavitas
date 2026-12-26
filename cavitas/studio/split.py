@@ -27,6 +27,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from ..devices import boot_script
+from ..features.page import features_block, features_question
 from .document_codec import packed
 from .page import Page
 from .transport import LoopbackTransport, WidgetTransport, _validate
@@ -107,7 +108,7 @@ class _PaneChannel:
     def bind_export(self, handler: Any) -> None:
         return None
 
-    bind_browse = bind_item = bind_search = bind_agent = bind_device = bind_export
+    bind_browse = bind_item = bind_search = bind_agent = bind_compute = bind_device = bind_export
 
 
 class Split(Page):
@@ -336,7 +337,7 @@ class Split(Page):
             "panes": panes,
         }
         encoded = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")
-        script = f'<script type="application/json" id="cavitas-panes">{encoded}</script>' + "".join(blocks) + boot_script()
+        script = f'<script type="application/json" id="cavitas-panes">{encoded}</script>' + "".join(blocks) + features_block(self) + boot_script()
         if return_url is not None:
             script += f"<script>window.__CAVITAS_RETURN__={json.dumps(return_url)};</script>"
         page = bundle_html()
@@ -369,6 +370,12 @@ class Split(Page):
 
     def agent_request(self, request: Mapping[str, Any]) -> dict[str, Any]:
         return self._pane(request).agent_request(request)
+
+    def compute_request(self, request: Mapping[str, Any]) -> dict[str, Any]:
+        told = features_question(self, request)
+        if told is not None:
+            return told
+        return self._pane(request).compute_request(request)
 
     def _take(self, payload: Any) -> None:
         """File one reported state under the pane that reported it."""

@@ -5,7 +5,7 @@ import { CellEdgeSettings } from "./CellEdgeSettings";
 import { BondingSettings } from "./BondingSettings";
 import { AtomSettings } from "./AtomSettings";
 import { PolyhedraSettings } from "./PolyhedraSettings";
-import { CavitySettings } from "./CavitySettings";
+import { FeatureParts } from "./FeaturePage";
 import { VolumeSettings } from "./VolumeSettings";
 import { MotionSettings } from "./MotionSettings";
 export function StructureTab() {
@@ -18,7 +18,7 @@ return <>
 <AtomSettings context={context} />
 <PolyhedraSettings context={context} />
 <VolumeSettings context={context} />
-<CavitySettings context={context} />
+<FeatureParts of="structure" />
 <MotionSettings context={context} />
 </>;
 }

@@ -15,6 +15,7 @@ import numpy as np
 from .codec_blocks import ScenePieces
 from .document import DOCUMENT_VERSION, validate_camera, validate_repeat
 from .document_codec import packed, unpacked
+from .layer_arrays import written_layers
 
 
 @dataclass
@@ -140,7 +141,7 @@ def prepare(page: Any) -> tuple[dict[str, Any], Iterator[ResourceFile], str, int
         pieces = ScenePieces()
 
         def pack(scene: Any) -> Any:
-            result = dict(packed(joined(scene, facts), display=True, pieces=pieces))
+            result = dict(packed(written_layers(joined(scene, facts)), display=True, pieces=pieces))
             if pieces.blocks:
                 result["pieces"] = pieces.record([])
             if (result.get("frames") or {}).get("stream"):

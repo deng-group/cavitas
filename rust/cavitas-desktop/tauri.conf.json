@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "cavitas",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "identifier": "org.cavitas.desktop",
   "build": {
     "frontendDist": "../../desktop/dist"
@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost cavitas: http://cavitas.localhost https://cavitas.localhost http://127.0.0.1:* http://localhost:* http://[::1]:*; worker-src 'self' blob:",
+      "csp": "default-src 'self'; script-src 'self' cavitas: http://cavitas.localhost https://cavitas.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost cavitas: http://cavitas.localhost https://cavitas.localhost http://127.0.0.1:* http://localhost:* http://[::1]:*; worker-src 'self' blob:",
       "capabilities": [
         "main"
       ]

@@ -42,7 +42,7 @@ export function Button({
       aria-description={title}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-35 ${skin} ${className}`}
+      className={`text-button inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-35 ${skin} ${className}`}
     >
       {children}
     </button>
@@ -106,7 +106,7 @@ export function IconButton({
       onClick={onClick}
       onPointerEnter={tooltip && (() => setHovered(true))}
       onPointerLeave={tooltip && (() => setHovered(false))}
-      style={{ height: size, width: width ?? size }}
+      style={{ height: size, width: width ?? size, ["--size" as string]: `${size}px` }}
       className={`icon-btn ${tooltip ? "relative" : ""} ${className}`}
     >
       {children}

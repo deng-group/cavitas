@@ -126,7 +126,7 @@ function Picked({ atoms }: { atoms: PickedAtom[] }) {
   const indices = `sites = [${[...new Set(atoms.map((atom) => atom.site))].join(", ")}]`;
   return (
     <Section>
-      <div className="flex min-h-7 items-center justify-between gap-1">
+      <div className="touch-row flex min-h-7 items-center justify-between gap-1">
         <span className="mr-auto text-[11px] text-ink-faint" data-picked-count={atoms.length}>
           {atoms.length === 1 ? "1 atom" : `${atoms.length} atoms`}
         </span>
@@ -144,7 +144,7 @@ function Picked({ atoms }: { atoms: PickedAtom[] }) {
         {atoms.slice(0, LISTED).map((atom, index) => (
           <li
             key={`${atom.site}:${atom.image.join(",")}`}
-            className="flex min-h-7 items-center gap-2 font-mono text-[11px] tabular-nums"
+            className="touch-row flex min-h-7 items-center gap-2 font-mono text-[11px] tabular-nums"
             data-site={atom.site}
           >
             <span className="w-5 text-right text-ink-faint">{index + 1}</span>

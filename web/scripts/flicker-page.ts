@@ -17,12 +17,14 @@ export async function start() {
   };
   const handle = mountWorkspace(document.querySelector('#ws') as HTMLElement, host, {});
   await handle.ready;
-  const a = await handle.open('million.extxyz');
+  const [first, second] = (window as unknown as { files: [string, string] }).files;
+  const a = await handle.open(first);
   while (handle.state().tabs.some(tab => tab.status !== 'ready')) await new Promise(requestAnimationFrame);
-  const b = await handle.open('run-100k-50.extxyz', { split: 'right' });
+  const b = await handle.open(second, { split: 'right' });
   while (handle.state().tabs.some(tab => tab.status !== 'ready')) await new Promise(requestAnimationFrame);
   const viewer = (id: string) => handle.pane(id).automation()!.renderer() as Viewer;
   await Promise.all([a, b].map(id => handle.pane(id).automation()!.ready()));
+  for (const id of [a, b]) handle.pane(id).automation()!.setSettings({ fog: 0 });
   await new Promise(resolve => setTimeout(resolve, 500));
   const shared = pageCanvas()!;
   const gl = shared.renderer.getContext();

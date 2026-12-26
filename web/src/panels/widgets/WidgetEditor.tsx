@@ -1,18 +1,16 @@
 import { Minus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useScene } from "../../state/store";
-import type { Settings } from "../../settings/schema";
-import { WIDGET_NAMES } from "../../settings/widget-names";
 import { activeSet, withActive, type Widget, type Widgets } from "../../settings/widget-sets";
 import { capsuleWidth, WidgetCapsule } from "./WidgetCapsule";
 import { useWidgetEditing } from "./editing";
 import { useSceneGrid } from "./useSceneGrid";
 import { cellBox, PITCH, placeWidgets, QUARTERS, spanOf, toCorner, UNIT, type Cell, type Layout } from "./widget-grid";
-import { drawnWidgets } from "./widget-form";
+import { useWidgetSettings } from "./widget-settings";
 import { WidgetGallery } from "./WidgetGallery";
 
 interface Drag {
-  key: keyof Settings;
+  key: string;
   from: "gallery" | "grid";
   width: number;
   /** Where in the capsule the pointer took it, in CSS pixels. */
@@ -45,12 +43,10 @@ export function WidgetEditor() {
   const scene = useSceneGrid(layer, true, "editing");
   const [drag, setDrag] = useState<Drag | null>(null);
   const set = activeSet(settings.widgets);
-  const widgets = useMemo(() => {
-    const drawn = drawnWidgets(set.widgets.map((widget) => widget.key));
-    return set.widgets.filter((widget) => drawn.includes(widget.key as keyof Settings));
-  }, [set]);
+  const known = useWidgetSettings();
+  const widgets = useMemo(() => known.drawn(set.widgets), [set, known]);
   const family = layer.current ? getComputedStyle(layer.current).fontFamily : "sans-serif";
-  const widthOf = (key: string) => capsuleWidth(key as keyof Settings, settings[key as keyof Settings], family);
+  const widthOf = (key: string) => capsuleWidth(known.find(key)!, family);
   const layout = scene ? placeWidgets(scene.grid, scene.blocked, widgets, widgets.map((widget) => widthOf(widget.key)), scene.height) : null;
 
   useEffect(() => {
@@ -133,7 +129,7 @@ export function WidgetEditor() {
     };
   });
 
-  const begin = (key: keyof Settings, from: Drag["from"], event: ReactPointerEvent<HTMLElement>, width: number) => {
+  const begin = (key: string, from: Drag["from"], event: ReactPointerEvent<HTMLElement>, width: number) => {
     if (event.button !== 0) return;
     event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();
@@ -142,7 +138,7 @@ export function WidgetEditor() {
   };
 
   /** Put a setting on the first free cell along the foot: the place a widget with no cell is given. */
-  const add = (key: keyof Settings) => patch({ widgets: withActive(written(null, key), (current) => ({ ...current, widgets: [...current.widgets, { key }] })) });
+  const add = (key: string) => patch({ widgets: withActive(written(null, key), (current) => ({ ...current, widgets: [...current.widgets, { key }] })) });
 
   const nudge = (key: string, cell: Cell, columns: number, rows: number) => {
     const proposed = arranged(key, { ...cell, column: cell.column + columns, row: cell.row + rows });
@@ -182,20 +178,20 @@ export function WidgetEditor() {
       <div role="list" aria-label={`Widgets of ${set.name}`}>
         {scene && shown?.placed.map(({ key, cell }) => {
           const box = cellBox(scene.grid, cell);
-          const settingKey = key as keyof Settings;
-          const name = WIDGET_NAMES[settingKey];
+          const setting = known.find(key)!;
+          const { name } = setting;
           const width = box.right - box.left;
           return (
             <div key={key} role="listitem" className="widget-editing" data-lifted={drag?.key === key || undefined} style={{ left: box.left, top: box.top }}
               tabIndex={0} aria-label={`${name}: drag or use the arrow keys to move it, Delete to take it off`}
-              onPointerDown={(event) => begin(settingKey, "grid", event, widthOf(key))}
+              onPointerDown={(event) => begin(key, "grid", event, widthOf(key))}
               onKeyDown={(event) => {
                 const across = event.shiftKey ? 1 : QUARTERS;
                 const step = { ArrowLeft: [-across, 0], ArrowRight: [across, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
                 if (step) { event.preventDefault(); nudge(key, cell, step[0], step[1]); }
                 if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); patch({ widgets: written(null, key) }); }
               }}>
-              <WidgetCapsule settingKey={settingKey} value={settings[settingKey]} inert style={{ width }} />
+              <WidgetCapsule setting={setting} inert style={{ width }} />
               <button type="button" className="widget-remove" aria-label={`Take ${name} off the scene`}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={() => patch({ widgets: written(null, key) })}>
@@ -207,9 +203,9 @@ export function WidgetEditor() {
       </div>
       <WidgetGallery shelf={gallery} placed={new Set(layout?.placed.map((entry) => entry.key))} folded={layout?.folded ?? []}
         onGrab={(key, event) => begin(key, "gallery", event, widthOf(key))} onAdd={add} onDone={done} onCancel={cancel} />
-      {drag && (
+      {drag && known.find(drag.key) && (
         <span className="widget-ghost" data-away={drag.away || undefined} style={{ left: drag.x - drag.grabX, top: drag.y - drag.grabY }} aria-hidden>
-          <WidgetCapsule settingKey={drag.key} value={settings[drag.key]} inert />
+          <WidgetCapsule setting={known.find(drag.key)!} inert />
         </span>
       )}
     </div>

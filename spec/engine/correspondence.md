@@ -110,8 +110,8 @@ presentation; repeated draws read cached slots and retained companion textures.
 
 - Current science: `cavitas/cavity/tracking.py`; document construction and
   additional region following: `cavitas/studio/cavity_track.py`.
-- Cavity document and reference-direction adapters: `web/src/state/cavity-track.ts`
-  and `web/src/viewer/cavity-band.ts`.
+- Cavity document and reference-direction adapters: `web/src/features/cavity/track.ts`;
+  a run's marks in the service: `web/src/viewer/mark-band.ts`.
 - Generic identity and geometry: `web/src/engine/correspondence.ts`,
   `marker-types.ts` and `periodic.ts`.
 - Cached slots and periodic timelines: `web/src/engine/tracked-markers.ts`;
@@ -119,8 +119,8 @@ presentation; repeated draws read cached slots and retained companion textures.
   `marker-follower.ts`; independent answer transitions: `marker-transitions.ts`;
   copies and arrival presence: `marker-copies.ts` and
   `marker-arrival.ts`.
-- Cavity rendering/style adapter: `web/src/viewer/gl/cavity-layer.ts` and
-  `web/src/viewer/shape-markers.ts`. Search, filtering, symmetry and overlap
+- Drawing: `web/src/viewer/gl/marker-layer.ts`; the cavities' style:
+  `web/src/features/cavity/marks.ts`. Search, filtering, symmetry and overlap
   policy remain feature-owned.
 - Public exports: `web/src/index.ts`; focused service fixtures:
   `web/scripts/engine.test.ts`; retained event endpoint/reverse/allocation checks:

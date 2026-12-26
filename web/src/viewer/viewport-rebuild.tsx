@@ -1,11 +1,10 @@
-import { layersFor } from "../state/layers";
-import { hasAtomEffects } from "../engine/layers/atom-paint";
-import { frameIndex } from "../state/frame-list";
 import { setCameraPreset } from "./camera";
 import { useEffect } from "react";
 
 import { Vector4 } from "three";
 import { useScene, openingCamera } from "../state/store";
+import { useCamera } from "../state/camera";
+import { currentViewerHandle } from "./handle";
 
 
 import { pastThreshold, pointsRefusals, pointsWereRefused } from "./points/eligible";
@@ -19,6 +18,7 @@ import { motionWanted } from "./blend";
 import { frameCoordinates, sceneFrames, usePlayback } from "../state/playback";
 
 import { railIsDragged } from "../state/playhead";
+import { usePicked } from "../state/picked";
 import { useSelection } from "../state/selection";
 import { memberStep } from "./step";
 import { hullMeshes } from "./shapes";
@@ -40,9 +40,11 @@ import { drawnGroups, type DrawnGroup } from "./drawn";
 import { groupedEntries } from "./periodic-context";
 import { FADE_MOST_ATOMS, FADE_MS, aroundEntries, atomCount, drawnBox, drawnKeys, entryKey, leavingGroups, splitFading } from "./fade";
 import { hullLayer } from "./gl/shapes";
-import { placeRegions, stageRegions } from "./region-stage";
+import { placeRegions, regionsBound, stageRegions } from "./region-stage";
+import { poseOf } from "./frame-pose";
 import { redrawVolume } from "./viewport-volume";
 import { shapeMeshes } from "./placed-shapes";
+import { boxOfSites, framedBoxes, travelsOf, type BoxAt } from "./travelling";
 
 import { sitesOf } from "../document/sites";
 import { openingTimes } from "../lib/open-timing";
@@ -69,10 +71,10 @@ export function useViewportRebuild(ctx: ViewportContext) {
     const stepped = shown !== null && shown.document !== ctx.document && shown.cursor !== cursor;
     const built = JSON.stringify([ctx.structureKey, ctx.atomsKey, ctx.restored]);
     if (shown && !stepped && ctx.builtRef.current === built) {
-      // A cavity answer (or relabelling) changes no framework geometry. Keep
+      // A feature's answer (or relabelling) changes no framework geometry. Keep
       // its buffers, textures, camera and running morph exactly as they are.
       ctx.shownRef.current = { document: ctx.document, positions: ctx.positions, cursor };
-      ctx.cavityContinuousRef.current = true;
+      ctx.continuousRef.current = true;
       ctx.requestDraw(viewer, { markers: true });
       return;
     }
@@ -94,7 +96,7 @@ export function useViewportRebuild(ctx: ViewportContext) {
           )
         : null;
     // Where the atoms are at this instant, which part way through a slide is
-    // not where either member puts them. A cavity search landing rebuilds this
+    // not where either member puts them. A feature's answer landing rebuilds this
     // scene while a step is still in flight — that is its ordinary timing, not
     // a race — and a rebuild that took the member's own coordinates would snap
     // the atoms to the landing frame and leave the rest of the slide undrawn.
@@ -118,13 +120,13 @@ export function useViewportRebuild(ctx: ViewportContext) {
       useSelection.of(ctx.runtime).getState().reportStep({ from: shown.cursor, to: cursor, step: step.step });
     }
     ctx.shownRef.current = { document: ctx.document, positions: ctx.positions, cursor };
-    // Two frames of one run are continuous across a change of cell: their cavities are carried by name.
-    if (stepped) ctx.cavityContinuousRef.current =
+    // Two frames of one run are continuous across a change of cell: their marks are carried by name.
+    if (stepped) ctx.continuousRef.current =
       JSON.stringify(shown!.document.lattice.matrix) === JSON.stringify(ctx.document.lattice.matrix) ||
       (shown!.document.selectionRun !== undefined && shown!.document.selectionRun === ctx.document.selectionRun);
     // A sequence is not stepped this way — its own playhead owns the
     // coordinates — and neither is a step nothing moved in, which is what a
-    // scene coming back from a cavity search is: the same atoms in the same
+    // scene a feature gave back is: the same atoms in the same
     // places, and a third of a second of animating that is a third of a second
     // of nothing.
     // As with packed trajectories below, interpolation is the first work given
@@ -173,7 +175,7 @@ export function useViewportRebuild(ctx: ViewportContext) {
     // (`viewer/points/`); a scene the path cannot draw is built as before, its reasons said by name.
     const runStream = sceneFrames(ctx.runtime)?.stream ?? null;
     const refusals = pastThreshold(ctx.document)
-      ? pointsRefusals(ctx.document, ctx.settings, { refusal: viewer.pointsRefusal, frames: Boolean(sceneFrames(ctx.runtime)), packed: Boolean(runStream?.offThread), atomChannels: hasAtomEffects(layersFor(ctx.runtime),frameIndex(ctx.runtime)) })
+      ? pointsRefusals(ctx.document, ctx.settings, { refusal: viewer.pointsRefusal, frames: Boolean(sceneFrames(ctx.runtime)), packed: Boolean(runStream?.offThread) })
       : null;
     pointsWereRefused(refusals);
     const drawsPoints = refusals !== null && refusals.length === 0;
@@ -183,7 +185,7 @@ export function useViewportRebuild(ctx: ViewportContext) {
       if (!fading || fadeBegan - arriving.began >= FADE_MS) fades.arriving.delete(tag);
     }
     if (!fading) ctx.endLeaving(viewer);
-    const own = (groups: readonly DrawnGroup[]) => groups.filter((group) => !group.around);
+    const own = (groups: readonly DrawnGroup[]) => groups.filter((group) => !group.around && !group.travels);
     const before = fading ? drawnKeys(own(previous.groups)) : null;
     const tag = `arriving${++fades.count}`;
     const tagOf = (entry: Parameters<typeof entryKey>[0]) => {
@@ -217,12 +219,13 @@ export function useViewportRebuild(ctx: ViewportContext) {
       lightDirection: lightDirectionFor(ctx.settings.light),
     };
     const sequencing = performance.now();
-    const runFrames = openingPrepared ? undefined : sequenceFrames(ctx.document, ctx.settings, ctx.runtime);
+    const runFrames = openingPrepared ? undefined : sequenceFrames(ctx.settings, ctx.runtime);
     openingTimes(ctx.document).sequence = performance.now() - sequencing;
     // A cut plane cuts by the frame on screen; a still structure by its positions, a guest's pose included.
     const cutAt = !ctx.settings.cut ? undefined : (sceneFrames(ctx.runtime)?.count ?? 0) > 1
       ? frameCoordinates(usePlayback.of(ctx.runtime).getState().index, undefined, ctx.runtime) : ctx.positions;
-    const drawnNow = () => drawnGroups(placed, ctx.settings, runFrames, cutAt);
+    const travels = drawsPoints ? null : travelsOf(placed, ctx.settings);
+    const drawnNow = () => drawnGroups(placed, ctx.settings, runFrames, cutAt, true);
     // While the box page is open the atoms around the box are drawn too, to be
     // shown as it moves (`viewer/fade.ts`).
     const facing = Boolean(useScene.of(ctx.runtime).getState().boxPage);
@@ -238,15 +241,20 @@ export function useViewportRebuild(ctx: ViewportContext) {
               const { lower, upper } = drawnBox(drawn.cells, cellOrigin(ctx.settings));
               const toward = rotate(viewer.getView().slice(4, 8), [0, 0, 1], true);
               const around = keptEntries(planeOf(placed.lattice, ctx.settings, drawn.cells),
-                aroundEntries(placed, sitesOf(placed).cartesians(), lower, upper, drawnKeys(groups), toward),
+                aroundEntries(placed, sitesOf(placed).cartesians(), lower, upper, drawnKeys(groups), toward).filter(({ site }) => !travels?.has(site)),
                 cutAt ?? sitesOf(placed).cartesians());
               groups = splitFading(groupedEntries(placed, [...groups.flatMap((group) => group.entries), ...around]),
                 (entry) => (entry.around !== undefined ? "around" : undefined), () => ({ around: true }));
             }
             return { ...drawn, groups: before ? splitFading(groups, tagOf) : groups };
           }
-        : drawnNow, openingPrepared);
+        : drawnNow, openingPrepared, travels);
     ctx.showAround(scene);
+    /** The travelling bodies' copies where the frames `boxAt` tells of have them. */
+    const settle = (boxAt: BoxAt, frame: number) => {
+      const cutBy = travels && ctx.settings.cut ? frameCoordinates(frame, undefined, ctx.runtime) : undefined;
+      if (travels?.settle(boxAt, usePicked.of(ctx.runtime).getState().atoms, cutBy && ((site) => cutBy[site]))) scene.restock();
+    };
     // A fetched sequence asks first for the pieces the picture draws in detail.
     const fetched = sceneFrames(ctx.runtime)?.stream;
     if (fetched) {
@@ -272,6 +280,9 @@ export function useViewportRebuild(ctx: ViewportContext) {
     }
     ctx.cellsRef.current = scene.cells;
     if (!drawsPoints && !initial) ctx.holdPositions(ctx.positions);
+    // A slide onto this member reaches back to where it starts.
+    const starts = sliding && step ? boxOfSites((site) => step.from[site]) : undefined, stands = boxOfSites((site) => ctx.positions.at(site)!);
+    settle((body, box) => { stands(body, box); starts?.(body, box); }, usePlayback.of(ctx.runtime).getState().index);
     ctx.positionsRef.current = ctx.positions;
 
     retire(ctx.frameRef.current);
@@ -290,7 +301,7 @@ export function useViewportRebuild(ctx: ViewportContext) {
         muted(elementHex(symbol), ctx.settings.saturation),
       ), ...shapeMeshes(placed)],
       ctx.sharedUniforms(textures, ctx.settings),
-      stageRegions(ctx, viewer, placed),
+      stageRegions(ctx, viewer, placed, ctx.layersOf(placed, ctx.settings)),
     );
     viewer.subject.add(ctx.hullRef.current.root);
     redrawVolume(ctx, viewer, placed, ctx.settings, scene.cells);
@@ -309,13 +320,14 @@ export function useViewportRebuild(ctx: ViewportContext) {
       viewer.compileThenDraw(Boolean(openingPrepared));
     }
 
-    ctx.drawCavities(true);
+    ctx.drawMarks(true);
 
     const standing = ctx.playbackRef.current?.standing() ?? null;
     const handed = ctx.playbackRef.current?.handOver() ?? null;
     ctx.playbackRef.current?.dispose();
     holdPlayback(null, ctx.runtime);
     const frames = sceneFrames(ctx.runtime);
+    const framed = framedBoxes(textures, streamed?.tileOf);
     // The curve's four weights, one object this scene's materials are handed.
     // It is this driver's own: every pane of a split runs in one document, and
     // a vector shared by all of them gave a pane redrawn for its camera alone
@@ -336,20 +348,28 @@ export function useViewportRebuild(ctx: ViewportContext) {
             for (const layer of ctx.standingLayers()) layer.blended(on);
           },
           place: (from, to, phase) => {
+            if (travels) settle(framed.boxAt(from, to), from);
             placeRegions(viewer, from, to, phase);
-            const layer = ctx.cavityRef.current;
+            const layer = ctx.marksRef.current;
             if (layer?.place(from, to, phase)) {
               ctx.tagsRef.current = layer.tags;
             }
           },
           // A followed track's markers are drawn from textures of their own,
-          // bound to the frames the atoms are (gl/cavity-layer.ts).
+          // bound to the frames the atoms are (gl/marker-layer.ts).
           bound: (slot, frame) => {
-            ctx.cavityRef.current?.bound(slot, frame);
+            framed.bound(slot, frame);
+            poseOf(viewer).bound(slot, frame);
+            regionsBound(viewer, frame);
+            ctx.marksRef.current?.bound(slot, frame);
           },
           previewed: (preview) => usePlayback.of(ctx.runtime).setState({ preview }),
-          solved: (slot, frames, weights) => ctx.cavityRef.current?.solved(slot, frames, weights),
+          solved: (slot, frames, weights) => {
+            poseOf(viewer).solved(slot, frames, weights);
+            ctx.marksRef.current?.solved(slot, frames, weights);
+          },
           curve: (weights) => {
+            poseOf(viewer).weigh(weights);
             const on = weights ? 1 : 0;
             if (weights) curveWeights.set(weights[0], weights[1], weights[2], weights[3]);
             for (const target of [scene, ...ctx.standingLayers()]) {
@@ -467,6 +487,11 @@ export function useViewportRebuild(ctx: ViewportContext) {
     ctx.framedRef.current = true;
     openingTimes(ctx.document).fit = performance.now() - fitting;
     if (!preservePlaybackFrame) ctx.reportCamera(viewer);
+    const { asked } = useCamera.of(ctx.runtime).getState();
+    if (asked) {
+      useCamera.of(ctx.runtime).setState({ asked: null });
+      currentViewerHandle(ctx.runtime)?.setCamera(asked);
+    }
     // A sequence owns the coordinates outright, so the playhead is drawn rather
     // than the reference frame it was just built at. While the clock runs, the
     // new driver draws what the old one last drew, the same frames and phase:

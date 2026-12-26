@@ -45,10 +45,14 @@
   picture. `save_movie` no longer screenshots the element.
 - A headless capture waits on `window.cavitas.settled()`, not a fixed pause:
   it resolves once the viewer is framed, its programs compiled, the last draw
-  whole and nothing drawn for 4 frames and 200 ms (at most 10 s). *(from code,
+  whole, a density's march finished (`rendering/full-view.md`, "A resting density marched in bands") and nothing drawn
+  for 4 frames and 200 ms (at most 10 s). *(from code,
   2026-10-01, for "check why image rendering takes so long")*
   `web/scripts/settled.test.mjs` checks the picture then equals the one 2.5 s
   later.
+- A camera set from code before the scene is framed (`window.cavitas.setCamera`, an agent's `view.set`, a library's `set`)
+  is kept and carried out by the framing, before the first draw (`asked`, `web/src/state/camera.ts`); it used to be lost,
+  so the first picture depended on which came first.
 - A picture of a streamed run's frame waits until the frame is exact, and is
   refused by name after 120 s (`spec/rendering/trajectories.md`).
   *(2026-10-21)*
@@ -69,7 +73,9 @@
   `showChrome` false, `transition` cut) and under a reduced-motion preference,
   so no step morphs, no atom fades and no marker grows in; the driver then
   waits for `window.cavitas.ready()` (framed, compiled, face loaded), not for
-  the panel to leave and the picture to stop changing. A page opened with its
+  the panel to leave and the picture to stop changing. A picture itself waits
+  for the graphics card to answer and to hold the rows it is drawn from, so the first one is drawn by the renderer that
+  draws every later one. A page opened with its
   panel still waits on `settled()`. *(2026-10-08)*
 - A still can be drawn at a `density` of its own, the page having opened at
   one; `part` takes the scene without the axis display or the display alone
@@ -80,8 +86,10 @@
   over the document's own, read only when a picture inks them), `still()`,
   `painted()`, `set()`, `step()`, `gpu`. *(from code, 2026-10-08)*
 - `antialias=False` on `View` and `save_frames` (scene document `antialias`,
-  read when the viewer starts) draws with no multisampling, and only edge pixels change, 0.01 % of them. A split's panes
-  keep their page's antialiasing.
+  read when the viewer starts) draws with no multisampling, with WebGL and with WebGPU, and only edge pixels change,
+  0.01 % of them. It holds for that viewer alone: another viewer of the page keeps its own, though the two share a
+  WebGPU device. A viewer that WebGL draws into a canvas its page shares, as a split's panes, keeps that canvas's
+  antialiasing.
 - `cavitas.check_capture(target, variants=...)` takes one frame once per
   variant, each on a page of its own, and returns a row per variant: seconds
   for the document, the page, the step and the still, the picture's size, and
@@ -147,7 +155,7 @@
 - A cropped picture is cut to the drawn structure plus the axis display, which
   stands beside the structure at the corner asked for (outside it), not in a
   corner of the canvas the crop throws away.
-- **The opening framing (`Fit All`) is the drawn cells alone**: centred on them, the sphere through their farthest corner filling the canvas, with `Central` framing the central cell. Atoms, the copies drawn past a face, cavity markers and shapes never move it, so equal cells open at one size and in one place in every pane and every picture *(user, 2026-11-10: "the display always depend on unit cell and unit cell only (size, relative position, etc)")*. `cellFit` in `web/src/viewer/fit-scene.ts`; `home_view` in `cavitas/studio/covers.py` is the same rule.
+- **The opening framing (`Fit All`) is the drawn cells alone**: centred on them, the sphere through their farthest corner filling the canvas, with `Central` framing the central cell. Atoms, the copies drawn past a face, cavity markers and shapes never move it, so equal cells open at one size and in one place in every pane and every picture. A scene with residues ([Bio](bio.md)) is framed about its atoms instead, since a chain seldom lies in its cell *(user, 2026-11-10: "the display always depend on unit cell and unit cell only (size, relative position, etc)")*. `cellFit` in `web/src/viewer/fit-scene.ts`; `home_view` in `cavitas/studio/covers.py` is the same rule.
 - A still keeps the camera it was given: after the chrome is taken off, the
   scene is framed again for the bare canvas and the angles, offset and zoom are
   put back on that framing (`handle.fit(false, true)`), two animation frames
@@ -160,13 +168,25 @@
   exactly `size[0] * density` by `size[1] * density` pixels (integer dimensions),
   or the call raises. A requested image beyond one browser drawing buffer is
   drawn in matching camera tiles and stitched without resampling.
+- **An embedded viewer and a split's pane give a picture of any size asked.** At scale 1 it is the pane as drawn, at the
+  density its page draws it; any other size, or another `density`, is drawn in tiles of at most 2,048 px a side, all
+  under one projection of the whole picture, with WebGL and with WebGPU. The host's element keeps its size throughout.
 - WebGL draws every tile of a still in one drawing buffer, the size of a whole
   tile, and sets size and density back together afterwards. Restoring the
   density alone had resized the canvas at the last tile's size first: a
   3000 x 2000 still in one tile on a density-2 page allocated a 6000 x 4000
   buffer. Every picture is byte-identical.
   *(from code, 2026-10-20)*
+- **Cavity regions and channels are marched at a picture's full resolution**, whole or tiled
+  (`rendering/surface-resolve.md`); only the screen marches them at half.
 - **The density layer** is in a picture as it is on screen: the same prepared geometry, seed and blending, tiled stills included (`rendering/volume-transparency.md`). *(2026-10-29)*
+- **What is sized in CSS pixels grows with the picture**: a density cloud's dots, the cavity regions' outline, the
+  cavities' badges and the cap on the scene contour's width are as large against the structure in a picture as on the
+  page, whether it is enlarged (`scale`), denser (`density`), drawn in tiles or a pane's, with WebGL and with WebGPU.
+  Their size is read from the picture's height against the page's own (`cssHeight` of the camera, `Viewer.height`),
+  never from the canvas enlarged for the capture.
+- **The cell's hairlines are one device pixel** in every picture and on every screen, whatever the renderer and the
+  card; `cell_width` draws bars of a width in angstrom instead.
 
 ## Never
 
@@ -182,4 +202,29 @@
 
 ## Checks
 
-`web/scripts/figure.test.ts`, `tests/test_figure.py`, `tests/test_still_page.py`.
+`web/scripts/figure.test.ts`, `tests/test_figure.py`, `tests/test_still_page.py`, `web/scripts/tiles.test.ts`;
+`web/scripts/embed-picture.check.mjs`: embedded viewers 900 and 1,100 px wide and a split's panes, at 1x, 2x and 4x, at
+screen density 1 and 2, with WebGL alone and with WebGPU: the exact size, the scene as on screen, and whatever
+the tile size the same pixels to one level, but for one in a million at an atom's edge.
+`web/scripts/antialias.check.mjs`: with each renderer, a viewer opened without antialiasing has edges of one sample and
+changes edge pixels alone, and of two viewers on one page each keeps its own while the other draws.
+`web/scripts/picture-sizes.check.mjs`: a cloud's dots, a region's outline, cavity badges and the contour cover the same
+share of a picture of 2x and 4x the page's pixels, tiled and whole, by `scale` and by `density`, with each renderer.
+`web/scripts/tiled-pictures.check.mjs`: a tiled picture is the whole one with each renderer, with the cell's hairlines,
+the contour, ambient occlusion, cavity regions and channels, whatever the tile size, to one level, but for at most 8 pixels that round
+otherwise at an atom's or a hairline's edge and, where WebGL marches regions, 0.05 % of the picture.
+`web/scripts/kept-images.check.mjs`: a layer's field surface, opaque and seen through, a density as surfaces, contours and
+dots, cavity regions, channels and badges, a layer's text, key and ribbons, translucent polyhedra, the contour and ambient
+occlusion, with each renderer on a canvas of its own and on a shared one: after a camera set from code, a jump of frames, a
+layer set again on a later frame and a run played and stopped, the screen is already what drawing it again gives; a picture
+at 1x, at 2x, by density and in tiles leaves the screen as it was and shows what the screen does. What is drawn in one colour
+(field surfaces, the density, ribbons, atom colours, text) is also watched on screenshots taken while a run plays, its cell
+fixed and changing, from an array, a function and a slow function, at 12 and 60 frames a second, with and without steps
+between frames, and in the frames right after a jump, a camera set from code and a picture: it is never missing.
+Every layer is set again over itself in other sizes and settings (a field's grid larger, smaller, of unequal sides and of the
+same count turned, opaque and seen through, in doubles, a frame each, in another cell; colours of all atoms and of five;
+meshes, tubes, spheres, arrows and labels of other counts), and a run steps between densities of other grids and levels: each
+is what it is set afresh, whatever was there. An atom and the surface that follows it, a step of the grid a frame, stand on
+the same frame in every screenshot of a run played at 12 and 60 frames a second on a free and on a busy page.
+On screen WebGPU's regions and channels are allowed what half and full resolution differ by along their lines
+(`rendering/surface-resolve.md`), 0.3 % of the picture; at full resolution they are compared without it.

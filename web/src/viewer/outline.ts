@@ -30,14 +30,14 @@ import { contourColor } from "../lib/color";
  *
  * The proper version darkens by how much nearer a pixel is than its neighbours —
  * Eye-Dome Lighting, or QuteMol's depth-scaled silhouettes — and needs a
- * screen-space pass over a depth buffer this scene deliberately keeps the cavity
+ * screen-space pass over a depth buffer this scene deliberately keeps the mark
  * markers out of. That is the next step and this is not it.
  *
  * **How it is drawn here.** The same atoms and sticks are drawn a second time,
  * before the real ones, widened by `WIDTH` and flooded with one colour. The
  * real solids then draw over the middle of each, and what is left showing is a
  * ring of exactly that width around every silhouette. Two things fall out of
- * that arrangement rather than having to be arranged. The cavity markers are
+ * that arrangement rather than having to be arranged. The markers are
  * simply not in the pass — they are a separate layer and nothing adds them —
  * which is right, because a marker is a void rather than a body and a
  * silhouette around one would be actively wrong. And the widened solids run

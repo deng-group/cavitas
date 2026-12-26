@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import __version__
+from ..features.page import features_of
 from .static_document import encoded, prepare
 
 FORMAT = "cavitas-static/1"
@@ -64,7 +65,7 @@ def _shared(player: bytes, folder: Path, destination: Path) -> bytes:
     return page + style + player[style_end + len(b"</style>"):]
 
 
-def export_page(page: Any, path: str | Path, player_folder: str | Path | None = None) -> Path:
+def export_page(page: Any, path: str | Path, player_folder: str | Path | None = None, features: bool = False) -> Path:
     """Write a new folder, or a self-contained file for a `.html` path, atomically. `player_folder` names a folder the player is shared from (`_shared`)."""
     destination = Path(path)
     if destination.exists() or destination.is_symlink():
@@ -74,6 +75,8 @@ def export_page(page: Any, path: str | Path, player_folder: str | Path | None = 
     if player_folder is not None and not Path(player_folder).is_dir():
         raise FileNotFoundError(f"The player folder {player_folder} does not exist. Create it first; every export that names it shares one player.")
     payload, resources, kind, count = prepare(page)
+    if features:
+        payload["features"] = features_of(page).carried()
     try:
         player = PLAYER.read_bytes()
     except FileNotFoundError as error:

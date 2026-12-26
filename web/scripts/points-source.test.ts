@@ -109,8 +109,8 @@ describe("the points source", () => {
     expect(pointsRefusals(document, settingsWith(), placement)).toEqual([]);
     expect(pointsRefusals(document, settingsWith({ repeat: { a: { count: 2, mode: "both" }, b: { count: 1, mode: "both" }, c: { count: 1, mode: "both" } } }),
       placement)).toContain("a repeat past one cell");
-    expect(pointsRefusals(document, settingsWith({ showOutline: true }), { refusal: "a split pane on its page's canvas", frames: true, packed: false }))
-      .toEqual(["a split pane on its page's canvas", "a sequence whose frames are not streamed and packed in a worker", "an outline"]);
+    expect(pointsRefusals(document, settingsWith({ showOutline: true }), { refusal: "a viewer on a canvas its page shares", frames: true, packed: false }))
+      .toEqual(["a viewer on a canvas its page shares", "a sequence whose frames are not streamed and packed in a worker", "an outline"]);
     expect(pointsRefusals(document, settingsWith(), { refusal: null, frames: true, packed: true })).toEqual([]);
     expect(pointsRefusals(document, settingsWith({ cut: { hkl: [1, 0, 0], distance: 0 } }), { refusal: null, frames: true, packed: true }))
       .toEqual(["a cut plane on a played run"]);

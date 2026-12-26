@@ -104,10 +104,10 @@ function useBuffered(runtime: Runtime): readonly (readonly [number, number])[] {
   );
 }
 
-export function FrameRail({ count }: { count: number }) {
+export function FrameRail() {
   const runtime = useRuntime();
   const rail = useRef<HTMLDivElement>(null);
-  const { index } = usePlayhead();
+  const { index, count } = usePlayhead();
   // Whether there is a hand on it. The fraction itself deliberately is not
   // state: pointer movement is optimistic and writes the custom property in
   // the same event, without waiting for React or re-rendering the whole strip.

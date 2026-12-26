@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Pipette } from "lucide-react";
+import { COARSE_POINTER } from "../lib/pointer";
 import { portalHost, useRuntime } from "../state/runtime";
 
 /*
@@ -25,7 +26,7 @@ import { portalHost, useRuntime } from "../state/runtime";
  * focus when the card opens so a typed value goes straight in.
  */
 
-const WIDTH = 232;
+const WIDTH = COARSE_POINTER ? 246 : 232;
 const GAP = 6;
 const MARGIN = 8;
 

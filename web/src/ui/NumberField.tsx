@@ -53,8 +53,9 @@ export function NumberField({
     if (!editing) setText(format(value, decimals));
   }, [value, decimals, editing]);
 
+  const Box = label ? "div" : "label";
   const field = (
-    <div className="relative min-w-0">
+    <Box className="field relative block min-w-0">
       <input
         type="text"
         inputMode="decimal"
@@ -87,7 +88,7 @@ export function NumberField({
           {suffix}
         </span>
       )}
-    </div>
+    </Box>
   );
 
   if (!label) return field;

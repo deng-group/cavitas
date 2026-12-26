@@ -16,6 +16,7 @@ import type { FrameView, Item } from "./drawer-context";
 import { splattable, subpixelsOf } from "./splat";
 import { engineResolveShader, engineSplatShader } from "./splat-engine-wgsl";
 import { LessEqualDepth } from "three";
+import type { AtomLooks } from "./atom-looks";
 
 /** The default radius, in device pixels, at or under which an engine atom is splatted on a moving frame. */
 export const ENGINE_SPLAT_PIXELS = 1.5;
@@ -100,6 +101,8 @@ export interface EngineSplatJob {
   readonly count: number;
   readonly rows: GPUBuffer;
   readonly positions: GPUBuffer;
+  /** Drawn as a layer's values say (`gpu/atom-looks.ts`). */
+  readonly valued: boolean;
 }
 
 /** What every job reads alike: the frame's and the groups' uniforms. */
@@ -107,6 +110,7 @@ export interface EngineSplatShared {
   readonly frame: GPUBuffer;
   readonly group: GPUBuffer;
   readonly groupSize: number;
+  readonly looks: AtomLooks;
 }
 
 export interface EngineSplatter {
@@ -163,10 +167,11 @@ export async function engineSplatterFor(device: GPUDevice, format: GPUTextureFor
   const computePipelines = device.createPipelineLayout({ bindGroupLayouts: [computeLayout] });
   const [nearest, owner] = ["nearest", "owner"].map((entryPoint) => device.createComputePipeline({ layout: computePipelines, compute: { module: splatModule, entryPoint } }));
   const resolvePipelines = device.createPipelineLayout({ bindGroupLayouts: [resolveLayout] });
-  const resolvers = new Map<GPUTextureFormat, GPURenderPipeline>();
-  const resolverFor = (depthFormat: GPUTextureFormat): GPURenderPipeline => {
-    let made = resolvers.get(depthFormat);
-    if (!made) resolvers.set(depthFormat, (made = resolvePipelineOf(device, resolvePipelines, resolveModule, format, depthFormat)));
+  const resolvers = new Map<string, GPURenderPipeline>();
+  const resolverFor = (depthFormat: GPUTextureFormat, looks: AtomLooks | null): GPURenderPipeline => {
+    const key = `${depthFormat} ${looks !== null}`;
+    let made = resolvers.get(key);
+    if (!made) resolvers.set(key, (made = resolvePipelineOf(device, looks ? looks.layoutOver(resolveLayout) : resolvePipelines, looks ? looks.module(engineResolveShader(subpixels)) : resolveModule, format, depthFormat)));
     return made;
   };
   let owners: GPUBuffer | null = null;
@@ -199,9 +204,10 @@ export async function engineSplatterFor(device: GPUDevice, format: GPUTextureFor
         { buffer: job.rows }, { buffer: job.positions }, { buffer: words }, { buffer: counts[at] }, { buffer: batches[at] }]
         .map((resource, binding) => ({ binding, resource })) }));
       const splatting = encoder.beginComputePass({ timestampWrites: stamps });
-      for (const pipeline of [nearest, owner]) {
-        splatting.setPipeline(pipeline);
+      shared.looks.bind(splatting);
+      for (const [entryPoint, pipeline] of [["nearest", nearest], ["owner", owner]] as const) {
         jobs.forEach((job, at) => {
+          splatting.setPipeline(job.valued ? shared.looks.compute(computeLayout, engineSplatShader(subpixels), entryPoint) : pipeline);
           splatting.setBindGroup(0, computeGroups[at], [job.offset]);
           const blocks = Math.ceil(Math.max(1, job.count) / ROWS_A_GROUP);
           splatting.dispatchWorkgroups(Math.min(blocks, 65535), Math.ceil(blocks / 65535));
@@ -209,8 +215,8 @@ export async function engineSplatterFor(device: GPUDevice, format: GPUTextureFor
       }
       splatting.end();
       const resolving = resolvePass();
-      resolving.setPipeline(resolverFor(depthFormat));
       jobs.forEach((job) => {
+        resolving.setPipeline(resolverFor(depthFormat, job.valued ? shared.looks : null));
         resolving.setBindGroup(0, device.createBindGroup({ layout: resolveLayout, entries: [{ buffer: shared.frame }, group,
           { buffer: job.rows }, { buffer: job.positions }, { buffer: words }].map((resource, binding) => ({ binding, resource })) }), [job.offset]);
         resolving.draw(3);

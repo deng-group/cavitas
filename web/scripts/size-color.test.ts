@@ -4,8 +4,9 @@ import { check } from "./harness";
 import { SettingsSchema } from "../src/settings/schema";
 import { SIZE_SCALES, legibleWindow, scaleColor } from "../src/lib/size-color";
 import { contrastRatio } from "../src/lib/color";
-import { cavityPaint, sizeRange } from "../src/viewer/cavity-paint";
-import { cavityKey, cavityStyle } from "../src/viewer/shapes";
+import { cavityPaint, sizeRange } from "../src/features/cavity/paint";
+import { cavityStyle } from "../src/features/cavity/marks";
+import { cavityKey } from "./cavity-parts";
 import type { CavityDocument, SceneDocument } from "../src/types";
 
 const cavity = (label: string, radius: number): CavityDocument =>
@@ -49,8 +50,8 @@ check(
 );
 check(
   "switching the scheme rebuilds the marker",
-  cavityKey(scene.cavities[0], scene, bySize, undefined, false, "")
-    !== cavityKey(scene.cavities[0], scene, byGroup, undefined, false, ""),
+  cavityKey(scene.cavities[0], scene, bySize, undefined, "")
+    !== cavityKey(scene.cavities[0], scene, byGroup, undefined, ""),
 );
 check(
   "every input of the colours is in the paint's key",

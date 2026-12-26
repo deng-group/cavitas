@@ -23,7 +23,7 @@ export function passLoopOf(ctx: ViewportContext): LoopDocument | null {
 /**
  * Play `loop` on this viewer until stopped (`viewer/drive-passes.ts`). Pressed again where it was paused, it goes on
  * from where it stood; pressed after the hand moved the playhead, it goes on from that frame. Stopped, the guests and
- * the cavity display are drawn whole, so a paused picture is the scene as set.
+ * the mark display are drawn whole, so a paused picture is the scene as set.
  */
 export function playPasses(ctx: ViewportContext, loop: LoopDocument, between: (phase: number) => void): () => void {
   const runtime = ctx.runtime;
@@ -39,7 +39,7 @@ export function playPasses(ctx: ViewportContext, loop: LoopDocument, between: (p
   let clock = start;
   const fade = (value: number) => {
     const viewer = ctx.viewerRef.current;
-    if (showPassFade(runtime, viewer, ctx.sceneRef.current, ctx.cavityRef.current, value) && viewer) ctx.requestDraw(viewer);
+    if (showPassFade(runtime, viewer, ctx.sceneRef.current, ctx.marksRef.current, value) && viewer) ctx.requestDraw(viewer);
   };
   const stop = drivePasses({
     loop: plan,

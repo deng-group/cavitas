@@ -169,6 +169,8 @@
     *Since 2026-11-04* (`../desktop/launch.md`, user "a a a"), this rule stands, and the first picture waits
     for every page, bonds included. The one exception is polyhedra in the app and in a live `View`: they are
     built when shown, and the document says it carries none yet (`polyhedraBuilt: false`).
+    - **A file opened in a browser never has them** (`../library/io.md`): every document of it, a changing run's
+      frames included, says `polyhedraBuilt: false`, and the request for them is refused with that reason.
     - **The reply is the block.** A deferred polyhedra reply is the document's `polyhedra` block, packed as the
       document would have carried it: the columns and pages the codec already defines, never records.
     - **It is validated like a document.** The page admits the reply only through the codec's polyhedra decoder,

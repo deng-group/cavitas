@@ -2,145 +2,36 @@ import type { SceneDocument, Settings, SitePoints, Vec3 } from "../types";
 import { blockFloats } from "../document/codec";
 import { sitesOf } from "../document/sites";
 import { drawStyleFor } from "../lib/draw-style";
+import { boxOf, holds, keptAlong, rayAt, rodDepth, sphereDepth, triangleDepth, type Box, type CoverCamera, type Cut, type Solid } from "./covering-rays";
 import { atomRadius, groupOpacity, type DrawnGroup, type Entry } from "./drawn";
 
 /**
- * What stands in front of a target on the canvas (`spec/figure/covering.md`): every drawn atom, stick, shape and
- * cavity marker found pixel by pixel along the camera's rays, and the ones nearer than the target where they overlap
- * it. `cavitas/studio/covers.py` is the same arithmetic in Python; the two are held equal by `tests/test_covering.py`.
+ * What stands in front of a target on the canvas (`spec/figure/covering.md`): every drawn atom, stick, shape, cavity
+ * marker and piece of a layer found pixel by pixel along the camera's rays, and the ones nearer than the target where
+ * they overlap it. `cavitas/studio/covers.py` is the same arithmetic in Python for all but the last two; the two are
+ * held equal by `tests/test_covering.py`.
  */
+
+export type { CoverCamera, Cut, Solid };
 
 /** How much nearer than the target, Å, an object must stand at a pixel to cover it there. */
 export const NEARER = 1e-3;
-
-/** The camera as the rays need it: canvas CSS pixels, and the half extents (orthographic, Å) or half tangents (perspective). */
-export interface CoverCamera {
-  ortho: boolean;
-  width: number;
-  height: number;
-  halfWidth: number;
-  halfHeight: number;
-}
-
-export type Solid =
-  | { form: "ball"; at: Vec3; radius: number }
-  | { form: "rod"; from: Vec3; to: Vec3; radius: number }
-  | { form: "mesh"; corners: Float64Array };
 
 /** One drawn object in camera space, what it is, and whether it is part of the target. */
 export interface CoverObject {
   solid: Solid;
   target: boolean;
   identity: Record<string, unknown>;
+  cuts?: readonly Cut[];
 }
+/** A piece a layer draws. */
+export type PieceSolid = Omit<CoverObject, "target">;
 
 export interface Covered {
   index: number;
   pixels: number;
   frontPixels: number;
   inFront: number;
-}
-
-type Box = { left: number; top: number; right: number; bottom: number };
-
-function rayAt(camera: CoverCamera, column: number, row: number, origin: number[], direction: number[]): void {
-  const x = (2 * (column + 0.5)) / camera.width - 1;
-  const y = 1 - (2 * (row + 0.5)) / camera.height;
-  if (camera.ortho) {
-    origin[0] = x * camera.halfWidth; origin[1] = y * camera.halfHeight; origin[2] = 0;
-    direction[0] = 0; direction[1] = 0; direction[2] = -1;
-  } else {
-    origin[0] = 0; origin[1] = 0; origin[2] = 0;
-    direction[0] = x * camera.halfWidth; direction[1] = y * camera.halfHeight; direction[2] = -1;
-  }
-}
-
-/** Depth along the camera's axis of the nearest surface of `solid` on the ray, or Infinity. */
-function sphereDepth(o: number[], d: number[], at: Vec3, radius: number): number {
-  const ox = o[0] - at[0], oy = o[1] - at[1], oz = o[2] - at[2];
-  const a = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-  const b = ox * d[0] + oy * d[1] + oz * d[2];
-  const c = ox * ox + oy * oy + oz * oz - radius * radius;
-  const h = b * b - a * c;
-  if (h < 0) return Infinity;
-  const t = (-b - Math.sqrt(h)) / a;
-  return t > 0 ? -(o[2] + t * d[2]) : Infinity;
-}
-
-function rodDepth(o: number[], d: number[], from: Vec3, to: Vec3, radius: number): number {
-  const length = Math.hypot(d[0], d[1], d[2]);
-  const rx = d[0] / length, ry = d[1] / length, rz = d[2] / length;
-  const bx = to[0] - from[0], by = to[1] - from[1], bz = to[2] - from[2];
-  const ax = o[0] - from[0], ay = o[1] - from[1], az = o[2] - from[2];
-  const baba = bx * bx + by * by + bz * bz;
-  const bard = bx * rx + by * ry + bz * rz;
-  const baoa = bx * ax + by * ay + bz * az;
-  const rdoa = rx * ax + ry * ay + rz * az;
-  const oaoa = ax * ax + ay * ay + az * az;
-  const a = baba - bard * bard;
-  let t = Infinity;
-  if (a > 1e-12 * baba) {
-    const b = baba * rdoa - baoa * bard;
-    const c = baba * oaoa - baoa * baoa - radius * radius * baba;
-    const h = b * b - a * c;
-    if (h < 0) return Infinity;
-    const body = (-b - Math.sqrt(h)) / a;
-    const along = baoa + body * bard;
-    if (along > 0 && along < baba && body > 0) t = body;
-  }
-  if (t === Infinity) {
-    for (const end of [from, to]) {
-      const ex = o[0] - end[0], ey = o[1] - end[1], ez = o[2] - end[2];
-      const b = rx * ex + ry * ey + rz * ez;
-      const h = b * b - (ex * ex + ey * ey + ez * ez - radius * radius);
-      if (h < 0) continue;
-      const cap = -b - Math.sqrt(h);
-      if (cap > 0 && cap < t) t = cap;
-    }
-  }
-  return t === Infinity ? Infinity : -(o[2] + t * rz);
-}
-
-function triangleDepth(o: number[], d: number[], corners: Float64Array, at: number): number {
-  const v0x = corners[at], v0y = corners[at + 1], v0z = corners[at + 2];
-  const e1x = corners[at + 3] - v0x, e1y = corners[at + 4] - v0y, e1z = corners[at + 5] - v0z;
-  const e2x = corners[at + 6] - v0x, e2y = corners[at + 7] - v0y, e2z = corners[at + 8] - v0z;
-  const px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x;
-  const det = e1x * px + e1y * py + e1z * pz;
-  if (Math.abs(det) < 1e-12) return Infinity;
-  const inverse = 1 / det;
-  const tx = o[0] - v0x, ty = o[1] - v0y, tz = o[2] - v0z;
-  const u = (tx * px + ty * py + tz * pz) * inverse;
-  if (u < 0 || u > 1) return Infinity;
-  const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
-  const v = (d[0] * qx + d[1] * qy + d[2] * qz) * inverse;
-  if (v < 0 || u + v > 1) return Infinity;
-  const t = (e2x * qx + e2y * qy + e2z * qz) * inverse;
-  return t > 0 ? -(o[2] + t * d[2]) : Infinity;
-}
-
-/** The canvas pixels a camera-space box could reach, or null where it stands at or behind a perspective camera. */
-function boxOf(camera: CoverCamera, low: Vec3, high: Vec3): Box | null {
-  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-  for (let corner = 0; corner < 8; corner += 1) {
-    const x = corner & 1 ? high[0] : low[0];
-    const y = corner & 2 ? high[1] : low[1];
-    const z = corner & 4 ? high[2] : low[2];
-    let nx: number, ny: number;
-    if (camera.ortho) {
-      nx = x / camera.halfWidth;
-      ny = y / camera.halfHeight;
-    } else {
-      if (z >= -1e-6) return null;
-      nx = x / (-z * camera.halfWidth);
-      ny = y / (-z * camera.halfHeight);
-    }
-    const column = ((nx + 1) / 2) * camera.width;
-    const row = ((1 - ny) / 2) * camera.height;
-    left = Math.min(left, column); right = Math.max(right, column);
-    top = Math.min(top, row); bottom = Math.max(bottom, row);
-  }
-  return { left: Math.floor(left) - 1, right: Math.ceil(right) + 1, top: Math.floor(top) - 1, bottom: Math.ceil(bottom) + 1 };
 }
 
 function boundsOf(solid: Solid): [Vec3, Vec3][] {
@@ -168,9 +59,15 @@ function boundsOf(solid: Solid): [Vec3, Vec3][] {
  * Each object's depth over the pixels of `region` it meets, as pixel index and depth pairs. A mesh is the nearest of
  * its triangles at every pixel.
  */
-function footprint(camera: CoverCamera, solid: Solid, region: Box): { pixels: number[]; depths: number[] } {
+function footprint(camera: CoverCamera, { solid, cuts = [] }: Pick<CoverObject, "solid" | "cuts">, region: Box): { pixels: number[]; depths: number[] } {
   const across = region.right - region.left;
   const found = new Map<number, number>();
+  if (solid.form === "mesh" && solid.within) {
+    const whole = boxOf(camera, ...solid.within);
+    if (whole && (whole.left >= region.right || whole.right <= region.left || whole.top >= region.bottom || whole.bottom <= region.top)) return { pixels: [], depths: [] };
+  }
+  /** The pixels whose ray is inside a closed mesh where the cuts begin to keep it, by how often it crossed the surface before. */
+  const inside = new Map<number, { crossed: boolean; enter: number }>();
   const origin = [0, 0, 0], direction = [0, 0, 0];
   const boxes = boundsOf(solid);
   for (let piece = 0; piece < boxes.length; piece += 1) {
@@ -181,16 +78,30 @@ function footprint(camera: CoverCamera, solid: Solid, region: Box): { pixels: nu
     for (let row = top; row < bottom; row += 1) {
       for (let column = left; column < right; column += 1) {
         rayAt(camera, column, row, origin, direction);
-        const depth = solid.form === "ball" ? sphereDepth(origin, direction, solid.at, solid.radius)
+        let depth = solid.form === "ball" ? sphereDepth(origin, direction, solid.at, solid.radius)
           : solid.form === "rod" ? rodDepth(origin, direction, solid.from, solid.to, solid.radius)
           : triangleDepth(origin, direction, solid.corners, 9 * piece);
         if (depth === Infinity) continue;
         const pixel = (row - region.top) * across + (column - region.left);
+        if (cuts.length) {
+          const { enter, leave } = keptAlong(origin, direction, cuts);
+          if (enter >= leave) continue;
+          if (depth < enter && solid.form === "mesh") {
+            const before = inside.get(pixel);
+            if (solid.closed) inside.set(pixel, { crossed: !before?.crossed, enter });
+            continue;
+          }
+          if (depth < enter && !holds(solid as Exclude<Solid, { form: "mesh" }>, origin.map((start, axis) => start + enter * direction[axis]) as Vec3)) continue;
+          depth = Math.max(depth, enter);
+          if (depth > leave) continue;
+        }
         const held = found.get(pixel);
         if (held === undefined || depth < held) found.set(pixel, depth);
       }
     }
   }
+  // The flat face a cut opens stands nearer than anything kept behind it.
+  for (const [pixel, { crossed, enter }] of inside) if (crossed) found.set(pixel, enter);
   return { pixels: [...found.keys()], depths: [...found.values()] };
 }
 
@@ -220,7 +131,7 @@ export function measureCovering(objects: readonly CoverObject[], camera: CoverCa
   // Where a target object stands, the nearest depth it reaches anywhere: what the margin's ring is measured against.
   const fronts = new Float64Array(across * down).fill(Infinity);
   const nearest = new Float64Array(across * down).fill(Infinity);
-  const prints = objects.map((object) => footprint(camera, object.solid, region));
+  const prints = objects.map((object) => footprint(camera, object, region));
   prints.forEach(({ pixels, depths }, index) => {
     let front = Infinity;
     for (const depth of depths) front = Math.min(front, depth);
@@ -280,7 +191,10 @@ export interface CoverScene {
   groups: readonly DrawnGroup[];
   positions: SitePoints;
   inCamera(point: Vec3): Vec3;
-  markers: readonly { label: string; center: Vec3; radius: number; opacity: number }[];
+  /** What the layers draw, in camera space, and how many times its own size they draw each atom, 0 for one they hide; null for every atom as it is. */
+  pieces: readonly PieceSolid[];
+  sizes: Float32Array | null;
+  markers: readonly { kind: string; label: string; center: Vec3; radius: number; opacity: number }[];
 }
 
 const imageKey = (site: number, image: readonly number[]) => `${site}|${image.join(",")}`;
@@ -291,10 +205,11 @@ function copyOf(entry: Entry): string {
 }
 
 /** The copy of a site a bare index names: its copy in the lattice box, else the first drawn copy by image. */
-function homeCopies(groups: readonly DrawnGroup[]): Map<number, number[]> {
+function homeCopies(groups: readonly DrawnGroup[], sizeOf: (site: number) => number): Map<number, number[]> {
   const best = new Map<number, { rank: number; image: number[] }>();
   for (const group of groups) {
     for (const entry of group.entries) {
+      if (!(sizeOf(entry.site) > 0)) continue;
       const image = entry.image ? [...entry.image] : [0, 0, 0];
       const rank = entry.central ? 0 : entry.completion ? 2 : 1;
       const held = best.get(entry.site);
@@ -308,11 +223,12 @@ function homeCopies(groups: readonly DrawnGroup[]): Map<number, number[]> {
 /** Every object drawn, in camera space, with the target's marked; refused by name where the target names nothing drawn. */
 export function coverObjects(scene: CoverScene, target: TargetItem | readonly TargetItem[]): CoverObject[] {
   const { document, settings, positions, inCamera } = scene;
+  const sizeOf = (site: number): number => scene.sizes?.[site] ?? 1;
   const groups = scene.groups.filter((group) => !group.around && group.fade !== "out");
   const sites = sitesOf(document);
   const drawnImages = new Set<string>();
-  for (const group of groups) for (const entry of group.entries) drawnImages.add(imageKey(entry.site, entry.image ?? [0, 0, 0]));
-  const homes = homeCopies(groups);
+  for (const group of groups) for (const entry of group.entries) if (sizeOf(entry.site) > 0) drawnImages.add(imageKey(entry.site, entry.image ?? [0, 0, 0]));
+  const homes = homeCopies(groups, sizeOf);
   const atoms = new Set<string>();
   const shapes = new Set<number>();
   const cavities = new Set<string>();
@@ -383,7 +299,7 @@ export function coverObjects(scene: CoverScene, target: TargetItem | readonly Ta
     const style = drawStyleFor(settings, document, group);
     const opacity = round(groupOpacity(settings, document, group));
     for (const entry of group.entries) {
-      const radius = atomRadius(sites.symbol(entry.site), style.radii, style.scale, style.stick);
+      const radius = atomRadius(sites.symbol(entry.site), style.radii, style.scale, style.stick) * sizeOf(entry.site);
       const where = at(entry);
       if (!where || !(radius > 0)) continue;
       const image = entry.image ? [...entry.image] : [0, 0, 0];
@@ -398,7 +314,7 @@ export function coverObjects(scene: CoverScene, target: TargetItem | readonly Ta
       const start = group.entries[stick.first];
       const end = stick.endEntry ?? group.entries[stick.second];
       const from = start && at(start), to = end && at(end);
-      if (!from || !to) continue;
+      if (!from || !to || !(sizeOf(start.site) > 0 && sizeOf(end.site) > 0)) continue;
       const pair = [
         { site: start.site, image: start.image ? [...start.image] : [0, 0, 0] },
         { site: end.site, image: end.image ? [...end.image] : [0, 0, 0] },
@@ -428,9 +344,10 @@ export function coverObjects(scene: CoverScene, target: TargetItem | readonly Ta
     objects.push({
       solid: { form: "ball", at: inCamera(marker.center), radius: marker.radius },
       target: cavities.has(marker.label),
-      identity: { kind: "cavity", label: marker.label, opacity: round(marker.opacity) },
+      identity: { kind: marker.kind, label: marker.label, opacity: round(marker.opacity) },
     });
   }
+  for (const piece of scene.pieces) objects.push({ ...piece, target: false, identity: { ...piece.identity, opacity: round(piece.identity.opacity as number) } });
   if (!objects.some((object) => object.target)) throw new Error("the covering target names nothing drawn in this view");
   return objects;
 }
@@ -440,8 +357,9 @@ function identityKey(identity: Record<string, unknown>): string {
   const flat = (value: unknown) => (Array.isArray(value) ? value.flat().join(",") : String(value));
   if (identity.kind === "atom") return `atom ${flat(identity.site)} ${flat(identity.image)}`;
   if (identity.kind === "bond") return `bond ${flat(identity.sites)} ${flat(identity.images)}`;
+  if (identity.kind === "piece") return `piece ${identity.layer} ${identity.shape} ${identity.number} ${flat(identity.image)}`;
   if (identity.kind === "shape") return `shape ${flat(identity.shape)}`;
-  return `cavity ${flat(identity.label)}`;
+  return `${identity.kind} ${flat(identity.label)}`;
 }
 
 /** The result `view.covering`, `cavitas.covering` and `window.cavitas.covering` all give (`spec/figure/covering.md`). */

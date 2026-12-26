@@ -81,6 +81,8 @@ export interface DrawnGroup {
   fade?: string;
   /** Atoms around the lattice box, shown only while it moves (`viewer/fade.ts`). */
   around?: boolean;
+  /** Bodies that travel, written anew as the run plays (`viewer/travelling.ts`). */
+  travels?: boolean;
 }
 
 /**
@@ -191,7 +193,7 @@ export function cellEntries(
 export function drawnGroups(
   document: SceneDocument,
   settings: Settings,
-  frames?: readonly Vec3[][],
+  frames?: Iterable<readonly Vec3[]>,
   cutAt?: SitePoints,
   compact = false,
 ): { groups: DrawnGroup[]; cells: Cell[] } {

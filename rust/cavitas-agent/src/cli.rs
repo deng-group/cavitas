@@ -5,7 +5,7 @@
 //!
 //! It replaces `cavitas-app`, which is gone (user, 2026-11-04: "we can depreciate cavitas-app fully no back
 //! compactibility needed").
-use crate::{discover, Client, Descriptor, MANUAL};
+use crate::{discover, write_skill, Client, Descriptor, MANUAL};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 use std::{
@@ -30,9 +30,11 @@ The app:
   close P | focus P | window P | windows | split P right|down
   group [--frames leading|normalize] [rotation=on pan=on zoom=on playhead=on]
   graphics | measure [--frames N] [--density D] [--gesture rotate|pan] | measure --gesture open PATH | manual | skill install [--claude|--agents|--dir DIR]
+Features, the app's and a notebook's alike:
+  install FEATURE.zip | feature list [--json] | feature on|off|remove ID
 The cloud link (the Mac app): link HOST | link --off [HOST] | link | sessions
 The Python package's own (pip install cavitas): cavitas PATH ..., show, batch, export, describe, tolerance, trace,
-  static, device, check PATH";
+  static, device, check PATH, feature new|dev|pack";
 
 /// The verbs on a view, the app's, the cloud link's reserved two, and the aliases, as Python lists them.
 pub const VIEW_VERBS: &[&str] =
@@ -671,9 +673,10 @@ fn install_skill(args: &Args) -> Answer {
         (None, true) => home.join(".agents").join("skills"),
         (None, false) => home.join(".claude").join("skills"),
     };
-    let folder = base.join("cavitas");
-    std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(folder.join("SKILL.md"), MANUAL)).or_else(|e| refused(e.to_string(), "choose a folder you can write: --dir DIR"))?;
-    printed(&json!({"installed": folder.join("SKILL.md")}))
+    match write_skill(&base.join("cavitas")) {
+        Ok(manual) => printed(&json!({"installed": manual})),
+        Err(e) => refused(e.to_string(), "choose a folder you can write: --dir DIR"),
+    }
 }
 
 fn python_only(verb: &str) -> Answer {
@@ -749,6 +752,9 @@ fn verb(args: &Args, reach: &Reach) -> Result<u8, Refused> {
 
 /// Run `cavitas` with the arguments after it.
 pub fn main(raw: Vec<String>) -> ExitCode {
+    if let Some(code) = cavitas_features::cli::run(&raw) {
+        return code;
+    }
     let args = parse(raw);
     let first = args.words.first().map(String::as_str);
     if first.is_none() || first == Some("help") || args.on("help") {

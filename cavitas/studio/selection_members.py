@@ -193,7 +193,7 @@ def _member(entry: Any, structures: str | Path | None) -> SelectionItem:
     if isinstance(entry, SelectionItem):
         return entry
     if isinstance(entry, tuple) and len(entry) == 2 and isinstance(entry[1], Mapping):
-        target, values = entry
+        target, values = _playable(entry[0]), entry[1]
         # `title` and a locator among the values are the same two facts a table
         # carries in those columns: words for a reader, and the key to paste.
         held = dict(values)
@@ -208,8 +208,15 @@ def _member(entry: Any, structures: str | Path | None) -> SelectionItem:
     if isinstance(entry, (str, Path)):
         return SelectionItem(name=Path(entry).name, target=_resolved(entry, structures), values={})
     return SelectionItem(
-        name=_identifier(entry), target=entry, values={}, title=_described(entry)
+        name=_identifier(entry), target=_playable(entry), values={}, title=_described(entry)
     )
+
+
+def _playable(target: Any) -> Any:
+    """A run as the frames a member plays; it carries a ``structure`` too, and would be drawn as that one still."""
+    from .trajectory import Trajectory, trajectory_frames
+
+    return trajectory_frames(target) if isinstance(target, Trajectory) else target
 
 
 def _from_dataframe(frame: Any, structures: str | Path | None) -> list[SelectionItem]:

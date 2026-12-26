@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Object3D } from "three";
-import { CavityLayer } from "../src/viewer/gl/cavity-layer";
+import { CavityLayer } from "./cavity-parts";
 import { SettingsSchema } from "../src/settings/schema";
 import { geometryKey } from "../src/viewer/geometry-key";
 import { drawnCells } from "../src/lib/cells";
@@ -23,7 +23,7 @@ const doc = (cavities: CavityDocument[]): SceneDocument => ({
 function setup() {
   const layer = new CavityLayer(new Object3D());
   const update = (document: SceneDocument, now: number, waiting = false, duration = 1000) =>
-    layer.update(document, settings, {}, drawnCells(document.lattice, settings.repeat, 1), {},
+    layer.show(document, settings, {}, drawnCells(document.lattice, settings.repeat, 1), {},
       { now, duration, waiting, continuous: true });
   return { layer, update };
 }

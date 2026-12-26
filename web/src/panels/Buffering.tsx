@@ -1,4 +1,4 @@
-/** One loading ring and purpose list for frames, caching and cavity searches. */
+/** One loading ring and purpose list for frames, caching and what the features are busy with. */
 import { Download, LoaderCircle, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,7 +8,7 @@ import { waitProgress } from "../state/playback-buffer";
 import { portalHost, useRuntime } from "../state/runtime";
 import { useScene } from "../state/store";
 import { Appearing } from "../ui/Appearing";
-import { useCavitySearch } from "../state/cavities";
+import { useWork } from "../feature/surfaces";
 
 /** Preserve a positive reading even below one percent. */
 export function progressSaid(share: number): string {
@@ -51,12 +51,12 @@ export function BufferingBadge({ floating }: { floating: boolean }) {
   const showChrome = useScene((state) => state.settings.showChrome);
   const buffering = usePlayback((state) => state.buffering && !state.fromStore);
   const download = useDownload();
-  const { running, following, progress } = useCavitySearch();
+  const works = useWork((state) => state.works), working = works.size > 0;
   const stream = useScene((state) => Boolean(state.document.frames?.stream));
   const [reading, setReading] = useState({ share: 0, perSecond: 0 });
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const shown = buffering || download.active || running || following || Boolean(download.error) || pinned || hovered;
+  const shown = buffering || download.active || working || Boolean(download.error) || pinned || hovered;
   const listed = shown && (hovered || pinned);
   const [box, setBox] = useState({ top: 0, right: 8 });
   const badge = useRef<HTMLButtonElement>(null);
@@ -82,8 +82,8 @@ export function BufferingBadge({ floating }: { floating: boolean }) {
   };
   useEffect(() => () => clearTimeout(linger.current), []);
   useEffect(() => {
-    if (!buffering && !running && !following && !download.active && !download.error && download.total > 0 && download.done === download.total) close();
-  }, [buffering, running, following, download.active, download.error, download.done, download.total]);
+    if (!buffering && !working && !download.active && !download.error && download.total > 0 && download.done === download.total) close();
+  }, [buffering, working, download.active, download.error, download.done, download.total]);
   useEffect(() => {
     if (!shown) return;
     const read = () => {
@@ -118,17 +118,14 @@ export function BufferingBadge({ floating }: { floating: boolean }) {
   }, [listed]);
   if (!showChrome) return null;
   const purposes: LoadingPurpose[] = [];
-  if (buffering) purposes.push({ key: "view", said: loadingSaid(reading.share, reading.perSecond),
+  if (buffering) purposes.push({ key: "view", said: stream ? loadingSaid(reading.share, reading.perSecond) : "Loading a layer's frames",
     ...(stream ? { progress: { done: reading.share * 100, total: 100 } } : {}) });
   if (download.active) {
     purposes.push({ key: "viewpoint", said: `Current viewpoint — ${download.viewTotal ? progressSaid(download.viewDone / download.viewTotal) : "preparing…"}` });
     purposes.push({ key: "cache", said: download.total ? loadingSaid(download.done / download.total, reading.perSecond).replace("Loading view", "All frames") : "Preparing cache…",
       ...(download.total ? { progress: { done: download.done, total: download.total } } : {}) });
   }
-  if (running) purposes.push({ key: "search", said: "Searching cavities…" });
-  if (following) purposes.push({ key: "cavities", said: progress
-    ? `Cavities: ${progress.done} of ${progress.total} frames searched` : "Following cavities…",
-    ...(progress ? { progress } : {}) });
+  for (const [key, work] of works) purposes.push({ key, ...work });
   const measured = purposes.find((purpose) => purpose.progress && purpose.progress.total > 0)?.progress;
   const share = measured ? measured.done / measured.total : 0;
   const idle: LoadingPurpose = { key: "idle", said: download.error ? "Frame caching failed" : "Loading complete" };

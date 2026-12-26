@@ -6,17 +6,12 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@cavitas/core": "file:../../../web/artifacts/cavitas-core-0.2.0.tgz",
-    "@cavitas/studio": "file:../../../web/artifacts/cavitas-studio-0.2.0.tgz",
-    "@cavitas/react": "file:../../../web/artifacts/cavitas-react-0.2.0.tgz",
+    "cavitas": "file:../../../web/artifacts/cavitas.tgz",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "pnpm": {
     "overrides": {
-      "@cavitas/core": "file:../../../web/artifacts/cavitas-core-0.2.0.tgz",
-      "@cavitas/studio": "file:../../../web/artifacts/cavitas-studio-0.2.0.tgz",
-      "@cavitas/react": "file:../../../web/artifacts/cavitas-react-0.2.0.tgz",
       "rollup": "4.62.2"
     }
   },

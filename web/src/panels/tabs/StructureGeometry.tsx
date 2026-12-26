@@ -53,7 +53,7 @@ export function PageEntry({
   onOpen(): void;
 }) {
   return (
-    <div className="flex min-h-8 items-center justify-between gap-4 py-1">
+    <div className="touch-row flex min-h-8 items-center justify-between gap-4 py-1">
       <span className="grid min-w-0" aria-description={hint}>
         <span className="truncate text-ink-muted">{label}</span>
         <span className="truncate font-mono text-[11px] tabular-nums text-ink-faint">{reading}</span>

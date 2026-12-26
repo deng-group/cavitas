@@ -21,8 +21,9 @@
   | `cavitas-io` | indexed trajectory and structure readers | files → `Sites`, `Cell`, a `FrameSource` |
   | `cavitas-geometry` | neighbours, bonds and orders, clearance and pose kernels, named checks | columns → columns |
   | `cavitas-store` | native desktop's kernel-compatible resources and atomic store; Python keeps its existing encoder (`store.md`) | indexed frames → resource bytes |
-  | `cavitas-scene` | native v10 scene construction and packing for desktop | structure columns → document and pages |
+  | `cavitas-scene` | v10 scene construction and packing, and an input opened as a scene (`Opened`), for the app and the browser | structure columns → document and pages |
   | `cavitas-desktop` | sessions, protocol, export and optional Tauri window (`../desktop/app.md`) | files → viewer Source; commands over IPC |
+  | `cavitas-wasm` | the readers and the scene builder in a web page (`../library/io.md`) | a file's bytes → document, pages and stream pieces |
   | `cavitas-py` | the Python extension `cavitas_native` | thin: bulk arrays in and out, no per-atom calls |
 
 - Each crate's Python face is its own `python` module behind the `python` feature: `register(module)` adds
@@ -33,6 +34,9 @@
 - The Python implementation stays as the oracle. A native function replaces a Python one only after it gives
   identical answers on the reference corpus: bit-identical for codec bytes, and identical for science results, with
   any tolerance written in that function's spec.
+- `cavitas-core`, `-io`, `-geometry`, `-store` and `-scene` also build for `wasm32-unknown-unknown`, on one thread and
+  with no C in them: work is shared through each crate's `parallel` module, a resource's bytes are handed over as they
+  are instead of gzipped (`wire::sent`), and Qhull is left out, so polyhedra stay unbuilt there.
 - Rust files are at most 500 lines, as everywhere in this repository.
 
 ## Never
@@ -83,6 +87,9 @@
 - Until it is published, `cavitas-native` stays the `native` extra, and the Python path stays the oracle.
   - A scene of 10,000 sites or more built without it warns once with the install command
     (`cavitas/native.py`, `without_native`).
+  - An installed extension too old to hold the cavity kernels warns once with the command that builds it again: its
+    searches fall back to Python and are several times slower, with nothing else to show for it
+    (`cavitas/cavity/engine/native.py`, `_say_outdated`). *(from design, 2026-12-23)*
   - Once wheels exist for these platforms, `cavitas` depends on it exactly pinned, with a platform marker, as
     pydantic does on pydantic-core and polars on its runtime. The Python path remains the fallback elsewhere.
 - Python takes the arrays route wherever it can (`cavitas/studio/trajectory.py` `_plain_atoms`,

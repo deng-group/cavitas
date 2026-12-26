@@ -123,6 +123,8 @@ def _whole_guests(document: Mapping[str, Any], fractional: np.ndarray, homes: np
 
 def placement(document: Mapping[str, Any], window: Mapping[str, Any], cartesian: np.ndarray) -> np.ndarray:
     """Each site's lattice image in the box when the atoms stand at ``cartesian``, as the page places them."""
+    if document.get("residues"):  # a chain is drawn where its file has it, never cut into the box
+        return np.zeros((len(cartesian), 3), dtype=int)
     inverse = np.asarray(document["lattice"]["inverse"], dtype=float)
     corner = np.asarray(window["origin"], dtype=float) + np.asarray(window["offset"], dtype=float)
     tolerance = float(window.get("tolerance", 1.0))

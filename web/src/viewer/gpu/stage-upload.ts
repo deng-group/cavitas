@@ -59,7 +59,8 @@ export const isStaging = (texture: Texture, held: StagedMirror): boolean =>
 export interface StagedUploads {
   /**
    * Send rows `first` to `first + count` of the staged `texture` to the card; false where it cannot be sent so (no
-   * stage token, rows not four-byte aligned), and the texture is then sent whole when it is drawn, as before.
+   * stage token, rows not four-byte aligned) or is not read as floats (a points scene's frame, which its own path sends
+   * packed: decoded here it stood on the card at 16 bytes a site for nothing), and the texture is then sent whole when it is drawn, as before.
    */
   slice(texture: DataTexture, first: number, count: number): boolean;
   /** Bytes its staging ring holds on the card (`gpu/staging-ring.ts`). */
@@ -123,7 +124,7 @@ export function stagedUploads(ctx: DrawerContext, decoder: Decoder, ring: Stagin
       const image = texture.image as { width: number; height: number; data: Float32Array };
       const packed = texture.userData.packed as Packed | undefined;
       // A write's offset and size are whole words: a row of packed texels, and the packed frame, must be.
-      if (token === undefined || (packed && ((image.width * PACKED_VALUES * 2) % 4 || packed.texels.byteLength % 4))) return false;
+      if (token === undefined || texture.userData.keepPacked || (packed && ((image.width * PACKED_VALUES * 2) % 4 || packed.texels.byteLength % 4))) return false;
       const held = mirrorFor(texture, image.width * image.height * 16);
       if (first === 0) held.staged = undefined;
       const last = first + count >= image.height;

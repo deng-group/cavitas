@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 /**
- * Enforce the engine boundary (spec/engine/README.md, "The boundary"):
- * no file under web/src/engine/ may import a cavity module.
+ * Enforce the boundary between the viewer and its features (spec/engine/README.md, "The boundary"):
  *
- * A cavity module is any file or directory under web/src whose name contains
- * "cavit", "region" or "channel", case-insensitively. Every import form is
- * checked: static imports, `import type`, `export ... from` and `import(...)`.
+ * 1. No file under web/src/engine/ imports a cavity module: any file or directory under web/src whose name contains
+ *    "cavit", "region" or "channel", case-insensitively.
+ * 2. No file outside web/src/features/ imports a feature cavitas comes with; web/src/features/index.ts alone names them.
+ * 3. A feature cavitas comes with imports its own files, packages, web/src/feature/public.ts, which `cavitas`
+ *    exports whole, and web/src/feature/ui.ts, which is `api.ui`: what an outside feature gets.
+ * 4. No code outside web/src/features/ names cavities, but where it reads or writes the names a saved scene, Python and an
+ *    agent use. Those files are listed below with how many of their lines do: a number may fall and never rise.
+ *
+ * Every import form is checked: static imports, `import type`, `export ... from` and `import(...)`.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -91,24 +96,59 @@ function isCavityModule(file) {
   return rel.split(/[\\/]/).some(isCavityName);
 }
 
-const offenses = [];
-let count = 0;
-for (const file of engineFiles(engine)) {
-  count += 1;
-  const stripped = stripComments(readFileSync(file, "utf8"));
-  for (const pattern of SPECIFIERS) {
-    for (const match of stripped.matchAll(pattern)) {
-      const resolved = resolveSpecifier(file, match[1]);
-      if (resolved && isCavityModule(resolved)) {
-        offenses.push(`${relative(web, file)}:${lineOf(stripped, match.index)}: ${match[1]}`);
-      }
-    }
+/** Lines of code outside the features that name cavities, by file under src/, and the format each belongs to. */
+const SCENE_NAMES = {
+  // The scene's own fields and the types of what they hold.
+  "document/": 18, "core/index.ts": 1,
+  // What a view remembers and sends of them: colours set by hand, the tolerance's grouping, the molecules named for them.
+  "state/": 74, "link/": 3, "lib/": 26,
+  // The settings a scene holds, by their own names.
+  "settings/": 89,
+  // Python's names for a label's target and for what a coverer is.
+  "viewer/covering.ts": 9, "viewer/labels.ts": 2, "viewer/mark-text.ts": 1, "viewer/mark-scene.ts": 1, "viewer/live-text.ts": 1,
+  "viewer/geometry-key.ts": 1, "viewer/viewport-dispose.ts": 1, "viewer/points/device-test.ts": 1, "viewer/viewport-state.ts": 1,
+  "feature/scene.ts": 2, "feature/tile-names.ts": 1,
+  // Words a built-in row, a molecule's pose or a job says to a reader.
+  "panels/": 10, "cloud/": 13,
+};
+const features = join(src, "features"), entry = join(features, "index.ts"), given = [join(src, "feature", "public.ts"), join(src, "feature", "ui.ts")];
+const within = (file, folder) => { const rel = relative(folder, file); return !rel.startsWith("..") && !isAbsolute(rel); };
+
+function* importsOf(file, stripped) {
+  for (const pattern of SPECIFIERS) for (const match of stripped.matchAll(pattern)) {
+    const resolved = resolveSpecifier(file, match[1]);
+    if (resolved) yield { resolved, specifier: match[1], line: lineOf(stripped, match.index) };
   }
 }
 
+const offenses = [];
+const named = new Map();
+let count = 0, engineCount = 0;
+for (const file of engineFiles(src)) {
+  count += 1;
+  const own = relative(src, file), stripped = stripComments(readFileSync(file, "utf8"));
+  const feature = within(file, features) && file !== entry ? own.split(/[\\/]/)[1] : null;
+  if (within(file, engine)) engineCount += 1;
+  for (const { resolved, specifier, line } of importsOf(file, stripped)) {
+    const at = `${relative(web, file)}:${line}: ${specifier}`;
+    if (within(file, engine) && isCavityModule(resolved)) offenses.push(at);
+    if (feature && !within(resolved, join(features, feature)) && !given.includes(resolved)) offenses.push(`${at} is private: a feature imports feature/public.ts and feature/ui.ts`);
+    if (!within(file, features) && within(resolved, features) && resolved !== entry) offenses.push(`${at} names a feature: features/index.ts alone does`);
+  }
+  if (within(file, features)) continue;
+  const lines = stripped.split("\n").filter((text) => /cavit(?!as)/i.test(text)).length;
+  if (!lines) continue;
+  const listed = Object.keys(SCENE_NAMES).find((place) => own === place || (place.endsWith("/") && own.startsWith(place)));
+  if (listed) named.set(listed, (named.get(listed) ?? 0) + lines);
+  else offenses.push(`${relative(web, file)}: ${lines} line(s) name cavities`);
+}
+for (const [place, lines] of named) if (lines > SCENE_NAMES[place]) offenses.push(`src/${place}: ${lines} lines name cavities, and ${SCENE_NAMES[place]} may`);
+if (!/export \* from "\.\/feature\/public"/.test(readFileSync(join(src, "index.ts"), "utf8"))) offenses.push("src/index.ts: cavitas does not export feature/public.ts");
+if (process.env.COUNTS) for (const [place, lines] of named) console.log(`${lines}  ${place}`);
+
 if (offenses.length) {
   for (const offense of [...new Set(offenses)]) console.error(offense);
-  console.error(`engine boundary: ${offenses.length} offending import(s)`);
+  console.error(`engine boundary: ${offenses.length} offence(s)`);
   process.exit(1);
 }
-console.log(`engine boundary: ${count} files clean`);
+console.log(`engine boundary: ${engineCount} files clean; ${count} files keep the features apart, and a feature's private imports are 0`);

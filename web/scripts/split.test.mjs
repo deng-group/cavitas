@@ -53,7 +53,8 @@ const server = createServer((_, response) => {
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
-const WIDTH = 1000;
+// Odd, so the hairline between two panes leaves them equally wide and their own framings the same (`spec/split/linked-camera.md`).
+const WIDTH = 1001;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: WIDTH, height: 700 } });
 const errors = [];

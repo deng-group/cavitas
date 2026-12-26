@@ -1,5 +1,5 @@
 //! Thin platform shell. All science and resource routing live outside this module.
-use crate::{protocol::Sessions, session::Session};
+use crate::{compute, feature_host::Hosts, protocol::Sessions, session::Session};
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
@@ -13,6 +13,8 @@ struct AppState {
     pending: std::sync::Mutex<Vec<String>>,
     windows: crate::windows::Windows,
     opening: std::sync::Mutex<std::collections::HashMap<String, Arc<Opening>>>,
+    /// The features' Python, or why it cannot run.
+    features: Result<Arc<Hosts>, String>,
 }
 #[derive(Default)]
 struct Opening {
@@ -138,10 +140,42 @@ async fn seek_file(id: String, frame: usize, damping: Option<usize>, state: Stat
 #[tauri::command]
 fn close_file(id: String, window: WebviewWindow, state: State<'_, AppState>) -> Result<(), String> {
     if state.windows.release(&id, window.label()) {
+        if let Ok(features) = &state.features {
+            compute::closed(features, &id);
+        }
         let released = state.sessions.opened.lock().map_err(|e| e.to_string())?.remove(&id);
         tauri::async_runtime::spawn_blocking(move || drop(released));
     }
     Ok(())
+}
+/// Run a feature's command on the file opened as `id`; its progress comes as `feature-progress` events, and its result as
+/// one block of bytes (`feature_host`).
+#[tauri::command]
+async fn feature_compute(id: String, request: compute::Request, window: WebviewWindow, state: State<'_, AppState>) -> Result<tauri::ipc::Response, String> {
+    let features = state.features.clone()?;
+    let session = state.sessions.opened.lock().map_err(|e| e.to_string())?.get(&id).cloned().ok_or("file is closed; open it again")?;
+    let work = request.work.clone();
+    let told = move |done: f64, total: f64| {
+        let _ = window.emit_to(window.label(), "feature-progress", json!({"work": work, "done": done, "total": total}));
+    };
+    let block = tauri::async_runtime::spawn_blocking(move || compute::compute(&features, &session, request, told)).await.map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(block))
+}
+#[tauri::command]
+fn feature_cancel(work: String, state: State<'_, AppState>) {
+    if let Ok(features) = &state.features {
+        features.cancel(&work);
+    }
+}
+/// What the page asks about installed features (`features`); a change is told to every window, which runs what is on now.
+#[tauri::command]
+async fn feature_ask(ask: crate::features::Ask, app: tauri::AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
+    let (sessions, hosts, changes) = (state.sessions.clone(), state.features.clone().ok(), ask.changes());
+    let answered = tauri::async_runtime::spawn_blocking(move || crate::features::answer(&sessions.features, hosts.as_deref(), ask)).await.map_err(|e| e.to_string())?;
+    if changes && answered.is_ok() {
+        let _ = app.emit("features-changed", ());
+    }
+    answered
 }
 #[tauri::command]
 fn opening_resources(state: State<'_, AppState>) -> Result<Value, String> {
@@ -261,6 +295,7 @@ pub fn run() {
                 pending: std::sync::Mutex::new(opened_at_launch),
                 windows: crate::windows::Windows::default(),
                 opening: Default::default(),
+                features: compute::hosts(&std::env::temp_dir()).map(Arc::new).map_err(|error| format!("no folder for a feature's files could be made: {error}")),
             });
             // The window is shown the moment it exists, before its page has loaded (`spec/desktop/launch.md`).
             if let Some(main) = app.get_webview_window("main") {
@@ -268,7 +303,9 @@ pub fn run() {
                 let mode = presentation.mode.lock().map(|m| *m).unwrap_or(crate::present::Present::Pop);
                 crate::present::apply(&main, &presentation, mode)?;
             }
-            crate::cavity_search::warm();
+            if let Ok(features) = &app.state::<AppState>().features {
+                features.warm(compute::CAVITY);
+            }
             app.set_menu(crate::menu::build(app.handle())?)?;
             app.on_menu_event(|app, event| crate::menu::chosen(app, event.id().as_ref()));
             if let Err(error) = crate::agent_bridge::start(app.handle()) {
@@ -280,6 +317,9 @@ pub fn run() {
             if let WindowEvent::Destroyed = event {
                 let state = window.state::<AppState>();
                 let orphaned = state.windows.closed(window.label());
+                if let Ok(features) = &state.features {
+                    orphaned.iter().for_each(|id| compute::closed(features, id));
+                }
                 let opened = state.sessions.opened.lock();
                 if let Ok(mut opened) = opened {
                     for id in orphaned {
@@ -311,8 +351,9 @@ pub fn run() {
             crate::agent_bridge::agent_cli_path,
             crate::agent_bridge::install_agent_tools,
             crate::agent_bridge::agent_manual,
-            crate::cavity_search::search_cavities,
-            crate::cavity_search::follow_cavities,
+            feature_compute,
+            feature_cancel,
+            feature_ask,
             crate::cloud_link::cloud_list,
             crate::cloud_link::cloud_save,
             crate::cloud_link::cloud_remove,
@@ -342,6 +383,9 @@ pub fn run() {
             }
             if let RunEvent::Exit = &event {
                 crate::cloud_link::close_all(app);
+                if let Ok(features) = &app.state::<AppState>().features {
+                    features.close();
+                }
             }
             let _ = (app, event);
         });

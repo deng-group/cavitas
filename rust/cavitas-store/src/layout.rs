@@ -2,6 +2,9 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
+/// Sites from which a run's frames are also served whole and the page draws it as points (`cavitas/studio/stream_whole.py`).
+pub const WHOLE_FROM_SITES: usize = 2_000_000;
+
 #[derive(Clone)]
 pub struct Layout {
     pub tile_of: Vec<usize>,
@@ -83,7 +86,7 @@ impl Layout {
             .collect();
         json!({"token":token,"urls":[],"block":64,"chunk":self.chunk,"levels":((frames as f64/64.0).max(1.0).log2().ceil() as usize),"tiles":self.tiles,
             "tileOf":b64(self.tile_of.iter().copied()),"groupSites":b64(self.groups.iter().flatten().copied()),"groupStarts":b64(starts.into_iter()),
-            "groupOfTile":b64(self.group_of_tile.iter().copied()),"shiftScale":64.0,"matchTolerance":1.5,"whole":self.tile_of.len()>=2_000_000})
+            "groupOfTile":b64(self.group_of_tile.iter().copied()),"shiftScale":64.0,"matchTolerance":1.5,"whole":self.tile_of.len()>=WHOLE_FROM_SITES})
     }
     pub fn tiles_in(&self, group: usize) -> Vec<usize> {
         self.groups[group].iter().map(|&i| (self.tile_of[i], ())).collect::<BTreeMap<_, _>>().into_keys().collect()

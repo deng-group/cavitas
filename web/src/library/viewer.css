@@ -2,5 +2,6 @@
 @import "../settings-rows.css";
 @import "../buffering.css";
 @import "../widgets.css";
+@import "../touch.css";
 /* Resolve the viewer's utilities even when embedded from a different Vite root. */
 @source "../";

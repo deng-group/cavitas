@@ -4,6 +4,8 @@ pub mod wire;
 pub mod stream;
 mod stream_pieces;
 pub mod disk;
+#[cfg(not(target_arch = "wasm32"))]
+mod gzip;
 #[cfg(feature = "python")]
 pub mod python {
     use pyo3::prelude::*;

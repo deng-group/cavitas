@@ -10,9 +10,14 @@ pub fn hex(digest: impl AsRef<[u8]>) -> String {
     digest.as_ref().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// One input file's SHA-256, in lowercase hex.
+/// One input file's SHA-256, in lowercase hex. It is read in blocks because a browser compiles a function well only
+/// between its calls: a file hashed in one call is hashed several times slower there.
 pub fn file_digest(bytes: &[u8]) -> String {
-    hex(Sha256::digest(bytes))
+    let mut hasher = Sha256::new();
+    for block in bytes.chunks(1 << 16) {
+        hasher.update(block);
+    }
+    hex(hasher.finalize())
 }
 
 /// The run made of files with these digests and lengths, in order.

@@ -3,12 +3,15 @@ import type { FarVolume } from "./far-volume";
 import type { FarCells } from "../far-cells-mesh";
 import type { DensitySurfaces } from "./density";
 import type { Regions } from "./regions";
+import type { Pieces } from "./pieces";
+import type { NumberPass, NumberSeen } from "./number-pass";
 import type { TextureEventMap, NormalBufferAttributes, BufferGeometryEventMap } from "three";
 import type { Splatter } from "./splat";
 import type { EngineSplatter } from "./splat-engine";
 import type { Unpacker } from "./unpack";
 import type { StagedUploads } from "./stage-upload";
 import { htmlBoot } from "../../state/html-boot";
+import type { Mat3 } from "../../types";
 
 import { Matrix4, type BufferGeometry, type DataTexture, type ShaderMaterial, type Texture } from "three";
 
@@ -22,13 +25,14 @@ import type { BlockCuller, BlockListing } from "./cull-blocks";
 import type { EffectsStage } from "./screen-effects";
 import type { HullDraws } from "./hull-cull";
 import type { ScreenEffects } from "./screen-effects-view";
+import type { AtomLooks } from "./atom-looks";
 
 /**
  * One mesh WebGPU draws: its kind, its material, its rows (or, for a surface or a line set, its geometry), how many
  * rows or vertices, and where it stands to the camera.
  */
 export interface Item {
-  readonly kind: "atoms" | "bonds" | "badges" | "arrows" | "surfaces" | "lines" | "points" | "regions" | "region-edge" | "density" | "coverage" | "far-volume";
+  readonly kind: "atoms" | "bonds" | "badges" | "arrows" | "surfaces" | "lines" | "points" | "regions" | "region-edge" | "density" | "coverage" | "far-volume" | "pieces";
   readonly material: ShaderMaterial;
   readonly rows: DataTexture | null;
   readonly geometry: BufferGeometry | null;
@@ -38,7 +42,7 @@ export interface Item {
   readonly modelView: Matrix4;
   /** An opaque group's atoms or bonds, whose rows culling may leave out. */
   readonly culled: boolean;
-  /** A cavity marker's see-through fill, border or mask, drawn at its centre plane's depth so hidden pixels are rejected before they are shaded (an atom cuts it along that plane, not along the sphere). */
+  /** A marker's see-through fill, border or mask, drawn at its centre plane's depth so hidden pixels are rejected before they are shaded (an atom cuts it along that plane, not along the sphere). */
   readonly flat?: boolean;
   /** A translucent group of periodic copies drawn as one layer: its depth first, then its nearest surface blended at its opacity. */
   readonly layered?: boolean;
@@ -51,7 +55,7 @@ export interface Item {
   readonly copies?: boolean;
   /** A coverage mesh's first vertex this frame: the start of the tail of its list under the size rule (`gpu/coverage.ts`). */
   readonly firstVertex?: number;
-  /** A cavity marker's shell. */
+  /** A marker's shell. */
   readonly marker?: boolean;
   /** Periodic copies' bonds, or a large repeat's markers, drawn lighter beyond the home cell's neighbours while a moving frame is drawn smaller (`farCopy`). */
   readonly farLod?: boolean;
@@ -93,10 +97,12 @@ export interface FrameView {
   /** The lattice vectors, rows, that place the home cell for the far copies drawn lighter while `share` is under 1. */
   readonly farLattice?: readonly (readonly number[])[];
   /**
-   * A frame on screen that may be built over several (`gpu/density.ts`, the density's march in bands of rows); a
-   * picture, an export or a check is built whole.
+   * A frame on screen that may be built over several (`gpu/density.ts`, the density's march in bands of rows) and
+   * march a cavity surface at half its resolution (`gpu/regions.ts`); a picture, an export or a check is built whole.
    */
   readonly progressive?: boolean;
+  /** A frame drawn only so its pipelines are made (`gpu/backend.ts`), its density left out: a density is kept as it stands. */
+  readonly warming?: boolean;
   /** The outline and ambient occlusion the shared effects stage draws over the opaque picture (`gpu/screen-effects.ts`). */
   readonly effects?: ScreenEffects;
 }
@@ -115,12 +121,11 @@ export const STENCIL_OPERATIONS: Record<number, GPUStencilOperation> = {
 };
 
 /**
- * Samples a pixel. `window.__CAVITAS_SAMPLES__ = 1`, read once at boot, draws one sample a pixel and culls nothing:
+ * Samples a pixel of an antialiased viewer at rest. `window.__CAVITAS_SAMPLES__ = 1`, read once at boot, draws one:
  * the reference the points path, which draws small atoms at one sample, is compared with like for like
  * (`scripts/points-pictures.mjs`). For checks only.
  */
-const BOOT_SAMPLES = htmlBoot("__CAVITAS_SAMPLES__") === 1 ? 1 : 4;
-export let SAMPLES = BOOT_SAMPLES;
+export const ANTIALIASED_SAMPLES = htmlBoot("__CAVITAS_SAMPLES__") === 1 ? 1 : 4;
 /**
  * A frame the governor draws smaller (`gl/governor.ts`) is drawn at one sample a pixel, and culled as a whole frame is
  * (a one-sample depth pyramid); `window.__CAVITAS_MOVING_SAMPLES__ = 4`, read once at boot, keeps four. A frame with a points scene or splats keeps its samples: their
@@ -128,11 +133,9 @@ export let SAMPLES = BOOT_SAMPLES;
  */
 const MOVING_ONE_SAMPLE = htmlBoot("__CAVITAS_MOVING_SAMPLES__") !== 4;
 
-/** Set the samples the frame about to be encoded draws at: one while it is drawn smaller, where allowed; the boot's otherwise. */
-export function samplesFor(smaller: boolean, allowed: boolean): number {
-  SAMPLES = smaller && allowed && MOVING_ONE_SAMPLE ? 1 : BOOT_SAMPLES;
-  return SAMPLES;
-}
+/** The samples a pixel a frame of `ctx` is encoded at: one while it is drawn smaller, where its pipelines allow; the viewer's own otherwise. */
+export const samplesFor = (ctx: DrawerContext, items: readonly Item[], view: FrameView): number =>
+  MOVING_ONE_SAMPLE && (view.share ?? 1) < 1 && !ctx.splatter && !items.some((item) => item.points) ? 1 : ctx.restingSamples;
 
 /** three's depth functions, by their constant (`NeverDepth` 0 … `NotEqualDepth` 7). */
 export const DEPTH_FUNCTIONS: readonly GPUCompareFunction[] = ["never", "always", "less", "less-equal", "equal", "greater-equal", "greater", "not-equal"];
@@ -186,12 +189,17 @@ export interface Drawer {
    * adapter has one, else by the wall clock from submission to completion (no passes then).
    */
   draw(items: readonly Item[], view: FrameView, whole?: boolean, timed?: (timing: Timing) => void): void;
+  /** Whether the last frame's density is still being marched, band by band (`gpu/density.ts`). */
+  readonly filling: boolean;
   /** Milliseconds from the last finished frame's submission to the card finishing it, work queued before it included; null before one finishes. */
   readonly finishedIn: number | null;
   /**
    * The last frame drawn again into a texture of its own and read back, RGBA rows top first: culled from the same
-   * seeds it was drawn from, so the very frame the canvas shows, or every row with `whole`.
+   * seeds it was drawn from, so the very frame the canvas shows, or every row with `whole`; a density or a cavity
+   * surface is marched whole, as in a picture.
    */
+  /** The atom or piece the last frame shows at pixel `x`, `y` of its picture, `matrix` the lattice vectors; null over neither. */
+  numberAt(x: number, y: number, matrix: Mat3): Promise<NumberSeen | null>;
   capture(whole?: boolean): Promise<{ width: number; height: number; pixels: Uint8Array } | null>;
   /**
    * The page's own copies of `rows` let go once the card holds them as they stand, so a row lives once: each texture's
@@ -200,6 +208,8 @@ export interface Drawer {
   letGo(rows: Iterable<Texture>, alive: ReadonlySet<Texture>): void;
   /** Starts any mirrored rows these items need and returns whether every one is on the card yet. */
   mirrorsReady(items: readonly Item[]): boolean;
+  /** Resolves once every row these items are drawn from is on the card, for a picture that has to hold them. */
+  rowsSent(items: readonly Item[]): Promise<void>;
   /**
    * Send rows `first` to `first + count` of a staged position frame to the card ahead of its swap (`gpu/stage-upload.ts`);
    * false where it is sent whole when drawn instead.
@@ -263,14 +273,24 @@ export interface DrawerContext {
   hulls: HullDraws;
   density: DensitySurfaces | null;
   farVolume: FarVolume | null;
+  /** The pieces of layers' shapes (`gpu/pieces.ts`), made with the first. */
+  pieces: Pieces | null;
+  /** What finds the atom or piece in one pixel (`gpu/number-pass.ts`), made with the first ask. */
+  numbers: NumberPass | null;
   /** The copies' rows near home, drawn alone while the far volume stands in (`gpu/near-rows.ts`). */
   nearLists?: NearLists;
   canvas: HTMLCanvasElement;
+  /** Samples a pixel of this viewer's frames at rest: one where it is drawn without antialiasing. */
+  readonly restingSamples: number;
+  /** Samples a pixel of the frame being encoded (`samplesFor`). */
+  samples: number;
   redraw: () => void;
   /** Set while a frame is asked for only to draw the next band of a resting density over the scene it kept (`gpu/density.ts`). */
   bandOnly?: boolean;
   adapter: any;
   stamped: any;
+  /** The largest viewport side that may hang over its target (`gpu/tile-viewport.ts`); 0 where none may. */
+  readonly overhang: number;
   exactStencil: any;
   STENCILLED: GPUTextureFormat;
   depthFormatOf: (items: readonly Item[]) => GPUTextureFormat;
@@ -302,7 +322,9 @@ export interface DrawerContext {
   nextLevelSingle: GPUComputePipeline;
   pairLayout: GPUBindGroupLayout;
   coverLayout: GPUBindGroupLayout;
-  coverPipelineFor: (depthFormat: GPUTextureFormat) => GPURenderPipeline;
+  coverPipelineFor: (depthFormat: GPUTextureFormat, valued?: boolean) => GPURenderPipeline;
+  /** A layer's values on the atoms (`gpu/atom-looks.ts`). */
+  looks: AtomLooks;
   pairPipelineFor: (depthFormat: GPUTextureFormat) => GPURenderPipeline;
   /** Whether a marker pair can be drawn from a list of rows (binding 11). */
   pairListed: boolean;
@@ -352,11 +374,13 @@ export interface DrawerContext {
   spare: GPUBuffer[];
   writtenOf: (texture: Texture) => number;
   released: Map<Texture<unknown, TextureEventMap>, number>;
-  EMPTY: Float32Array<ArrayBuffer>;
   uploaded: number;
+  /** Said once a frame's work is submitted: the next one carries its own share of the rows still to send. */
+  departed: () => void;
   mirror: (texture: Texture | null | undefined) => GPUBuffer;
   /** Starts any mirrored rows these items need and returns whether every one is on the card yet. */
   mirrorsReady: (items: readonly Item[]) => boolean;
+  rowsSent: (items: readonly Item[]) => Promise<void>;
   atlases: Map<Texture<unknown, TextureEventMap>, { texture: GPUTexture; version: number; }>;
   atlasSampler: any;
   atlasOf: (source: Texture) => GPUTexture;
@@ -377,7 +401,7 @@ export interface DrawerContext {
   /** Every target set held, one a sample count (`gpu/drawer-targets.ts`). */
   allTargets: Targets[];
   dropTargets: () => void;
-  targetsFor: (capacity: readonly [number, number], drawn: readonly [number, number], depthFormat: GPUTextureFormat, culling: boolean, transient?: boolean) => Targets;
+  targetsFor: (capacity: readonly [number, number], drawn: readonly [number, number], depthFormat: GPUTextureFormat, culling: boolean, transient?: boolean, brief?: boolean) => Targets;
   /** The size of the targets the last presented frame was drawn into (`gpu/drawer-present.ts`), or null before one. */
   frameCapacity: [number, number] | null;
   stageBytes: number;
@@ -414,7 +438,7 @@ export interface DrawerContext {
   cullItem: (pass: GPUComputePassEncoder, item: Item, offset: number, held: Held, kept: Kept, side: number, pyramid: GPUBuffer, levels: GPUBuffer) => void;
   /** Whether a texture is still being sent to its mirror in pages. */
   sending: (texture: Texture) => boolean;
-  writeUniforms: (items: readonly Item[], view: FrameView, whole: boolean, splatted: ReadonlyMap<Item, number>, nearOnly?: ReadonlyMap<Item, NearList>) => void;
+  writeUniforms: (items: readonly Item[], view: FrameView, whole: boolean, splatted: ReadonlyMap<Item, number>, nearOnly?: ReadonlyMap<Item, NearList>, owners?: ReadonlyMap<Item, number>) => void;
   bindings: (layout: GPUBindGroupLayout, buffers: GPUBuffer[]) => any;
   workgroups: (count: number) => [number, number];
   last: { items: readonly Item[]; view: FrameView; } | null;

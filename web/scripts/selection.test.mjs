@@ -8,37 +8,27 @@
  * it also checks is what the list does *not* say: the selected member is not
  * repeated as a header, and the sorted set draws no value column of its own.
  *
- * Usage: node scripts/selection.test.mjs <page.html> <out-directory>
+ * Usage: node scripts/selection.test.mjs [page.html] [out-directory]
  *
  * **The page must carry three members**, because the stepping checks count from
- * the ends and a longer set moves the answers rather than the behaviour. One
- * from the repository's own data:
- *
- *     python -c "
- *     from pathlib import Path
- *     from pymatgen.core import Structure
- *     from cavitas import View
- *     base = Structure.from_file('tests/data/Al_0co2_empty.cif')
- *     opt = Structure.from_file('tests/data/Al_0co2_optimized.cif')
- *     third = base.copy(); third.translate_sites(range(len(third)), [0.02, 0, 0])
- *     items = [(base, {'locator': 'empty', 'margin': 0.31}),
- *              (opt, {'locator': 'optimized', 'margin': 0.12}),
- *              (third, {'locator': 'nudged', 'margin': 0.22})]
- *     Path('three.html').write_text(
- *         View(items, query='margin < 0.5 A', of=137).page_html())
- *     "
+ * the ends and a longer set moves the answers rather than the behaviour. The one
+ * built where none is given is from the repository's own data.
  */
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { ownFolder, pythonPage } from "./python-pages.mjs";
 
-const [page, outDir] = process.argv.slice(2);
-if (!page || !outDir) {
-  console.error("usage: node scripts/selection.test.mjs <page.html> <out-directory>");
-  process.exit(2);
-}
-const out = resolve(outDir);
+const page = process.argv[2] ?? pythonPage("selection", `
+base = Structure.from_file("tests/data/Al_0co2_empty.cif")
+opt = Structure.from_file("tests/data/Al_0co2_optimized.cif")
+third = base.copy()
+third.translate_sites(range(len(third)), [0.02, 0, 0])
+items = [(base, {"locator": "empty", "margin": 0.31}), (opt, {"locator": "optimized", "margin": 0.12}), (third, {"locator": "nudged", "margin": 0.22})]
+(out / "page.html").write_text(cavitas.View(items, query="margin < 0.5 A", of=137, chrome_on_hover=False).page_html())
+`);
+const out = resolve(process.argv[3] ?? ownFolder("selection-shots"));
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
@@ -91,10 +81,11 @@ const openControlBoxes = await controlBoxes();
 
 // Both surfaces open at once, and the scene keeps the middle: the risk this
 // composition was chosen against is the scene becoming a slot between two cards.
+// The panel takes at most 45% of the width the list leaves (`spec/panel/card-or-cover.md`).
 const panel = await tab.locator(".panel-pane").boundingBox();
 const list = await strip.boundingBox();
 const scene = panel.x - (list.x + list.width);
-check("the scene keeps the middle", scene > list.width + panel.width, `${Math.round(scene)}px of scene`);
+check("the scene keeps the middle", panel.width <= 0.45 * (tab.viewportSize().width - (list.x + list.width)), `${Math.round(scene)}px of scene`);
 
 // The list runs the height of the window like the panel opposite it, and the
 // gizmo stands on the scene rather than holding a notch out of the list.
@@ -458,7 +449,7 @@ await quiet.screenshot({ path: join(out, "06-reduced-motion.png") });
 await reduced.close();
 
 // The list is resizable from its own right edge, mirroring the panel's.
-const grip = tab.locator(".strip-pane .panel-resizer");
+const grip = tab.locator(".strip-frame .panel-resizer");
 const before = (await strip.boundingBox()).width;
 const beforeResizeCursor = await at();
 await grip.focus();
@@ -543,13 +534,16 @@ check(
 );
 await tab.keyboard.press("Escape");
 
-const viewWhilePlaying = await tab.evaluate(() => window.cavitas.renderer().getView());
-await tab.waitForTimeout(400);
-const nextViewWhilePlaying = await tab.evaluate(() => window.cavitas.renderer().getView());
+// The members' cells differ, so the camera's translation does too: what stays is the lattice box on the screen, as when stepping by hand.
+const playedCentres = [];
+for (let sample = 0; sample < 6; sample += 1) {
+  playedCentres.push(await latticeCentre());
+  await tab.waitForTimeout(150);
+}
 check(
   "playback does not move the camera focus between member lattices",
-  JSON.stringify(viewWhilePlaying) === JSON.stringify(nextViewWhilePlaying),
-  `${viewWhilePlaying.slice(0, 3).join(",")} then ${nextViewWhilePlaying.slice(0, 3).join(",")}`,
+  playedCentres.every(({ x, y }) => Math.hypot(x - playedCentres[0].x, y - playedCentres[0].y) < 0.05),
+  playedCentres.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" "),
 );
 check("there is no second, horizontal track", (await tab.locator(".playback-scrubber").count()) === 0);
 

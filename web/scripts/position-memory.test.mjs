@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { gpuLaunch } from "./gpu-browser.mjs";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_frame_memory.py", "test_packed_frames_have_no_full_cpu_mirror");
 
 const [url] = process.argv.slice(2);
-if (!url) throw new Error("Usage: node scripts/position-memory.test.mjs <streamed URL>");
-const arm = process.env.POINTS_KERNEL ?? "reference";
-assert(["reference", "specialized"].includes(arm));
 const names = ["positionsBefore", "positionsFrom", "positionsTo", "positionsAfter"];
 for (let launch = 0; launch < 5; launch += 1) {
   const browser = await chromium.launch(gpuLaunch());
@@ -14,8 +14,8 @@ for (let launch = 0; launch < 5; launch += 1) {
     const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.addInitScript(arm => {
-      Object.assign(window, { __CAVITAS_POINTS__: 1, __CAVITAS_COMPOSER__: "worker", __CAVITAS_PROBE__: true, __CAVITAS_POINTS_KERNEL__: arm });
+    await page.addInitScript(() => {
+      Object.assign(window, { __CAVITAS_POINTS__: 1, __CAVITAS_COMPOSER__: "worker", __CAVITAS_PROBE__: true });
       window.__memoryKernelModes = [];
       const compute = GPUDevice.prototype.createComputePipeline;
       GPUDevice.prototype.createComputePipeline = function (descriptor) {
@@ -29,16 +29,14 @@ for (let launch = 0; launch < 5; launch += 1) {
         window.__memoryKernelModes = [];
         return device;
       };
-    }, arm);
+    });
     await page.goto(url);
     const ready = () => page.waitForFunction(() => window.cavitas?.renderedBy()?.pointsAt &&
       window.cavitas.renderedBy().played?.moving, null, { timeout: 60_000 });
     await ready();
     const audit = async () => {
       const modes = await page.evaluate(() => window.__memoryKernelModes);
-      // The reference reads the moving-frame uniform; its cached constants are unused.
-      assert(modes.some(mode => mode.SPECIALIZED === Number(arm === "specialized") &&
-        (arm === "reference" || mode.PACKED_FRAMES === 1)));
+      assert(modes.some(mode => mode.PACKED_FRAMES === 1), "the kernel of packed frames must actually run");
       const sample = await page.evaluate(names => {
         let points;
         window.cavitas.renderer().subject.traverse(mesh => { if (mesh.userData.points) points = mesh; });

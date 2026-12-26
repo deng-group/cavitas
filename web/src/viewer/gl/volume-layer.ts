@@ -14,6 +14,7 @@ import {
   Points,
   ShaderMaterial,
   Vector3,
+  Vector4,
 } from "three";
 import { densityAdapter } from "./density-adapter";
 import { compositeMesh } from "./volume-composite";
@@ -219,13 +220,14 @@ function cloudPoints(place: VolumePlace, color: Color, opacity: number, dotPixel
       }
     `,
   }));
+  const drawn = new Vector4();
   return cellGroups(place, geometry, "cloud").map(([strength, cells]) => {
     const material = base.clone();
     material.uniforms.strength.value = strength;
     const points = new Points(cells, material) as unknown as Mesh;
     points.frustumCulled = false;
-    points.onBeforeRender = (renderer) => {
-      material.uniforms.pointSize.value = dotPixels * renderer.getPixelRatio();
+    points.onBeforeRender = (renderer, _scene, camera) => {
+      material.uniforms.pointSize.value = dotPixels * renderer.getCurrentViewport(drawn).w / camera.userData.cssHeight;
     };
     return points;
   });

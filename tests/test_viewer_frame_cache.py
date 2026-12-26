@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 
@@ -17,9 +18,12 @@ from cavitas.studio import stream_serving
 from cavitas.studio.stream_store import layout_digest, run_id, run_sources
 from cavitas.studio.serving import LoopbackServer
 
-#: Ports the browser test serves on: the page, the kernel's frames, and the notebook around its frame.
-PAGE_PORT, FRAMES_PORT, NOTEBOOK_PORT = 8900, 8901, 8902
-FILL_PAGE_PORT, FILL_FRAMES_PORT = 8903, 8904
+
+def _free_port() -> int:
+    """A loopback port nothing listens on, so the browser tests run beside others."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
 
 
 def _cell() -> Structure:
@@ -125,21 +129,21 @@ def _vibrating(count: int, repeat: int = 6) -> tuple[Structure, np.ndarray]:
 
 def _replayed_in_the_browser(tmp_path: Path, *flags: str) -> None:
     kept = stream_serving._server
-    stream_serving._server = LoopbackServer({("GET", "/frames"): stream_serving.route}, port=FRAMES_PORT, prefer=False)
+    stream_serving._server = LoopbackServer({("GET", "/frames"): stream_serving.route}, port=_free_port(), prefer=False)
     try:
         structure, frames = _vibrating(512)
         view = cavitas.View(cavitas.Trajectory(structure, frames, stream=True), cavities=[], title="vibrating ALF", height=380)
         view.document["frames"]["fps"] = 30.0
         notebook = tmp_path / "notebook.html"
         notebook.write_text(f"<!doctype html><html><body>{view._repr_html_()}</body></html>", encoding="utf-8")
-        view.serve(port=PAGE_PORT)
+        view.serve()
         try:
             path = tmp_path / "expected.json"
             run = view.document["frames"]["stream"]["run"]
             path.write_text(json.dumps({"span": view.stream.chunk_frames, "count": view.stream.count, "folder": f"{run['identity']}-{run['layout']}"}))
             web = Path(cavitas.__file__).resolve().parents[1] / "web"
             result = subprocess.run(
-                ["node", "scripts/frame-cache.test.mjs", view.url, str(path), str(notebook), str(NOTEBOOK_PORT), *flags],
+                ["node", "scripts/frame-cache.test.mjs", view.url, str(path), str(notebook), str(_free_port()), *flags],
                 cwd=web,
                 capture_output=True,
                 text=True,
@@ -172,12 +176,12 @@ def test_a_replay_from_the_store_presents_as_steadily_as_one_from_memory(chromiu
 def test_a_played_run_is_filled_into_the_store_so_no_view_asks_the_kernel_in_the_browser(chromium, tmp_path) -> None:
     """The ALF cell 12 x 12 x 12 (179,712 sites), 128 frames: few groups are drawn in detail in a small window."""
     kept = stream_serving._server
-    stream_serving._server = LoopbackServer({("GET", "/frames"): stream_serving.route}, port=FILL_FRAMES_PORT, prefer=False)
+    stream_serving._server = LoopbackServer({("GET", "/frames"): stream_serving.route}, port=_free_port(), prefer=False)
     try:
         structure, frames = _vibrating(128, repeat=12)
         view = cavitas.View(cavitas.Trajectory(structure, frames, stream=True), cavities=[], title="vibrating ALF")
         view.document["frames"]["fps"] = 30.0
-        view.serve(port=FILL_PAGE_PORT)
+        view.serve()
         try:
             path = tmp_path / "expected.json"
             path.write_text(json.dumps({"count": view.stream.count}))

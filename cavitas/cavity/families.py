@@ -11,6 +11,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from .clearance import _NEAR_SLACK, _included_sites, _lattice_widths
+from .engine.stopping import checkpoint
 
 if TYPE_CHECKING:
     from .detection import Cavity
@@ -163,6 +164,7 @@ def group_cavities_by_symmetry(
     translations = np.asarray([translation for _rotation, translation in operations], dtype=float)
     families: list[list[int]] = []
     for cavity_index, position in enumerate(positions):
+        checkpoint()
         images = rotations @ position + translations
         if families:
             firsts = positions[[family[0] for family in families]]

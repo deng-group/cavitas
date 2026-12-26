@@ -32,6 +32,8 @@ jobs:
         with:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Install frontend dependencies
         working-directory: web
         run: pnpm install --frozen-lockfile
@@ -45,7 +47,10 @@ jobs:
           pnpm build:desktop
       - name: Test window-independent desktop core
         working-directory: rust
-        run: cargo test --locked -p cavitas-desktop -p cavitas-io -p cavitas-geometry -p cavitas-store
+        run: cargo test --locked -p cavitas-desktop -p cavitas-io -p cavitas-geometry -p cavitas-store -p cavitas-scene
+      - name: Hold the browser's readers against the native ones
+        working-directory: web
+        run: node scripts/io-native.check.mjs
       - name: Build platform app without signing credentials
         working-directory: web
         run: pnpm desktop:build --bundles ${{ matrix.bundles }}

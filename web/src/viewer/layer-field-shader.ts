@@ -38,7 +38,8 @@ uniform float hasOpaqueDepth;
 in vec2 ndc;
 layout(location=0) out vec4 accum;
 layout(location=1) out vec4 reveal;
-ivec3 wrapGrid(ivec3 p){ivec3 size=ivec3(shape);ivec3 q=p%size;return (q+size)%size;}
+// GLSL leaves % of a negative number undefined, and a card may answer with a sample across the grid.
+ivec3 wrapGrid(ivec3 p){ivec3 size=ivec3(shape);return (p+1024*size)%size;}
 float corner(ivec3 p){ivec3 at=wrapGrid(p).zyx;return mix(texelFetch(fieldA,at,0).r,texelFetch(fieldB,at,0).r,across);}
 vec4 paint(ivec3 a,ivec3 b,ivec3 c,ivec3 d,vec4 weights,bool second){
  ivec3 points[4]=ivec3[4](a,b,c,d);uint ids[4];float scores[4];int count=0;
@@ -106,6 +107,8 @@ void main(){
     float edge=1.-n.z,alpha=clamp(opacity*colour.a*(1.+.6*edge*edge),0.,.995);
     float z=-view.z/200.,weight=clamp(alpha*.03/(1e-5+z*z*z*z),1e-2,3e3);
     sum+=vec4(shaded*alpha*weight,alpha*weight);loss+=-log(1.-alpha);if(alpha>0.)nearest=min(nearest,depth);
+    // Past 99% covered, what lies behind moves the pixel by under one part in a hundred, as in gpu/shader-density.ts.
+    if(loss>4.6)break;
    }
    previous=crossing;previousFace=face;
   }

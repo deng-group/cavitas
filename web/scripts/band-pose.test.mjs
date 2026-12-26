@@ -18,6 +18,7 @@ import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
+import { searchSession } from "./search-session.mjs";
 
 const HERE = import.meta.dirname;
 const PAGE = resolve(HERE, "../../band.html");
@@ -34,14 +35,15 @@ execFileSync("node", [resolve(HERE, "prepare-band.mjs")], { stdio: "inherit" });
  * already searched, which is the one arrangement that never happens.
  */
 const ORIGIN = "http://band.test";
+const session = searchSession(() => JSON.parse(readFileSync(ANSWER, "utf8")));
 async function serve(context) {
   await context.addInitScript(() => {
     window.__CAVITAS_RETURN__ = "state";
   });
-  await context.route(`${ORIGIN}/**`, (route) => {
+  await context.route(`${ORIGIN}/**`, async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ contentType: "text/html", body: readFileSync(PAGE, "utf8") });
-    if (path === "/search") return route.fulfill({ contentType: "application/json", body: readFileSync(ANSWER, "utf8") });
+    if (path === "/compute") return route.fulfill({ json: await session(route.request().postDataJSON()) });
     if (path === "/pull") return route.fulfill({ contentType: "application/json", body: '{"pull":0}' });
     return route.fulfill({ contentType: "application/json", body: "{}" });
   });

@@ -1,4 +1,3 @@
-import { motionDamping } from "../lib/cell-damping";
 /**
  * The Workspace's engine: the split page's shell, driven by the Workspace's model (`spec/desktop/workspace.md`).
  *
@@ -19,18 +18,20 @@ import { Shell } from "../shell/Shell";
 import { startConversation } from "../shell/conversation";
 import { madePaneScenes, pageCanvas, paneScene } from "../shell/PaneRoot";
 import { useShell } from "../shell/store";
-import { CAMERA_CHANNELS, paneFrames, spreadAt, type PaneEntry, type PanesPage } from "../shell/protocol";
+import { CAMERA_CHANNELS, paneFrames, spreadAt, type PanesPage } from "../shell/protocol";
+import { startFeatures } from "../feature/registry";
+import { paneFeatures } from "../shell/pane-features";
+import { provideCompute } from "../feature/compute";
+import type { Features } from "../feature/types";
+import { changingRun } from "../state/changing-run";
 import { isPane, type LayoutNode } from "../shell/layout";
 import { paneAlone, paneStands, playheadAt, relink, resync, setMotion, setRail } from "../sync/split";
 import { playheadOf } from "../sync/playhead";
 import { replaceRail, sceneFrames, usePlayback } from "../state/playback";
 import { sharedPlayhead } from "../state/defaults";
 import { useScene } from "../state/store";
-import { provideCavitySearch, provideCavityFollow, useCavitySearch } from "../state/cavities";
-import { dressedFrame } from "../state/cavity-track";
-import { selectionOf, useSelection } from "../state/selection";
-import { notifyFailure } from "../ui/Notice";
-import type { CavityTrackDocument, SceneDocument } from "../types";
+import { dressed } from "../feature/scene";
+import type { SceneDocument } from "../types";
 import { useCamera } from "../state/camera";
 import { usePicked } from "../state/picked";
 import { frameCount, frameIndex } from "../state/frame-list";
@@ -38,11 +39,12 @@ import { SettingsSchema } from "../state/schema";
 import { themed, THEMES, type ThemeName } from "../state/themes";
 import { currentViewerHandle } from "../viewer/handle";
 import { automationFor } from "../lib/automation";
+import { closeRoot } from "../lib/close-root";
 import { carryOut } from "../lib/agent";
 import type { Source, ViewState } from "../library/types";
 import css from "../library/viewer.css?inline";
 import workspaceCss from "./workspace.css?inline";
-import { registerProperties } from "../library/styles";
+import { HOST_FONT, registerProperties } from "../library/styles";
 import { yieldPage } from "../lib/yield-page";
 import {
   addTab, allTabs, breakSplit, EMPTY, entryGroups, focusedTab, focusTab, groupId, groupNumber, groupOf, layoutOf, maximize, moveEntry, moveTab,
@@ -50,8 +52,8 @@ import {
 } from "./model";
 import { zoneAt } from "./zones";
 import { WorkspaceChrome } from "./Chrome";
-import { layersFor } from "../state/layers";
-import type { CavitySearchRequest, ChangingRun, LinkState, Question, WorkspaceHost, WorkspaceOptions, WorkspacePane, WorkspaceState } from "./types";
+import { layersFor, savedLayers } from "../state/layers";
+import type { ChangingRun, LinkState, Question, WorkspaceHost, WorkspaceOptions, WorkspacePane, WorkspaceState } from "./types";
 
 /** What the chrome draws a tab from. */
 export interface TabView {
@@ -110,24 +112,6 @@ interface Tab extends TabView {
   source?: Source;
   run?: ChangingRun;
   job?: AbortController;
-}
-
-/**
- * A run whose cell changes, as a pane carries it: a set of whole scenes, one a frame, the first in hand and every
- * other asked of the host when the playhead reaches it. So the left list, the rail and the links step it as they
- * step any run, and nothing of it is drawn at a foot of its own.
- */
-function changingPane(scene: SceneDocument, run: ChangingRun,
-  dress: (frame: SceneDocument, index: number, damping?: number) => SceneDocument): Pick<PaneEntry, "selection" | "member"> {
-  const count = Math.max(1, Math.trunc(run.count));
-  return {
-    selection: {
-      query: "", of: null, value: null, sort: null,
-      items: Array.from({ length: count }, (_, index) => ({ name: "", title: `Frame ${index + 1}`, formula: "", values: {} })),
-      documents: Array.from({ length: count }, (_, index) => (index === 0 ? dress(scene, 0) : null)) as SceneDocument[],
-    },
-    member: (frame, options) => run.scene(frame, options).then((document) => dress(document, frame, options?.cellDamping)),
-  };
 }
 
 interface Closed {
@@ -192,6 +176,7 @@ export interface WorkspaceEngine {
   pane(pane: string): WorkspacePane;
   command(pane: string, method: string, params: Record<string, unknown>): Record<string, unknown> | Promise<Record<string, unknown>>;
   rect(pane: string): DOMRect | null;
+  features: Features;
   inset(left: number): void;
   insetEnd(right: number): void;
   replaceScene(pane: string, scene: SceneDocument): void;
@@ -211,7 +196,10 @@ export function startWorkspace(
   const page: PanesPage = { version: 1, layout: { pane: 0 }, panes: [], workspace: true,
     link: { camera: CAMERA_CHANNELS.filter((channel) => options.link?.[channel] !== false) } };
   const sources: (Source | undefined)[] = [];
+  // Each tab runs them for itself; one added later runs in every tab opened after it too.
+  const features = [...(options.features ?? [])];
   setHtmlBoot({ __CAVITAS_PANES__: page, __CAVITAS_SOURCES__: sources, __CAVITAS_LIBRARY__: true,
+    __CAVITAS_FEATURES__: features, __CAVITAS_TILES__: options.tiles,
     __CAVITAS_WORKER_FACTORY__: options.workerFactory, __CAVITAS_ERROR__: (error: unknown) => emit("error", error) });
   const runtime = windowRuntime();
   if (runtime.boot.__CAVITAS_PANES__ !== page) {
@@ -242,7 +230,7 @@ export function startWorkspace(
   const style = document.createElement("style");
   style.textContent = css.replaceAll(":root", ":host").replaceAll("html:not", ":host:not") +
     ":host{display:block;position:relative;font-family:var(--font-sans);font-size:13px;line-height:1.5;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}\n" +
-    workspaceCss;
+    workspaceCss + HOST_FONT;
   const frame = document.createElement("div");
   frame.className = "ws";
   frame.dataset.glass = options.glass ?? "css";
@@ -444,6 +432,7 @@ export function startWorkspace(
     madePaneScenes().forEach((scene, index) => {
       const pane = named.get(index);
       if (!scene || watching.has(index) || !pane || !tabs.has(pane)) return;
+      startFeatures(scene);
       watching.set(index, [
         usePlayback.of(scene).subscribe((now, before) => { if (now.index !== before.index) emit("frame", { pane, frame: now.index }); }),
         usePicked.of(scene).subscribe((now, before) => { if (now.atoms !== before.atoms) emit("selection", { pane, atoms: now.atoms }); }),
@@ -461,7 +450,7 @@ export function startWorkspace(
   function addPane(tab: Omit<Tab, "index" | "pane" | "frames" | "status">): Tab {
     const index = page.panes.length;
     sources[index] = tab.source;
-    useShell.getState().addPane({ scene: tab.scene, title: tab.title, ...(tab.run ? changingPane(tab.scene, tab.run, dressFor(tab.id)) : {}) });
+    useShell.getState().addPane({ scene: tab.scene, title: tab.title, ...(tab.run ? changingRun(tab.scene, tab.run, dressFor(tab.id, index)) : {}) });
     const pane = `p${naming++}`;
     named.set(index, pane);
     const made: Tab = { ...tab, index, pane, status: "building", frames: paneFrames(page.panes[index]).count };
@@ -493,6 +482,7 @@ export function startWorkspace(
         const began = performance.now();
         const opened = await host.open(path, controller.signal);
         cost.host = performance.now() - began;
+        readRecent();
         Object.assign(cost, opened.ms);
         try {
           controller.signal.throwIfAborted();
@@ -718,7 +708,7 @@ export function startWorkspace(
           Object.assign(tab, loaded, { status: "building" });
           sources[index] = loaded.source;
           Object.assign(page.panes[index], { scene: loaded.scene,
-            ...(loaded.run ? changingPane(loaded.scene, loaded.run, dressFor(loaded.id)) : {}) });
+            ...(loaded.run ? changingRun(loaded.scene, loaded.run, dressFor(loaded.id, tab.index)) : {}) });
           tab.frames = paneFrames(page.panes[index]).count;
           // Publish the rail and the tab's state separately from mounting its scene. React's external-store
           // notifications otherwise join both trees and all their effects into one uninterruptible task.
@@ -757,6 +747,7 @@ export function startWorkspace(
       return opened;
     },
     close: closeTab,
+    features: paneFeatures(features, () => [...watching.keys()].flatMap((index) => madePaneScenes()[index] ?? [])),
     focus(pane) {
       tabNamed(pane);
       model = focusTab(model, pane);
@@ -846,7 +837,7 @@ export function startWorkspace(
           const scene = made();
           return freeze(structuredClone({
             camera: (scene && currentViewerHandle(scene)?.camera()) ?? (scene ? useCamera.of(scene).getState().frame : { angles: [0, 0, 0], offset: [0, 0, 0], zoom: 1 }),
-            ...(scene ? { layers: layersFor(scene).snapshot() } : {}),
+            ...(scene ? { layers: savedLayers(scene) } : {}),
             frame: scene ? frameIndex(scene) : 0,
             settings: scene ? useScene.of(scene).getState().settings : SettingsSchema.parse({ ...tab.scene?.style }),
           })) as Readonly<ViewState>;
@@ -920,11 +911,9 @@ export function startWorkspace(
       stopShell();
       for (const index of [...watching.keys()]) unwatch(index);
       window.removeEventListener("keydown", onKey, true);
-      chromeRoot.unmount();
-      shellRoot.unmount();
+      closeRoot(chromeRoot);
+      closeRoot(shellRoot);
       for (const scene of madePaneScenes()) if (scene) disposeRuntime(scene);
-      provideCavitySearch(null);
-      provideCavityFollow(null);
       disposeRuntime(runtime);
       pageCanvas()?.dispose();
       frame.remove();
@@ -972,93 +961,27 @@ export function startWorkspace(
       });
     },
   };
-  // Find cavities, answered by the host (the Mac app's own Python) for the tab whose pane asks.
-  // What each tab's cavities on screen were searched as, which following them through the frames repeats.
-  const searchedAs = new Map<string, CavitySearchRequest>();
-  // A run whose cell changes, by file: the search its frames' cavities come from, and the track once followed.
-  const followedRuns = new Map<string, { reference: SceneDocument; track: CavityTrackDocument | null; asked: number }>();
-  let following = 0;
-  const tabOfScene = (scene: Runtime) => [...tabs.values()].find((candidate) => madePaneScenes()[candidate.index] === scene);
-  if (host.searchCavities) {
-    const search = host.searchCavities.bind(host);
-    provideCavitySearch(async (request, scene) => {
-      const tab = tabOfScene(scene);
-      if (!tab) return { ok: false, error: "this pane has closed" };
-      const asked: CavitySearchRequest = {
-        path: tab.path,
-        // A run whose cell changes is a set of frames: the member on screen is the frame.
-        frame: request.index ?? usePlayback.of(scene).getState().index,
-        ...(request.minRadius === undefined ? {} : { minRadius: request.minRadius }),
-        ...(request.minSeparation === undefined ? {} : { minSeparation: request.minSeparation }),
-        ...(request.accuracy === undefined ? {} : { accuracy: request.accuracy }),
-      };
-      const answer = await search(tab.id, asked);
-      if (!answer.ok || !answer.fields) return { ok: false, error: answer.error ?? "the search gave nothing back" };
-      searchedAs.set(tab.id, asked);
-      const document = { ...useScene.of(scene).getState().base, ...answer.fields } as SceneDocument;
-      if (tab.run && host.followCavities) {
-        const run = { reference: document, track: null, asked: ++following };
-        followedRuns.set(tab.id, run);
-        void followRun(tab, scene, asked, run);
-      }
-      return { ok: true, document };
-    });
-  }
-
-  /** Each frame of the run a tab opened, dressed with the cavities followed through it (`dressedFrame`). */
-  function dressFor(id: string): (frame: SceneDocument, index: number, damping?: number) => SceneDocument {
-    return (frame, index, damping) => dressedFrame(frame, index, id, followedRuns.get(id),
-      damping === undefined ? undefined : damping <= 1 ? 0 : damping);
-  }
-
-  /**
-   * Follow a run whose cell changes through its frames, 16 at a time, in the search its cavities on screen came from,
-   * then dress the frame on screen with the track; every frame reached afterwards is dressed as it arrives.
-   */
-  async function followRun(tab: Tab, scene: Runtime, asked: CavitySearchRequest,
-    run: { reference: SceneDocument; track: CavityTrackDocument | null; asked: number }): Promise<void> {
-    const follow = host.followCavities!.bind(host);
-    const total = tab.run!.count;
-    const current = () => followedRuns.get(tab.id) === run && tabs.has(tab.pane);
-    const searching = useCavitySearch.of(scene);
-    searching.setState({ following: true, progress: { done: 0, total } });
-    const stop = (error?: string) => {
-      if (current()) searching.setState({ following: false, progress: null });
-      if (error) notifyFailure(error, scene);
+  /** Each frame of the run a tab opened, dressed by the features of the tab's viewer, or before it has one, of another tab on the same file. */
+  function dressFor(id: string, index: number): (frame: SceneDocument, at: number, damping?: number) => SceneDocument {
+    return (frame, at, damping) => {
+      const scenes = madePaneScenes(), other = [...tabs.values()].find((tab) => tab.id === id && scenes[tab.index]);
+      return dressed(scenes[index] ?? (other && scenes[other.index]), frame, at, id, damping);
     };
-    for (let start = 0; start < total; start += 16) {
-      const end = Math.min(total, start + 16);
-      const kept = await follow(tab.id, { ...asked, step: { follow: [start, end] } });
-      if (!current()) return;
-      if (!kept.ok) return stop(kept.error ?? "the frames were not searched");
-      searching.setState({ progress: { done: end, total } });
-    }
-    const linked = await follow(tab.id, { ...asked, step: { track: true } });
-    if (!current()) return;
-    if (!linked.ok || !linked.cavityTrack) return stop(linked.error ?? "the cavities were not followed through the frames");
-    run.track = linked.cavityTrack;
-    const set = selectionOf(scene);
-    if (set) set.documents.forEach((held, index) => {
-      if (held) set.documents[index] = dressedFrame(held, index, tab.id, run, motionDamping(useScene.of(scene).getState().settings));
-    });
-    const cursor = useSelection.of(scene).getState().cursor;
-    const showing = useScene.of(scene).getState();
-    if (showing.base.selectionRun === tab.id) showing.setDocument(dressedFrame(showing.base, cursor, tab.id, run, motionDamping(showing.settings)));
-    stop();
   }
-  // Following those cavities through the run's frames, in the same search (`spec/rendering/cavities.md`).
-  if (host.followCavities) {
-    const follow = host.followCavities.bind(host);
-    provideCavityFollow(async (step, scene) => {
+
+  const tabOfScene = (scene: Runtime) => [...tabs.values()].find((candidate) => madePaneScenes()[candidate.index] === scene);
+  if (host.compute) {
+    const work = host.compute.bind(host);
+    provideCompute((request, scene) => {
       const tab = tabOfScene(scene);
-      const asked = tab ? searchedAs.get(tab.id) : undefined;
-      if (!tab || !asked) return { ok: false, error: "these cavities were not searched in this pane" };
-      return follow(tab.id, { ...asked, step });
+      return tab ? work(tab.id, request) : Promise.reject(new Error("cavitas: this pane has closed"));
     });
   }
   const chromeRoot: Root = createRoot(chrome);
   chromeRoot.render(<WorkspaceChrome controller={controller} />);
-  if (host.recent) void host.recent().then((recent) => store.setState({ recent })).catch((error) => emit("error", error));
+  /** The start page's files, as the host now remembers them: at the start and after each file opened. */
+  const readRecent = (): void => void host.recent?.().then((recent) => store.setState({ recent })).catch((error) => emit("error", error));
+  readRecent();
 
   // ---- keys: CmdOrCtrl, the Workspace's own ------------------------------------------------------------------
 

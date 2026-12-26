@@ -27,6 +27,7 @@ ALIASES = {"state": "viewing --json"}
 LINKS = ("rotation", "pan", "zoom", "playhead")
 #: The app's bundle identifier, which `open -b` starts it by on a Mac.
 BUNDLE = "org.cavitas.desktop"
+#: The skill `cavitas`: its manual, and beside it the pages it sends to for writing a feature.
 MANUAL = Path(__file__).parent / "assets" / "SKILL.md"
 
 
@@ -191,7 +192,8 @@ def _skill(options: argparse.Namespace) -> int:
     base = options.dir if options.dir else home / (".agents" if options.agents else ".claude") / "skills"
     folder = Path(base) / "cavitas"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "SKILL.md").write_text(manual(), encoding="utf-8")
+    for page in MANUAL.parent.glob("*.md"):
+        (folder / page.name).write_bytes(page.read_bytes())
     printed({"installed": str(folder / "SKILL.md")})
     return 0
 

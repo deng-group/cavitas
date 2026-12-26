@@ -1,6 +1,6 @@
 /** The cavity-search notice follows the cavity layer, not the request timer. */
 
-import { cavitySearchNotice } from "../src/state/cavities";
+import { cavitySearchNotice } from "../src/features/cavity/search";
 import { check } from "./harness";
 
 check(

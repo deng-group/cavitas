@@ -13,6 +13,9 @@
 - `Cell`: lattice rows `a b c` in Å, origin in Å, periodic per axis.
 - `Sites`: `symbols` (each element once), `species: u16` indexing it, `cartesian: f64` ×3 row-major, in the source
   file's own order. Site index `i` always means the file's `i`-th site.
+- `Residues`, on `Sites` where the file is a protein's or a nucleic acid's: a row a residue (chain, name, number,
+  insertion code, `HETATM`), each site's residue, atom name, alternate location and B factor as `f32`, and the first and
+  last residue of each recorded helix and strand. Names are listed once and indexed.
 - `Bonds`: `first, second: u32`; `image: i32` ×3, the lattice translation of `second`'s copy relative to `first`; and
   `order: u8`.
 - `FrameSource`: any frame, or any sites of a frame, read without reading the others. Each frame's energy, forces and

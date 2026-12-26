@@ -11,7 +11,10 @@ import type { Plane } from "./cut-plane";
 import type { SurfaceField } from "./gpu/surface-engine";
 import { LAYER_FIELD_FRAGMENT, LAYER_FIELD_VERTEX } from "./layer-field-shader";
 
-interface Prepared { record: VolumeDocument; scalar: Data3DTexture; labels: Data3DTexture; palette: DataTexture; sources: SurfaceField[] }
+interface Prepared { record: VolumeDocument; scalar: Data3DTexture; labels: Data3DTexture; palette: DataTexture; sources: SurfaceField[]; bytes: number }
+/** What the frames a surface was drawn from may hold, in bytes. */
+const KEPT_BYTES = 256 * 2 ** 20;
+const letGo = (p: Prepared): void => { p.scalar.dispose(); p.labels.dispose(); p.palette.dispose(); };
 const common = { extrema: "none", version: 0 } as const;
 function prepare(field: any, matrix: number[][]): Prepared {
   const shape = field.shape as [number, number, number], size: [number, number, number] = [shape[2], shape[1], shape[0]];
@@ -33,9 +36,9 @@ function prepare(field: any, matrix: number[][]): Prepared {
   const record: VolumeDocument = { version: 1, cell: matrix, dot: 1,
     cloud: { points: { dtype: "u16", shape: [0, 3], values: new Uint16Array(0) }, count: 0, source: "engine field", of: null },
     field: { dtype: "f32", shape, values }, grid: shape, origin: shape.map(n => .5 / n),
-    surfaces: [{ fraction: 1, value: Math.fround(field.level), enclosed: 0, positions: empty, normals: empty }] };
+    surfaces: [{ fraction: 1, value: 0, enclosed: 0, positions: empty, normals: empty }] };
   layerFieldRecords.add(record);
-  return { record, scalar, labels, palette: color, sources: [
+  return { record, scalar, labels, palette: color, bytes: values.byteLength + packed.byteLength + colors.byteLength, sources: [
     { ...common, key: values, data: values, size, volume: true, format: "r32float", name: "layer scalar samples" },
     { ...common, key: packed, data: packed, size, volume: true, format: "rg32uint", name: "layer categorical votes" },
     { ...common, key: colors, data: colors, size: [width, height, 1], volume: false, format: "rgba32float", name: "layer field palette" },
@@ -48,42 +51,31 @@ export class LayerField {
   private detachGpu: (() => void) | undefined;
   private key = "";
   private drawing?: DensityDrawing;
+  private readonly corners: Vector3[] = [];
   private readonly geometry = new BufferGeometry();
   constructor() { this.geometry.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); }
-  update(field: any, secondary: any | undefined, across: number, lattice: LatticeDocument, cells: Cell[], origin: number[], plane: Plane | null, color: string, opacity: number): void {
-    const held = (f: any) => { let p = this.prepared.get(f); if (!p) { p = prepare(f, lattice.matrix); this.prepared.set(f, p); } return p; };
-    const a = held(field), b = held(secondary ?? field);
+  update(field: any, secondary: any | undefined, across: number, lattice: LatticeDocument, cells: Cell[], origin: number[], plane: Plane | null, color: string, opacity: number, level: number): void {
+    const held = (f: any) => { const p = this.prepared.get(f) ?? prepare(f, lattice.matrix); this.prepared.delete(f); this.prepared.set(f, p); return p; };
+    const a = held(field), b = held(secondary ?? field), surface = Math.fround(level);
+    this.makeRoom();
+    a.record.surfaces![0].value = surface;
     const layout = JSON.stringify([lattice.matrix, cells, origin, plane]);
     if (layout !== this.key || !this.drawing) {
-      this.clearPasses(); this.key = layout;
-      const corners: Vector3[] = [];
+      // A run whose cell changes keeps its programs and targets: only another number of cells makes them anew.
+      this.detachGpu?.(); this.detachGpu = undefined; this.key = layout;
+      if (this.passes.length !== cells.length + 1) this.clearPasses();
+      this.corners.length = 0;
       for (const cell of cells) for (let i = 0; i < 8; i++) {
         const f = origin.map((v, j) => v + Number(Boolean(i & (1 << j))));
-        corners.push(new Vector3(...[0, 1, 2].map(j => cell.offset[j] + f.reduce((v, x, k) => v + x * lattice.matrix[k][j], 0)) as [number, number, number]));
+        this.corners.push(new Vector3(...[0, 1, 2].map(j => cell.offset[j] + f.reduce((v, x, k) => v + x * lattice.matrix[k][j], 0)) as [number, number, number]));
       }
-      for (const cell of cells) {
-        const material = new ShaderMaterial({ glslVersion: GLSL3, vertexShader: LAYER_FIELD_VERTEX, fragmentShader: LAYER_FIELD_FRAGMENT,
-          transparent: true, depthWrite: false, depthTest: false, blending: CustomBlending,
-          blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor,
-          uniforms: { fieldA: { value: a.scalar }, fieldB: { value: b.scalar }, labelsA: { value: a.labels }, labelsB: { value: b.labels },
-            paletteA: { value: a.palette }, paletteB: { value: b.palette }, inverseProjection: { value: new Matrix4() }, inverseView: { value: new Matrix4() },
-            toView: { value: new Matrix4() }, normalToView: { value: new Matrix3() },
-            toFractional: { value: new Matrix3().set(...lattice.inverse.flat() as [number,number,number,number,number,number,number,number,number]).transpose() },
-            shape: { value: field.shape }, low: { value: origin }, high: { value: origin.map(v => v + 1) }, offset: { value: cell.offset },
-            level: { value: field.level }, across: { value: across }, tint: { value: [1, 0, 0] }, opacity: { value: opacity * cell.opacity }, oit: { value: 1 },
-            cutOn: { value: plane ? 1 : 0 }, cutPlane: { value: plane ? [...plane.normal, plane.normal.reduce((v, n, i) => v + n * plane.point[i], 0)] : [0, 0, 0, 0] },
-            opaqueDepth: { value: null }, hasOpaqueDepth: { value: 0 } } });
-        material.userData.layerField = true;
-        const mesh = new Mesh(this.geometry, material); mesh.frustumCulled = false; mesh.layers.set(VOLUME_LAYER);
-        mesh.onBeforeRender = (_renderer: WebGLRenderer, _scene, camera: Camera) => {
-          material.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
-          material.uniforms.toView.value.copy(mesh.modelViewMatrix);
-          material.uniforms.inverseView.value.copy(mesh.modelViewMatrix).invert();
-          material.uniforms.normalToView.value.getNormalMatrix(mesh.modelViewMatrix).multiply(material.uniforms.toFractional.value.clone().transpose());
-        };
-        this.root.add(mesh); this.passes.push({ mesh, dispose: () => material.dispose() });
-      }
-      const composite = compositeMesh(this.passes.map(p => p.mesh), corners); this.root.add(composite.mesh); this.passes.push(composite);
+      if (!this.passes.length) this.makePasses(cells.length);
+      cells.forEach((cell, at) => {
+        const u = (this.passes[at].mesh.material as ShaderMaterial).uniforms;
+        u.toFractional.value.set(...lattice.inverse.flat() as [number,number,number,number,number,number,number,number,number]).transpose();
+        u.low.value = origin; u.high.value = origin.map(v => v + 1); u.offset.value = cell.offset;
+        u.cutOn.value = plane ? 1 : 0; u.cutPlane.value = plane ? [...plane.normal, plane.normal.reduce((v, n, i) => v + n * plane.point[i], 0)] : [0, 0, 0, 0];
+      });
       this.drawing = { place: { record: a.record, lattice, cells, origin, plane }, mode: "surface", style: { color, opacity, dot: 1 } };
       this.detachGpu = densityAdapter(this.root, this.drawing);
     }
@@ -91,14 +83,47 @@ export class LayerField {
       const u = (pass.mesh.material as ShaderMaterial).uniforms; if (!u.fieldA) continue;
       u.fieldA.value = a.scalar; u.fieldB.value = b.scalar; u.labelsA.value = a.labels; u.labelsB.value = b.labels;
       u.paletteA.value = a.palette; u.paletteB.value = b.palette; u.across.value = across;
-      u.level.value = Math.fround(field.level + across * ((secondary?.level ?? field.level) - field.level));
+      u.shape.value = field.shape; u.level.value = surface;
       u.tint.value = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255);
       u.opacity.value = opacity * (cells[this.passes.indexOf(pass)]?.opacity ?? 1);
     }
     this.drawing!.place.record = a.record; this.drawing!.style = { color, opacity, dot: 1 };
-    this.drawing!.generic = { labels: a.sources[1], palette: a.sources[2], secondary: b.sources[0], labelsTo: b.sources[1], paletteTo: b.sources[2], mix: across,
-      level: Math.fround(field.level + across * ((secondary?.level ?? field.level) - field.level)) };
+    this.drawing!.generic = { labels: a.sources[1], palette: a.sources[2], secondary: b.sources[0], labelsTo: b.sources[1], paletteTo: b.sources[2], mix: across, level: surface };
+  }
+  /** A march a displayed cell, and what lays them over the scene. */
+  private makePasses(cells: number): void {
+    const texture = () => ({ value: null }), matrix = () => ({ value: new Matrix4() });
+    for (let cell = 0; cell < cells; cell++) {
+      const material = new ShaderMaterial({ glslVersion: GLSL3, vertexShader: LAYER_FIELD_VERTEX, fragmentShader: LAYER_FIELD_FRAGMENT,
+        transparent: true, depthWrite: false, depthTest: false, blending: CustomBlending,
+        blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor,
+        uniforms: { fieldA: texture(), fieldB: texture(), labelsA: texture(), labelsB: texture(), paletteA: texture(), paletteB: texture(),
+          inverseProjection: matrix(), inverseView: matrix(), toView: matrix(), normalToView: { value: new Matrix3() }, toFractional: { value: new Matrix3() },
+          shape: { value: null }, low: { value: null }, high: { value: null }, offset: { value: null }, level: { value: 0 }, across: { value: 0 },
+          tint: { value: null }, opacity: { value: 1 }, oit: { value: 1 }, cutOn: { value: 0 }, cutPlane: { value: null }, opaqueDepth: texture(), hasOpaqueDepth: { value: 0 } } });
+      material.userData.layerField = true;
+      const mesh = new Mesh(this.geometry, material); mesh.frustumCulled = false; mesh.layers.set(VOLUME_LAYER);
+      mesh.onBeforeRender = (_renderer: WebGLRenderer, _scene, camera: Camera) => {
+        // Worked out here: three makes the mesh's own `modelViewMatrix` after this hook, so that one is the last draw's.
+        const { inverseProjection, inverseView, toView, normalToView, toFractional } = material.uniforms;
+        inverseProjection.value.copy(camera.projectionMatrixInverse);
+        toView.value.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+        inverseView.value.copy(toView.value).invert();
+        normalToView.value.getNormalMatrix(toView.value).multiply(toFractional.value.clone().transpose());
+      };
+      this.root.add(mesh); this.passes.push({ mesh, dispose: () => material.dispose() });
+    }
+    const composite = compositeMesh(this.passes.map(p => p.mesh), this.corners); this.root.add(composite.mesh); this.passes.push(composite);
+  }
+  /** Let go of the frames drawn longest ago, past `KEPT_BYTES`: they are made again if the playhead comes back. */
+  private makeRoom(): void {
+    let bytes = 0;
+    for (const p of this.prepared.values()) bytes += p.bytes;
+    for (const [field, p] of this.prepared) {
+      if (bytes <= KEPT_BYTES || this.prepared.size <= 2) return;
+      bytes -= p.bytes; this.prepared.delete(field); letGo(p);
+    }
   }
   private clearPasses(): void { this.detachGpu?.(); this.detachGpu = undefined; for (const p of this.passes) p.dispose(); this.passes.length = 0; this.root.clear(); }
-  dispose(): void { this.clearPasses(); this.geometry.dispose(); for (const p of this.prepared.values()) { p.scalar.dispose(); p.labels.dispose(); p.palette.dispose(); } this.prepared.clear(); }
+  dispose(): void { this.clearPasses(); this.geometry.dispose(); for (const p of this.prepared.values()) letGo(p); this.prepared.clear(); }
 }

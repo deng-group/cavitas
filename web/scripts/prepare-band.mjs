@@ -13,7 +13,7 @@
  * because the search that names the guest had left the page holding two copies
  * of the band and the pose went into the one that was not drawn.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const HERE = import.meta.dirname;
@@ -42,6 +42,7 @@ for (let frame = 0; frame < COUNT; frame += 1) {
   });
 }
 
+document.style = { ...document.style, showCavities: true };
 document.frames = {
   count: COUNT,
   sites,
@@ -53,6 +54,12 @@ document.frames = {
   movingFramework: false,
 };
 
+/** Put whole in its place, since suites run side by side and each prepares the page it opens. */
+const put = (path, text) => {
+  writeFileSync(`${path}.${process.pid}`, text, "utf8");
+  renameSync(`${path}.${process.pid}`, path);
+};
+
 if (!bundle.includes("<head>")) {
   throw new Error(`the committed viewer bundle is not an HTML page: ${BUNDLE}`);
 }
@@ -61,6 +68,6 @@ if (!bundle.includes("<head>")) {
 // block, now with the cavities and the guest sitting in one of them.
 const opening = { ...document, cavities: [], guests: [] };
 const script = `<script>window.__CAVITAS_SCENE__=${JSON.stringify(opening)};</script>`;
-writeFileSync(OUTPUT, bundle.replace("<head>", `<head>${script}`), "utf8");
-writeFileSync(ANSWER, JSON.stringify({ ok: true, document, seconds: 0 }), "utf8");
+put(OUTPUT, bundle.replace("<head>", `<head>${script}`));
+put(ANSWER, JSON.stringify({ ok: true, document, seconds: 0 }));
 console.log(`prepared ${OUTPUT} and ${ANSWER}`);

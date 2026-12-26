@@ -2,8 +2,10 @@
 
 import { DetailGroup, Detail, startsOf, DetailContext } from "./detail-context";
 import { preparationOf } from "./prepared-rows";
+import { detailSeen } from "./detail-seen";
 export function detailHandle(ctx: DetailContext) {
 
+  const looking = detailSeen(ctx);
   const handle: Detail = {
     onPlan: null,
     meshes: ctx.meshes,
@@ -68,11 +70,24 @@ export function detailHandle(ctx: DetailContext) {
     },
 
     plan: ctx.plan,
+    seen: looking.seen,
     prepare: ctx.prepare,
     depthRange: ctx.depthRange,
     boxRange: ctx.boxRange,
     get atoms() {
       return ctx.sets.reduce((sum, set) => sum + (set.site ? set.count : 0), 0);
+    },
+    values(reach) {
+      ctx.widened = reach?.largest ?? 1;
+      ctx.buries = !reach || (!reach.fades && reach.smallest >= 1);
+    },
+    second(mesh, second, on) {
+      const set = ctx.sets.find((one) => one.meshes.includes(mesh));
+      if (!set) return;
+      set.meshes = on ? [...set.meshes, second] : set.meshes.filter((one) => one !== second);
+      if (on) ctx.meshes.push(second);
+      else ctx.meshes.splice(ctx.meshes.indexOf(second), 1);
+      second.geometry.setDrawRange(0, mesh.geometry.drawRange.count);
     },
     full(): void {
       if (ctx.lastKey !== "full") ctx.full();
@@ -81,6 +96,7 @@ export function detailHandle(ctx: DetailContext) {
     },
 
     dispose(): void {
+      looking.stop();
       for (const set of ctx.sets) {
         set.list.texture.dispose();
         set.list.texture.image.data = new Float32Array(0);

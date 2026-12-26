@@ -29,7 +29,7 @@ export function residentPyramid(engine: SurfaceEngine, source: SurfaceField, kin
     const resident = engine.field(descriptor);
     if (prepared.residents[at] !== resident) {
       prepared.residents[at] = resident;
-      prepared.levels[at] = { view: resident.view, high: resident.high, low: resident.low, size: descriptor.size, level: at };
+      prepared.levels[at] = { view: resident.view, size: descriptor.size, level: at };
     }
   });
   return prepared.levels[Math.min(level, prepared.levels.length - 1)];

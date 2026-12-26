@@ -16,6 +16,7 @@ import { cellBox, regionDomain } from "./region-domain";
 import { drawnField } from "./region-drawn-field";
 import { regionMaterial } from "./region-material";
 import { fieldTexture } from "./region-textures";
+import { RegionWarp } from "./region-warp";
 import { installRegionDetail } from "./region-detail";
 import { pathWeights } from "../glide";
 import { channels } from "../../lib/color";
@@ -26,7 +27,7 @@ import { REGION_SURFACE_LAYER, RegionOutlinePass, type RegionOutline, type Surfa
 export type { RegionOutline };
 
 /**
- * Cavity regions drawn as one field marched along each pixel's ray (`spec/rendering/cavities.md`).
+ * Mark regions drawn as one field marched along each pixel's ray (`spec/rendering/marks.md`).
  *
  * A frame's regions arrive as a grid of region numbers (`cavitas/studio/document_regions.py`). Each grid is turned,
  * once, into a field: how far each point is inside some region, smoothed over its neighbours, beside the region
@@ -78,8 +79,8 @@ class RegionDraw {
   private own = 1;
   private dimmed = 1;
 
-  constructor(public volume: RegionVolume, values: Partial<SceneUniforms>, skip: SurfaceSlots | null = null) {
-    this.material = regionMaterial(values, volume.matrix, skip);
+  constructor(public volume: RegionVolume, values: Partial<SceneUniforms>, skip: SurfaceSlots | null = null, warp?: RegionWarp) {
+    this.material = regionMaterial(values, volume.matrix, skip, warp);
     const reciprocal = (this.material.uniforms.toFrac.value as {elements:number[]}).elements;
     const spacing = Math.min(...volume.frames.flatMap((frame) => frame
       ? fieldShape(frame.grid).map((n, axis) => 1 / (n * Math.hypot(reciprocal[axis],reciprocal[axis+3],reciprocal[axis+6]))) : []));
@@ -364,6 +365,8 @@ export class RegionStage {
   private readonly listeners = new Set<() => void>();
   /** The outline of every set of regions on screen, one pass for the viewer (`gl/region-outline.ts`). */
   private readonly outline = new RegionOutlinePass();
+  /** How far the framework carried the walls from where they were searched, read by every set on screen. */
+  readonly warp = new RegionWarp();
 
   constructor(private readonly redraw: () => void) {}
 
@@ -399,7 +402,7 @@ export class RegionStage {
       const { target, values: landing } = this.stepping;
       this.stepping = null;
       this.current?.dispose();
-      this.current = this.made(new RegionDraw(target, landing, this.outline.slots));
+      this.current = this.made(new RegionDraw(target, landing, this.outline.slots, this.warp));
       this.current.place(...this.frame);
       this.current.ease(1, 1, now, 0);
     }
@@ -418,7 +421,7 @@ export class RegionStage {
         this.outlined();
       });
     }
-    this.current = volume ? this.made(new RegionDraw(volume, values, this.outline.slots)) : null;
+    this.current = volume ? this.made(new RegionDraw(volume, values, this.outline.slots, this.warp)) : null;
     this.current?.place(...this.frame);
     // While a pass loop holds the display faded, a new set comes in at once: the loop's fade is what reveals it.
     this.current?.ease(0, 1, now, this.dimmed < 1 ? 0 : duration);
@@ -443,7 +446,7 @@ export class RegionStage {
       return;
     }
     const now = performance.now();
-    const moving = this.made(new RegionDraw({ ...volume, frames: [from, to], direct: true }, values, this.outline.slots));
+    const moving = this.made(new RegionDraw({ ...volume, frames: [from, to], direct: true }, values, this.outline.slots, this.warp));
     moving.place(0, 1, 0);
     moving.ease(1, 1, now, 0);
     this.current?.dispose();
@@ -480,7 +483,7 @@ export class RegionStage {
     this.current.place(0, 1, stepping.curve(share));
     if (share < 1) return true;
     this.stepping = null;
-    const landed = this.made(new RegionDraw(stepping.target, stepping.values, this.outline.slots));
+    const landed = this.made(new RegionDraw(stepping.target, stepping.values, this.outline.slots, this.warp));
     landed.place(...this.frame);
     landed.ease(1, 1, now, 0);
     this.current.dispose();
@@ -521,6 +524,7 @@ export class RegionStage {
     this.outline.hook.removeFromParent();
     this.outline.mesh.removeFromParent();
     this.outline.dispose();
+    this.warp.dispose();
   }
 }
 

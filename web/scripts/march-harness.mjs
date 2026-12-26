@@ -33,8 +33,8 @@ export async function harness() {
   return {
     hashes: Object.fromEntries(Object.entries(bundles).map(([arm, kinds]) => [arm,
       Object.fromEntries(Object.entries(kinds).map(([kind, text]) => [kind, hash(text)]))])),
-    async open(arm, { name = 'alf', style = {}, backend = 'webgpu', size = [320, 240], split = false, offline = false, hidden = false, observe = false, boot: extraBoot = {} } = {}) {
-      const document = fixture(name);
+    async open(arm, { name = 'alf', style = {}, backend = 'webgpu', size = [320, 240], split = false, offline = false, hidden = false, observe = false, boot: extraBoot = {}, scene = {}, rest = true } = {}) {
+      const document = { ...fixture(name), ...scene };
       document.style = { ...document.style, panelOpen: false, showChrome: false, showPanelToggle: false,
         showCavities: true, ...style };
       if (hidden) {
@@ -92,10 +92,10 @@ export async function harness() {
         await page.waitForFunction(split
           ? () => window.cavitas?.panes?.filter(p => p?.renderer?.()).length === 2
           : () => window.cavitas?.renderer?.());
-        await page.evaluate(async split => {
+        await page.evaluate(async ({ split, rest }) => {
           const all = split ? window.cavitas.panes.filter(Boolean) : [window.cavitas];
-          await Promise.all(all.map(async a => { await a.ready(); await a.settled(); }));
-        }, split);
+          await Promise.all(all.map(async a => { await a.ready(); if (rest) await a.settled(); }));
+        }, { split, rest });
         if (!offline) await page.waitForFunction(({ backend, split }) =>
           (split ? window.cavitas.panes.filter(Boolean) : [window.cavitas]).every(a => a.renderedBy().backend === backend), { backend, split });
         await logAdapter(page);

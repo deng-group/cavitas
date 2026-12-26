@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Object3D } from "three";
 import { SettingsSchema } from "../src/settings/schema";
 import { motionDamping } from "../src/lib/cell-damping";
-import { cavitiesOnFrame, dressedFrame, smoothedTrack } from "../src/state/cavity-track";
-import { cavityLabelAnchor } from "../src/state/cavity-label-anchor";
-import { CavityBand } from "../src/viewer/cavity-band";
-import { CavityLayer } from "../src/viewer/gl/cavity-layer";
+import { cavitiesOnFrame, dressedFrame, smoothedTrack } from "../src/features/cavity/track";
+import { labelAnchorOf as cavityLabelAnchor } from "../src/features/cavity/track";
+import { CavityBand, CavityLayer } from "./cavity-parts";
 import { drawnCells } from "../src/lib/cells";
 import * as engine from "../src/engine/smoother";
 import type { SceneDocument, CavityTrackDocument } from "../src/types";
@@ -33,7 +32,7 @@ describe("Motion damping controls every followed path", () => {
   it("rebuilds marker and label timelines on a setting change, and off restores raw paths including spikes", () => {
     const layer = new CavityLayer(new Object3D());
     const paths = [settings(10), settings(40), settings(40, false)].map(setting => {
-      layer.update(scene, setting, {}, drawnCells(scene.lattice, setting.repeat, 1), {},
+      layer.show(scene, setting, {}, drawnCells(scene.lattice, setting.repeat, 1), {},
         { now: 0, duration: 0, waiting: false, continuous: true });
       const frames = layer.followed!.frames;
       return xs.map((_, frame) => [frames.frame(frame)[0], frames.frame(frame)[3], frames.frame(frame)[6]]);
@@ -58,7 +57,7 @@ describe("Motion damping controls every followed path", () => {
       const cavity = dressed.cavities[0];
       const layer = new CavityLayer(new Object3D());
       const setting = settings(damping || 10, damping > 0);
-      layer.update(dressed, setting, {}, drawnCells(dressed.lattice, setting.repeat, 1), {},
+      layer.show(dressed, setting, {}, drawnCells(dressed.lattice, setting.repeat, 1), {},
         { now: 0, duration: 0, waiting: false, continuous: false });
       layer.tags[0].center.forEach((value, axis) => expect(value).toBeCloseTo(cavityLabelAnchor(cavity)[axis], 9));
       layer.dispose();
@@ -77,7 +76,7 @@ describe("Motion damping controls every followed path", () => {
     const fit = vi.spyOn(engine, "smoother");
     const layer = new CavityLayer(new Object3D());
     try {
-      layer.update(scene, settings(40), {}, drawnCells(scene.lattice, settings(40).repeat, 1), {},
+      layer.show(scene, settings(40), {}, drawnCells(scene.lattice, settings(40).repeat, 1), {},
         { now: 0, duration: 0, waiting: false, continuous: true });
       const prepared = fit.mock.calls.length;
       for (let frame = 0; frame < 200; frame += 1) {
@@ -102,7 +101,7 @@ describe("Motion damping controls every followed path", () => {
     const layer = new CavityLayer(new Object3D());
     const fit = vi.spyOn(engine, "smoother");
     try {
-      layer.update(empty, settings(40), {}, [], {}, { now: 0, duration: 0, waiting: false, continuous: false });
+      layer.show(empty, settings(40), {}, [], {}, { now: 0, duration: 0, waiting: false, continuous: false });
       for (let i = 0; i < 200; i += 1) layer.place(0, 1, 0.5);
       expect(fit).not.toHaveBeenCalled();
     } finally { fit.mockRestore(); layer.dispose(); }

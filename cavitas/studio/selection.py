@@ -25,6 +25,7 @@ import json
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from ..bondcheck import once_for
 from ..cavity.detection import Cavity
 from ..formula import hill_formula
 from .selection_members import (
@@ -113,6 +114,13 @@ def member_document(
     return _build_web(structure, cavities=found, title=item.title or item.name, **options).document
 
 
+def _number(rows: list[dict[str, Any]]) -> None:
+    """Number the rows of one compound with no names and no values, as the frames of a run are: its formula on every one tells none from another."""
+    if len(rows) > 1 and not any(row["name"] or row["title"] or row["values"] for row in rows) and len({row["formula"] for row in rows if row["formula"]}) < 2:
+        for at, row in enumerate(rows):
+            row.update(title=str(at), formula="")
+
+
 def selection_document(
     selection: Selection,
     *,
@@ -144,29 +152,31 @@ def selection_document(
     budget = _budget(embed)
     documents: list[dict[str, Any] | None] = []
     rows = []
-    for item in selection.items:
-        # The first member is always carried: it is the scene the page opens
-        # on, and a page that opened on nothing would be a page waiting for a
-        # server it may not have.
-        if budget <= 0 and documents:
-            documents.append(None)
-            rows.append(
-                {"name": item.name, "title": item.title, "formula": "", "values": item.values}
+    with once_for(len(selection.items)):
+        for item in selection.items:
+            # The first member is always carried: it is the scene the page opens
+            # on, and a page that opened on nothing would be a page waiting for a
+            # server it may not have.
+            if budget <= 0 and documents:
+                documents.append(None)
+                rows.append(
+                    {"name": item.name, "title": item.title, "formula": "", "values": item.values}
+                )
+                continue
+            document = member_document(
+                item, cavities=cavities, guest=guest, fps=fps, autoplay=autoplay, **options
             )
-            continue
-        document = member_document(
-            item, cavities=cavities, guest=guest, fps=fps, autoplay=autoplay, **options
-        )
-        budget -= len(json.dumps(document, separators=(",", ":")))
-        documents.append(document)
-        rows.append(
-            {
-                "name": item.name,
-                "title": item.title,
-                "formula": _formula(document),
-                "values": item.values,
-            }
-        )
+            budget -= len(json.dumps(document, separators=(",", ":")))
+            documents.append(document)
+            rows.append(
+                {
+                    "name": item.name,
+                    "title": item.title,
+                    "formula": _formula(document),
+                    "values": item.values,
+                }
+            )
+    _number(rows)
     from .periodic_context import prepare_selection
     from .together import link
 
@@ -347,20 +357,14 @@ def pack_selection(
         )
         for at in range(len(frames))
     ]
+    rows = [{"name": item.name, "title": item.title, "formula": formula, "values": item.values} for item, formula in zip(selection.items, formulae)]
+    _number(rows)
     viewer.selection = {
         "query": selection.query,
         "of": selection.of,
         "value": selection.value,
         "sort": selection.sort,
-        "items": [
-            {
-                "name": item.name,
-                "title": item.title,
-                "formula": formulae[at],
-                "values": item.values,
-            }
-            for at, item in enumerate(selection.items)
-        ],
+        "items": rows,
         # Every member is in the page, as a frame. None of them is a document,
         # so there is nothing here for the page to open or to ask for, and
         # `bind_members` is deliberately never called: a request for a member

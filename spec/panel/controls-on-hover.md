@@ -5,15 +5,15 @@
 - **An option hides the viewer's buttons unless the pointer is over the scene, and they fade in and out.** On a board
   of many cards a row of buttons on every card hides the structures. *(user, 2026-11-23: "add a option to hide buttons
   unless hovering, with buttoning having fade animation")*
-- **It is on by default.** *(user, 2026-11-23: "make it default show no button unless hovered")*
+- **It is off by default: the buttons stay shown until asked otherwise.** *(user, 2026-12-21: "make sure its buttons do not fade when not hover as default"; from 2026-11-23 to 2026-12-21 it was on by default, user, 2026-11-23: "make it default show no button unless hovered")*
 - **The fade is smooth, and a panel fades through matte glass.** *(user, 2026-11-26: "the fade in and out is shit. not
   smooth. for the panels, add a strong matt glass that fade in during the overall increase of transparency to make the
   panel fade looks more natural")*
 
 ## Behaviour
 
-- `chromeOnHover` (`chrome_on_hover=` from Python, "Controls on hover" in Scene), on by default; `chrome_on_hover=False`
-  keeps the controls shown. On, the
+- `chromeOnHover` (`chrome_on_hover=` from Python, "Controls on hover" in Scene), off by default; `chrome_on_hover=True`
+  fades the controls. On, the
   buttons and the surfaces that are controls (the panel button, the corner buttons, the strip's controls, the frame
   rail, the widgets, an open list or panel) fade out when the pointer leaves the scene and fade back in when it returns,
   or when one of them takes the keyboard's focus. The caption and the axis key stay: they are about the picture, not

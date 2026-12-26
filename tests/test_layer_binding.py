@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from cavitas.studio.layer_binding import bind
 from cavitas.studio.layers import Layers
+from cavitas.studio.records import SiteRecords
 
 FIXTURE = json.loads((Path(__file__).parents[1] / "web/scripts/layers-schema.fixture.json").read_text())["description"]
 
@@ -55,3 +57,11 @@ def test_atom_ownership_is_atomic():
     layers.remove("a")
     layers.remove("a")
     assert not layers
+
+
+def test_a_layer_is_set_on_a_scene_whose_sites_are_columns():
+    sites = SiteRecords.of(["Al", "O"], np.zeros((2, 3)), np.zeros((2, 3)))
+    layers = Layers(SimpleNamespace(document={"sites": sites}, selection=None, agent=SimpleNamespace(_live_pages=lambda: {})))
+    values = {"engineApi": "0.2.0", "periodicity": "cell", "time": {"mode": "static", "data": {"primitives": [], "atomChannels": [{"target": "opacity", "values": [0.5, 1.0], "range": [0, 1], "output": [0, 1]}]}}}
+    layers.set("a", values)
+    assert list(layers) == ["a"]

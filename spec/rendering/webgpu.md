@@ -22,9 +22,9 @@
 - **Safari draws with WebGL under `auto`** (`browserGpu` in `viewer/gpu/backend-choice.ts`): in Safari and every iOS browser (`navigator.vendor` "Apple Computer, Inc."), whose WebGPU is on by default since Safari 26, cavitas pages crashed the tab again and again ("A problem repeatedly occurred"), so no WebGPU device is opened there for drawing, cavity-region fields or the points path, and each takes its WebGL or CPU fallback. The macOS app's WebKit view (`__TAURI_INTERNALS__` present) is not Safari and keeps WebGPU; `__CAVITAS_RENDERER__ = "webgpu"` asks for it in Safari too. *(user, 2026-12-10: Safari "always say a problem occured repeatily")*
 - **`auto` is WebGPU since 2026-11-27** (`AUTO_USES_WEBGPU` in `viewer/gpu/backend.ts`), for a viewer on its own and
   for a pane of a page's shared canvas alike: WebGL lays the frame and clears the pane's rectangle, WebGPU draws the
-  scene on a canvas over it, at the density the page's canvas draws its panes at (`drawnPixels` in
-  `viewer/gl/density.ts`: the pane's box times `Renderer.paneRatio()`), never at the size of the pane's own canvas,
-  which holds one buffer pixel per CSS pixel and is only what the pane is laid out by. Before 2026-12-10 a split's panes
+  scene on a canvas over it, at the density the page's canvas draws its panes at (`Renderer.drawing()`:
+  the pane's box times `Renderer.paneRatio()`), never at the size of the pane's own canvas, which is only what the pane
+  is laid out by, or where an embedded viewer's picture is presented. Before 2026-12-10 a split's panes
   were drawn that way, at one device pixel per CSS pixel whatever the screen's or the host's density, beside a page
   canvas at two, and looked blurred on a density-2 screen. *(user, 2026-12-10: "the split view cavitas viewer seems to
   be provided too low resolution; give it high enough resolution for the screen")* A viewer on its own clears its WebGL canvas only after a frame WebGL drew or a change of
@@ -59,6 +59,16 @@
   the capsule round its shown stretch (its back faces, untrimmed, by its quad), and a row wholly behind the camera is
   not kept; such a stick is given no quad (`md60.md`). *(user, 2026-11-20:
   "all features enabled at million object level to have a near 60 fps" on "a random pc")*
+- **Culled or whole.** *(user, 2026-12-23: a small framework "is slow"; "performance is important")* Leaving buried rows out
+  has a price paid first: last frame's rows drawn into targets that are kept, a pyramid of the whole picture and a test
+  of every row. A frame pays it only where that saves more than it costs, and is otherwise drawn whole; the picture is
+  the same. What it saves is told without asking the card, from the rows, the area their squares cover, how many are
+  atoms, the pixels an ångström spans and the picture's size (`cullingWorth`, `gpu/cull-worth.ts`): what is buried is what
+  stands deeper than the few layers of squares the eye reaches through, and the face a block of so many atoms shows,
+  over every way it can be turned, is a quarter of its surface
+  ([Cauchy's formula](https://en.wikipedia.org/wiki/Crofton_formula)). A porous framework is a few layers deep and nearly
+  all of it shows; a metal of the same size is many. A frame turns to culling a little past the break-even and back a
+  little short of it, since a change costs a frame its targets.
 - Each row's shape is computed by a shape pass only when the positions, the rows or the uniforms it reads change,
   never because the camera moved; the draws and the culling test read it and apply the camera, the size rule and a
   camera-turned lane themselves. Atoms and bonds drawn whole every frame (not culled, not one layer, not markers:
@@ -93,6 +103,11 @@
   their stencil marks and cuts carry over (three's stencil function, operations, masks and reference), with a stencil
   beside the depth. *(2026-11-29)* The scene's opaque contour is not drawn as meshes: the shared effects stage draws it
   from the opaque depth (`md60.md`, `gpu/screen-effects.ts`); `__CAVITAS_SCREEN_OUTLINE__ = false` keeps the meshes.
+- **A layer's shapes** (`gpu/pieces.ts`, `gpu/shader-pieces.ts`): a quad a piece, its row read by the vertex's number and
+  the shape found in each pixel, with the spans WebGL uses. A shape whose rows are still being sent is left out of the
+  frame, and the atoms are drawn by WebGPU meanwhile (`engine/layers.md`, "Pieces").
+- **What is under a point** (`gpu/number-pass.ts`): the frame's items drawn once more into one pixel, numbers in place of
+  colours, read back; made when it is first asked for (`engine/layers.md`).
 - **Hulls and the cell:** the coordination polyhedra (`surfaceMaterial`, following the played frame) and the cell's
   wire frame or bars (`lineMaterial`), from their own vertex attributes, with three's face culling; their depth is
   written on WebGPU's own scale. *(2026-11-29)* A followed hull read from its sites goes to the card as its distinct
@@ -112,14 +127,22 @@
   canvas (a pane is never wrapped). The cut plane's sheet is a hull and is drawn. The coverage pass is drawn
   (`gpu/coverage.ts`, since 2026-11-20); a mixed site's coverage is refused, as "the coverage pass of mixed sites, or
   of rows with no list". *(2026-10-21; 2026-11-20)*
+- **A vector uniform is read however the material holds it** (`gpu/uniform-vector.ts`): a three.js vector or colour, a
+  list or a typed array. One the material does not have reads as zeros; one that is there and cannot be read stops the
+  draw with an error that names it.
 - **Memory.** Culling keeps each row's verdict for the last two frames as one bit each, and one list buffer per
   culled group: two lists of kept rows used in turn, and the rows kept now and not before. A group's rows live once:
   when the card holds them as they stand the page lets its own copy go, and when WebGL has to draw them (a frame
   WebGPU refuses) they are read back off the card first; a device lost with them builds the scene again, as a lost
-  WebGL context does. A snapshot is the frame WebGPU draws, copied in the task it was drawn in. A tiled picture is
+  WebGL context does. An export WebGL draws checks for the rows in the task it draws in, since a WebGPU frame drawn
+  while it waited lets them go again. A snapshot is the frame WebGPU draws, copied in the task it was drawn in. A tiled picture is
   WebGPU's too: laid once with the size rule measured on the whole picture, then each tile drawn whole at its own size
   with every pixel shaded and placed as in the whole picture (the tile's origin and extent in the frame), so the tiles
-  are the whole picture to the pixel. An export WebGL still draws (WebGPU refused, or lost) gives WebGL's copies of
+  are the whole picture to the pixel. Its passes keep the whole picture's viewport, moved so the tile lies on the target
+  (`gpu/tile-viewport.ts`), so a line crossing the tile's edge is not cut there; a browser that refuses such a viewport,
+  and a picture wider than the card's largest texture, move the vertices onto the tile instead, which can round a
+  line's edge pixel otherwise. With the screen effects on, each tile is drawn with as much of the picture round it as they
+  read, begun where the occlusion's pattern repeats, and only the tile is copied (`gpu/backend-tiles.ts`). An export WebGL still draws (WebGPU refused, or lost) gives WebGL's copies of
   the subject's textures back once it is drawn. `window.cavitas.webGpuBytes()` gives the bytes the drawer holds on the card, by what they hold
   (rows, positions, shapes, culling, colour, depth, pyramid).
 - `window.__CAVITAS_RENDERER__`, read once at boot: `"auto"` (default), `"webgl"`, `"webgpu"`. `"auto"` draws with
@@ -191,9 +214,13 @@
 
 ### Rows going to the card *(2026-11-20)*
 
-- Rows and float positions over a MiB go to the card in pages of a MiB, the queue let drain every 16 MiB, so the
-  browser's staging never holds more than that (`ROWS_DRAIN_BYTES` in `gpu/drawer-resources.ts`).
-- Until a frame's rows are all on the card, WebGL draws that frame once (`rows uploading`); a moving draw after it keeps
+- Rows over a MiB go to the card in pages of a MiB, one texture after another, the queue let drain every 16 MiB, so the
+  browser's staging holds no more than that of them (`ROWS_DRAIN_BYTES` in `gpu/drawer-resources.ts`). The first 16 MiB
+  of rows written since the last frame are ahead of the next one in the queue, and that frame draws them.
+- A frame's float positions are ahead of it too, whatever their size up to the largest scene drawn as meshes (32 MB at
+  2,000,000 atoms): a run carried in the page writes them at every step, and neither waits for them nor goes back to
+  WebGL. The staging of such a run grows to one frame of it, of the several the page holds already.
+- Until larger rows are all on the card, WebGL draws that frame once (`rows uploading`); a moving draw after it keeps
   that picture until the upload lands, and an exact draw (a picture, an export, a check) draws. Drawing every frame
   on WebGL held the card the upload waited on: on a weak card with a density repeat, seconds a frame, and the repeat
   never left WebGL.
@@ -277,11 +304,16 @@ built for it (`viewer/points/`).
   viewer's hooks write (fog band, light, opacity), and the compact source below. `auto` asks for a WebGPU device for
   such a scene alone; `__CAVITAS_RENDERER__ = "webgl"` keeps today's path; `window.__CAVITAS_POINTS__`, read once at
   boot, `false` turns the path off and a number replaces the threshold, for measuring.
-- **Refused by name, to today's path**: no WebGPU adapter; a split pane; a sequence whose frames are not streamed
+- **Refused by name, to today's path**: no WebGPU adapter; a viewer on a canvas its page shares (a split pane, an embedded viewer after the page's first); a sequence whose frames are not streamed
   and packed in the composer's worker (an embedded run); a cut plane on a played run; a repeat past one cell; a still
   scene's periodic context; guests, parts, copies, mixed sites; an outline or guest edge asked for; bonds of order two
   or more; more than 16 elements.
   Each reason is listed in `renderedBy().reason`.
+- **A layer's values on the atoms** (`points/wgsl-values.ts`, `spec/engine/layers.md`): a pixel's word names an
+  element, which cannot say which atom's colour it is, so the splat runs a second time and writes, beside each settled
+  word, the slot that laid it; the resolve colours the pixel by that slot. Sizes and visibility are read by the splat,
+  the quads, the sticks and the hiding grid. What light passes through is drawn as quads and sticks, blended over
+  everything solid in the order of the sites. A scene with no values runs the passes above, unchanged.
 - **The compact source** (`points/source.ts`), read from the columns without a record a site: the cell's sites at
   their own cartesians and, with `completeBondsAcrossFaces`, the atoms that complete the cross bonds (site plus its
   image's offset, each once); each element's radius and colour as `atomRows` gives them; the cross bonds as pairs
@@ -396,6 +428,7 @@ built for it (`viewer/points/`).
 - `web/scripts/gpu-rows.test.mjs`: after WebGPU frames no group's rows are held on the page; a tiled picture equals
   the whole picture to the pixel and leaves the rows on the card; a refused frame and the frame after a lost device are
   each the WebGL page's to the pixel.
+- `web/scripts/uniform-vector.test.ts`: every form a vector uniform is held in, and the error that names one.
 - `web/scripts/gpu-parity.mjs`: culled against unculled WebGPU frames, 0 pixels differ (a difference fails it);
   WebGPU against WebGL on the same scene, within the noise of two rasterizers, and coverage differing on at most 1 %
   of the picture (more fails it).

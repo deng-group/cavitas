@@ -99,8 +99,8 @@ try {
             const start = performance.now();
             api.setPhase(step, step + 1, tick / perStep);
             let timing = null;
-            if (timestamps) timing = await api.webGpuTime(() => viewer.draw(true));
-            else viewer.draw(true);
+            if (timestamps) timing = await api.webGpuTime(() => viewer.draw());
+            else viewer.draw();
             const sent = performance.now();
             if (timing) for (const [pass, ms] of Object.entries({ ...timing.passes, frame: timing.ms })) (passes[pass] ??= []).push(ms);
             else if (gl) gl.finish();

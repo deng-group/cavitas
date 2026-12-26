@@ -23,7 +23,7 @@ import { bootValue, onlyRuntime, paneSlot, type Runtime } from "./runtime";
  * flight abandons it: the answer that arrives is for a row nobody is looking at
  * any more, and drawing it would step the set backwards under the pointer.
  */
-const fetches = paneSlot(() => ({ awaited: 0 }));
+const fetches = paneSlot(() => ({ awaited: 0, asked: "" }));
 
 /** Whether the page's host hands over its members itself (`__CAVITAS_MEMBER__`). */
 export function hostsMembers(runtime: Runtime = onlyRuntime()): boolean {
@@ -42,6 +42,11 @@ export function showMember(index: number, runtime: Runtime = onlyRuntime()): voi
   // the run opened on included: what it hands over is drawn in the damped cell the settings ask for (`lib/cell-damping.ts`),
   // and the frame the page opened on is the file's as read.
   const held = hostsMembers(runtime) ? null : documentAt(index, runtime);
+  const damping = cellDamping(useScene.of(runtime).getState().settings);
+  // A step says so twice, by the press and by the list following its cursor; the answer on its way serves both.
+  const wanted = held ? "" : `${index} ${damping}`;
+  if (wanted && fetch.asked === wanted) return;
+  fetch.asked = wanted;
   fetch.awaited += 1;
   if (held) {
     const scene = useScene.of(runtime).getState();
@@ -56,14 +61,16 @@ export function showMember(index: number, runtime: Runtime = onlyRuntime()): voi
   const asked = fetch.awaited;
   useSelection.of(runtime).getState().setLoading(index);
   // A host's frames are asked for in the damped cell the settings ask for (`lib/cell-damping.ts`).
-  fetchDocument(index, runtime, { cellDamping: cellDamping(useScene.of(runtime).getState().settings) })
+  fetchDocument(index, runtime, { cellDamping: damping })
     .then((document) => {
       if (asked !== fetch.awaited) return;
+      fetch.asked = "";
       useSelection.of(runtime).getState().setLoading(null);
       useScene.of(runtime).getState().setDocument(document);
     })
     .catch((failure: Error) => {
       if (asked !== fetch.awaited) return;
+      fetch.asked = "";
       useSelection.of(runtime).getState().setFailed(index, failure.message);
     });
 }

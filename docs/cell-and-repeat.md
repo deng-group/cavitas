@@ -205,8 +205,11 @@ The stored cell is a box at the corner 0 and follows the same rule as a moved
 one. On a sequence, periodic context also draws, from the first frame to the
 last, every place any frame's crop puts an atom, so the atoms in view do not
 change while it plays; a run whose frames are not all at hand (one document per
-member, or more than 20 million coordinates) is laid out from the box each atom
-travels in over the run instead.
+member, one fetched as it plays, or more than 20 million coordinates) is laid out
+from the box each atom travels in over the run instead. In a run fetched as it
+plays, a molecule or a lone atom that travels a cell or more is drawn on its own
+path and in every drawn cell it passes through, so a guest that diffuses away is
+still seen in the cell.
 
 Moving the box on the Lattice box page (a slider, a drag or Reset) turns
 periodic context off while the page is open, so what is on screen is the atoms

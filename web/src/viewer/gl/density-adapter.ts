@@ -23,10 +23,10 @@ export function densityAdapter(root: Object3D, drawing: DensityDrawing): () => v
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(new Float32Array(9), 3));
   const material = new ShaderMaterial({ transparent: drawing.mode === "surface", depthWrite: false,
-    vertexShader: "void main(){gl_Position=vec4(2.0,2.0,2.0,1.0);}", fragmentShader: "void main(){discard;}" });
+    vertexShader: "void main(){gl_Position=vec4(2.0,2.0,2.0,1.0);}", fragmentShader: "void main(){gl_FragColor=vec4(0.0);}" });
   material.userData.density = drawing;
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false; mesh.renderOrder = 1e9;
   root.add(mesh);
-  return () => { geometry.dispose(); material.dispose(); };
+  return () => { root.remove(mesh); geometry.dispose(); material.dispose(); };
 }

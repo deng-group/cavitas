@@ -1,7 +1,7 @@
 //! Kernel CVC4/CVS2/CVG1/CVW2/CVB1 resources; placement is shared with every transport.
 use super::{
     stream::Stream,
-    wire::{f32s, gzip, header, quantize},
+    wire::{f32s, header, quantize, sent},
 };
 use cavitas_core::{Error, Result};
 use cavitas_geometry::lattice::inverse;
@@ -122,7 +122,7 @@ impl Stream {
         }
         bytes.extend(deltas.iter().map(|v| *v as u8));
         bytes.extend(deltas.iter().map(|v| (v >> 8) as u8));
-        gzip(&bytes, 1, true)
+        sent(bytes, 1, true)
     }
     fn shifts(&self, level: usize, block: usize) -> Result<Vec<u8>> {
         let stride = 1usize
@@ -153,7 +153,7 @@ impl Stream {
                 }
             }
         }
-        gzip(&bytes, 3, false)
+        sent(bytes, 3, false)
     }
     fn gaps(&self, block: usize) -> Result<Vec<u8>> {
         let first = block * 64;
@@ -187,7 +187,7 @@ impl Stream {
             f32s(&mut bytes, std::iter::once(worst));
             before = now;
         }
-        gzip(&bytes, 3, false)
+        sent(bytes, 3, false)
     }
     fn meta(&self, block: usize) -> Result<Vec<[f32; 8]>> {
         let tiles: Vec<_> = (0..self.layout.tiles).collect();

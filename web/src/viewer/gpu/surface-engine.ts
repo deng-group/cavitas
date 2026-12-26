@@ -1,21 +1,15 @@
-import { surfaceBricks } from "./surface-bricks";
-
-/** Borrowed bytes are immutable for a volume; mutable 2-D lookup tables use version. Texture axes are x,y,z. */
+/** Borrowed bytes are immutable for a volume, unless it is `live`; a live volume and the mutable 2-D lookup tables use version. Texture axes are x,y,z. */
 export interface SurfaceField {
   key: object;
   data: Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   format?: "rgba8unorm" | "r32float" | "rg32float" | "rgba32float" | "rg32uint";
   size: readonly [number, number, number];
   volume: boolean;
-  extrema: "scalar" | "curve" | "none";
+  live?: boolean;
   version: number;
   name: string;
 }
-export interface ResidentField {
-  view: GPUTextureView;
-  high: GPUTextureView;
-  low: GPUTextureView;
-}
+export interface ResidentField { view: GPUTextureView }
 export interface SurfaceTarget {
   readonly width: number;
   readonly height: number;
@@ -25,9 +19,8 @@ export interface SurfaceTarget {
 }
 interface FieldHeld extends ResidentField {
   source: SurfaceField;
-  textures: GPUTexture[];
+  texture: GPUTexture;
   bytes: number;
-  brickBytes: number;
 }
 interface TargetHeld extends SurfaceTarget {
   textures: GPUTexture[];
@@ -69,15 +62,15 @@ export class SurfaceEngine {
   field(source: SurfaceField): ResidentField {
     const known = this.fields.get(source.key);
     // Prepared volume descriptors are immutable. Camera-only bindings need no repeated device-limit queries.
-    if (source.volume && known?.source === source) return known;
+    if (source.volume && !source.live && known?.source === source) return known;
     const limit = source.volume ? this.device.limits.maxTextureDimension3D : this.device.limits.maxTextureDimension2D;
     if (source.size.some(n => !Number.isSafeInteger(n) || n < 1 || n > limit)) {
       throw new Error(`Cannot reserve surface field ${source.name}: dimensions exceed texture capacity ${limit}`);
     }
     const floats = source.data instanceof Float32Array;
     const integers = source.data instanceof Uint32Array;
-    if (floats !== (["r32float", "rg32float", "rgba32float"].includes(source.format ?? "")) || integers !== (source.format === "rg32uint") || ((floats || integers) && source.extrema !== "none")) {
-      throw new Error("Surface fields require RGBA8 bytes with optional extrema, or R32F/RG32F values without extrema");
+    if (floats !== (["r32float", "rg32float", "rgba32float"].includes(source.format ?? "")) || integers !== (source.format === "rg32uint") ) {
+      throw new Error("Surface fields require RGBA8 bytes, or R32F/RG32F values");
     }
     const stride = pixelBytes[source.format ?? "rgba8unorm"]!;
     if (source.data.byteLength !== stride * source.size[0] * source.size[1] * source.size[2]) {
@@ -85,32 +78,20 @@ export class SurfaceEngine {
     }
     let held = known;
     if (held && (source.size.some((n, i) => n !== held!.source.size[i]) || source.volume !== held.source.volume || (source.format ?? "rgba8unorm") !== (held.source.format ?? "rgba8unorm"))) {
-      held.textures.forEach(t => t.destroy()); this.fields.delete(source.key); held = undefined;
+      held.texture.destroy(); this.fields.delete(source.key); held = undefined;
     }
-    if (held && (source.volume || source.version === held.source.version)) return held;
+    if (held && ((source.volume && !source.live) || source.version === held.source.version)) return held;
     if (!held) {
       const texture = this.device.createTexture({ label: source.name, size: source.size,
         dimension: source.volume ? "3d" : "2d", format: source.format ?? "rgba8unorm",
         usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-      const view = texture.createView();
-      held = { source, view, high: view, low: view, textures: [texture], bytes: source.data.byteLength, brickBytes: 0 };
+      held = { source, view: texture.createView(), texture, bytes: source.data.byteLength };
       this.fields.set(source.key, held);
     }
     const [width, height] = source.size;
-    this.device.queue.writeTexture({ texture: held.textures[0] }, source.data,
+    this.device.queue.writeTexture({ texture: held.texture }, source.data,
       { bytesPerRow: width * stride, rowsPerImage: height }, source.size);
     this.uploaded += source.data.byteLength;
-    if (source.extrema !== "none") {
-      const curve = source.extrema === "curve";
-      const bricks = surfaceBricks(source.data as Uint8Array, source.size, curve);
-      for (const [which, data] of [["high", bricks.high], ...(curve ? [["low", bricks.low] as const] : [])] as const) {
-        const texture = this.device.createTexture({ label: "surface brick " + which, size: bricks.size, dimension: "3d",
-          format: curve ? "rgba8unorm" : "r8unorm", usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-        this.device.queue.writeTexture({ texture }, data, { bytesPerRow: bricks.size[0] * (curve ? 4 : 1), rowsPerImage: bricks.size[1] }, bricks.size);
-        held.textures.push(texture); held[which] = texture.createView();
-        held.brickBytes += data.byteLength; this.uploaded += data.byteLength;
-      }
-    }
     held.source = source;
     return held;
   }
@@ -209,9 +190,10 @@ export class SurfaceEngine {
   }
 
   retain(fields: ReadonlySet<object>, layers: ReadonlySet<object>): void {
-    for (const [key, held] of this.fields) if (!fields.has(key)) { held.textures.forEach(t => t.destroy()); this.fields.delete(key); }
+    for (const [key, held] of this.fields) if (!fields.has(key)) { held.texture.destroy(); this.fields.delete(key); }
     for (const [key, held] of this.targets) if (!layers.has(key)) { held.textures.forEach(t => t.destroy()); this.targets.delete(key); }
   }
+  release(key: object): void { this.targets.get(key)?.textures.forEach(t => t.destroy()); this.targets.delete(key); }
   resize(): void {
     for (const target of this.targets.values()) target.textures.forEach(t => t.destroy());
     this.targets.clear();
@@ -219,7 +201,7 @@ export class SurfaceEngine {
   held(): Record<string, number> {
     const bytes: Record<string, number> = {};
     const add = (name: string, n: number) => { bytes[name] = (bytes[name] ?? 0) + n; };
-    for (const held of this.fields.values()) { add(held.source.name, held.bytes); add("surface bricks", held.brickBytes); }
+    for (const held of this.fields.values()) add(held.source.name, held.bytes);
     for (const held of this.targets.values()) add(held.name, held.bytes);
     return bytes;
   }

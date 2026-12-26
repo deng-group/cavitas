@@ -138,11 +138,11 @@ export function useViewportAppearance(ctx: ViewportContext) {
         ? hullMeshes(placed, ctx.settings, ctx.cellsRef.current, (symbol) => muted(elementHex(symbol), ctx.settings.saturation))
         : []), ...shapeMeshes(placed)],
       ctx.sharedUniforms(textures, ctx.settings),
-      stageRegions(ctx, viewer, placed),
+      stageRegions(ctx, viewer, placed, ctx.layersOf(placed, ctx.settings)),
     );
     viewer.subject.add(ctx.hullRef.current.root);
     // The far cells' volume carries the polyhedra too.
-    ctx.sceneRef.current?.farCavities(placed, ctx.settings);
+    ctx.drawFar(placed, ctx.settings);
     ctx.requestDraw(viewer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.ready, ctx.polyhedraKey]);
@@ -156,15 +156,15 @@ export function useViewportAppearance(ctx: ViewportContext) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.ready, ctx.volumeKey, ctx.document.volume]);
 
-  // Cavity markers and their badges, rebuilt inside the frame that draws them; the regions take the same per-cavity
-  // changes (hidden, colour, opacity) and the cavity opacity, repainted in place.
+  // The scene layers' marks and their badges, rebuilt inside the frame that draws them; their regions are repainted in place.
   useEffect(() => {
     const viewer = ctx.viewerRef.current;
     if (!ctx.ready || !viewer || !ctx.cellsRef.current.length) return;
-    stageRegions(ctx, viewer, placedDocument(ctx.document, ctx.settings, ctx.runtime));
+    const placed = placedDocument(ctx.document, ctx.settings, ctx.runtime);
+    stageRegions(ctx, viewer, placed, ctx.layersOf(placed, ctx.settings));
     ctx.requestDraw(viewer, { markers: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx.ready, ctx.cavityKeys, ctx.document, ctx.searchFailed]);
+  }, [ctx.ready, ctx.layerKeys, ctx.document]);
 
   // Poses: the guest atoms alone, in every cell that draws a copy of them.
   //

@@ -61,7 +61,7 @@ def off_main(work):
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
-def test_the_round_trip_through_the_verbs(chromium, channel, tmp_path, case, capsys):
+def test_the_round_trip_through_the_verbs(chromium, own_driver, channel, tmp_path, case, capsys):
     from playwright.sync_api import sync_playwright
 
     import cavitas

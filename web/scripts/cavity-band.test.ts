@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Object3D } from "three";
-import { CavityBand, type SlotPlace } from "../src/viewer/cavity-band";
-import { cavitiesOnFrame, searchedFrame } from "../src/state/cavity-track";
-import { CavityLayer } from "../src/viewer/gl/cavity-layer";
+import type { SlotPlace } from "../src/engine/tracked-markers";
+import { CavityBand, CavityLayer } from "./cavity-parts";
+import { cavitiesOnFrame, searchedFrame } from "../src/features/cavity/track";
 import { SettingsSchema } from "../src/settings/schema";
 import { drawnCells } from "../src/lib/cells";
 import type { CavityDocument, SceneDocument, TrackedCavityDocument, Vec3 } from "../src/types";
@@ -186,7 +186,7 @@ describe("a followed sequence's markers", () => {
 
   it("are built once and moved by the frames on the card, not rebuilt or rewritten on each one", () => {
     const layer = new CavityLayer(new Object3D());
-    layer.update(scene, settings, {}, drawnCells(scene.lattice, settings.repeat, 1), {},
+    layer.show(scene, settings, {}, drawnCells(scene.lattice, settings.repeat, 1), {},
       { now: 0, duration: 0, waiting: false, continuous: true });
     layer.place(0, 0, 0);
     const [built] = layer.entries;

@@ -69,6 +69,14 @@ describe("a staged frame sent a slice a present", () => {
     expect(uploads.slice(staged(3, 2, 1, true), 0, 2)).toBe(false);
   });
 
+  it("refuses a points scene's frame, whose own path sends it, and holds nothing for it", () => {
+    const { ctx, uploads } = drawer();
+    const texture = staged(8, 6, 41, true);
+    texture.userData.keepPacked = true;
+    expect(uploads.slice(texture, 0, 6)).toBe(false);
+    expect(ctx.mirrored.size).toBe(0);
+  });
+
   it("is read as current after its swap only under the token it was sent with, and is kept until then", () => {
     const { ctx, uploads } = drawer();
     const texture = staged(4, 2, 9, true);

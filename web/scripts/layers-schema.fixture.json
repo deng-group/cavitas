@@ -1,6 +1,6 @@
 {
   "description": {
-    "engineApi": "0.1.0",
+    "engineApi": "0.2.0",
     "periodicity": "cell",
     "time": {
       "mode": "static",
@@ -28,7 +28,7 @@
     }
   },
   "invalidMutations": [
-    {"label": "future version", "path": ["engineApi"], "value": "0.2.0", "field": "engineApi"},
+    {"label": "future version", "path": ["engineApi"], "value": "0.3.0", "field": "engineApi"},
     {"label": "unknown top-level field", "path": ["renderer"], "value": {}, "field": "renderer"},
     {"label": "unknown primitive field", "path": ["time", "data", "primitives", 1, "raduis"], "value": 0.1, "field": "time.data.primitives.1"},
     {"label": "negative radius", "path": ["time", "data", "primitives", 1, "radius"], "value": -1, "field": "time.data.primitives.1.radius"},

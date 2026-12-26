@@ -5,8 +5,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { gpuLaunch } from "./gpu-browser.mjs";
+import { freePort } from "./free-port.mjs";
 const root = resolve(import.meta.dirname, "../..");
-const port = 9804;
+const [port, framesPort] = [await freePort(), await freePort()];
 const server = spawn("python", ["-u", "-c", `
 from pathlib import Path
 import numpy as np
@@ -14,7 +15,7 @@ from pymatgen.core import Lattice, Structure
 import cavitas
 from cavitas.studio import stream_serving
 from cavitas.studio.serving import LoopbackServer
-stream_serving._server = LoopbackServer({('GET','/frames'): stream_serving.route}, port=9805, prefer=False)
+stream_serving._server = LoopbackServer({('GET','/frames'): stream_serving.route}, port=${framesPort}, prefer=False)
 s = Structure(Lattice.cubic(48), ['Al']*(22**3), np.stack(np.meshgrid(np.arange(22)*2,np.arange(22)*2,np.arange(22)*2),-1).reshape(-1,3), coords_are_cartesian=True)
 x = np.stack([s.cart_coords + [0.03*np.sin(i/10),0,0] for i in range(128)]).astype(np.float32)
 v = cavitas.View(cavitas.Trajectory(s,x,stream=True), cavities=[], bonds=[], fps=30)

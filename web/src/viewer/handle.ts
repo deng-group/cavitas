@@ -1,7 +1,8 @@
+import type { SurfaceMet } from "./field-hit";
 import type { ShownText } from "./live-text";
 import { onlyRuntime, paneSlot, useRuntime, type Runtime } from "../state/runtime";
 import { useEffect, useState } from "react";
-import type { MarkFields, Vec3 } from "../types";
+import type { CellIndex, MarkFields, Vec3 } from "../types";
 import type { Rect } from "./axes-layout";
 import type { GroupLooks } from "./gl/scene";
 import type { Viewer } from "./gl/viewer";
@@ -10,8 +11,7 @@ import type { CameraFrame, CameraHome } from "./frame";
 import type { ScreenshotOptions } from "./screenshot";
 import type { MarkPlan } from "./mark-scene";
 import type { Placed } from "./legend/blocks";
-import type { Omitted } from "./legend/cavities";
-import type { Fitted } from "./legend/legend";
+import type { Fitted, Omitted } from "./legend/legend";
 import type { TargetItem } from "./covering";
 import type { CoveringOptions } from "./covering-live";
 
@@ -26,6 +26,14 @@ import type { CoveringOptions } from "./covering-live";
 export interface ViewerHandle {
   viewer: Viewer;
   host: HTMLElement;
+  /** The atom of a points scene under a point of the canvas, in CSS pixels from its top left; null over none, and for any other scene. */
+  pointsAtom(x: number, y: number): { site: number; image: CellIndex; centre: Vec3; radius: number } | null;
+  /** The nearest level surface of a layer along a line of sight, and how far along it is met; null where none is. */
+  surfaceAt(from: Vec3, ray: readonly number[]): SurfaceMet | null;
+  /** Whether the scene draws each atom once, on its own path, with no copies in the cells around: as points. */
+  drawnOnce(): boolean;
+  /** How large an atom of this site is drawn, in Å. */
+  radiusOf(site: number): number;
   screenshot(options: ScreenshotOptions): Promise<string>;
   preset(preset: CameraPreset): void;
   /** Frame the scene again; `keepCamera` then puts back the turn, pan and zoom it had. */
@@ -42,10 +50,10 @@ export interface ViewerHandle {
    */
   drawnPoints(): readonly Vec3[];
   /**
-   * How far each cavity marker stands from where its own document puts it.
+   * How far each mark of the scene layers stands from its own place.
    *
    * Zero for every marker except during a step between two members, where a
-   * matched cavity slides in from the place the member before put it. Exposed
+   * matched one slides in from the place the member before put it. Exposed
    * for the same reason `drawnPoints` is: the offset lives on a scene graph
    * node and there is nothing on the page to read it off.
    */

@@ -99,15 +99,22 @@ export interface Detail {
   prepare(view: DetailView, signal: AbortSignal): Promise<void>;
   /** Every row drawn as it is, for a picture that must be exact. */
   full(): void;
+  /** Tell `onPlan` what the camera sees, for a frame on screen drawn without a plan (`gl/detail-seen.ts`). */
+  seen?(view: DetailView): void;
   /** The largest and smallest `direction · centre` over every drawn atom. */
   depthRange(dx: number, dy: number, dz: number): { front: number; back: number } | null;
   /** The same from the brick boxes alone: contains `depthRange`, wider by at most a brick, reading no position. */
   boxRange(dx: number, dy: number, dz: number): { front: number; back: number } | null;
+  /** A layer's values draw atoms up to `largest` times their own radius, and may leave some see-through, hidden or smaller, which then hide nothing; null for none. */
+  values(reach: { smallest: number; largest: number; fades: boolean } | null): void;
+  /** Draw every row `mesh` draws with `second` too, a mesh of the same rows, or stop. */
+  second(mesh: Pulled, second: Pulled, on: boolean): void;
   /** How many atom rows the scene draws, which decides who measures the fog. */
   readonly atoms: number;
   /**
    * Told after every plan which site bricks it drew (`LEVEL.FULL` where any
-   * of their periodic images was drawn), or null when it drew everything.
+   * of their periodic images was drawn), or null when it drew everything;
+   * and after `seen`, which it sees.
    */
   onPlan: ((levels: Uint8Array | null) => void) | null;
   dispose(): void;
@@ -147,6 +154,9 @@ export function startsOf(brickOf: Uint32Array, bricks: number): Uint32Array {
 export interface DetailContext {
   prepared?: import("./prepared-geometry").PreparedGeometry;
   releaseGeometry(): void;
+  /** What a brick's reach is multiplied by, and whether its atoms may stand for what is behind them (`Detail.values`). */
+  widened: number;
+  buries: boolean;
   reference: ArrayLike<number>;
   positions: Positions;
   space: Object3D<Object3DEventMap>;

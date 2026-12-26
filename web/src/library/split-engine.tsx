@@ -1,13 +1,15 @@
 import { automationFor } from "../lib/automation";
 import { createRoot } from "react-dom/client";
+import { closeRoot } from "../lib/close-root";
 import { setHtmlBoot } from "../state/html-boot";
-import { createRuntime, disposeRuntime, holdRoot, RuntimeContext, windowRuntime } from "../state/runtime";
+import { createRuntime, disposeRuntime, holdRoot, RuntimeContext, windowRuntime, type Runtime } from "../state/runtime";
 import { hasPieces, loadPieces } from "../document/pieces";
 import type { PanesPage } from "../shell/protocol";
 import type { Handle, Options, Source } from "./types";
 import css from "./viewer.css?inline";
-import { registerProperties } from "./styles";
+import { HOST_FONT, registerProperties } from "./styles";
 import { layersFor } from "../state/layers";
+import { addFeature, removeFeature } from "../feature/registry";
 
 /** A frozen export owns its document's existing shell, with the library's source/lifecycle. */
 export async function startSplit(
@@ -25,7 +27,7 @@ export async function startSplit(
     } finally { disposeRuntime(loader); }
   }
   signal.throwIfAborted();
-  setHtmlBoot({ ...boot, __CAVITAS_LIBRARY__: true, __CAVITAS_WORKER_FACTORY__: options.workerFactory,
+  setHtmlBoot({ ...boot, __CAVITAS_LIBRARY__: true, __CAVITAS_FEATURES__: options.features, __CAVITAS_TILES__: options.tiles, __CAVITAS_WORKER_FACTORY__: options.workerFactory,
     __CAVITAS_ERROR__: (error: unknown) => emit("error", error) });
   const runtime = windowRuntime();
   const shadow = el.shadowRoot ?? el.attachShadow({ mode: "open" });
@@ -33,7 +35,7 @@ export async function startSplit(
   registerProperties(document, css);
   const style = document.createElement("style");
   style.textContent = css.replaceAll(":root", ":host").replaceAll("html:not", ":host:not") +
-    ":host{display:block;position:relative;font-family:var(--font-sans);font-size:13px;line-height:1.5;letter-spacing:-.01em;-webkit-font-smoothing:antialiased} [data-cavitas-root]{position:absolute;inset:0;contain:layout style}";
+    ":host{display:block;position:relative;font-family:var(--font-sans);font-size:13px;line-height:1.5;letter-spacing:-.01em;-webkit-font-smoothing:antialiased} [data-cavitas-root]{position:absolute;inset:0;contain:layout style}" + HOST_FONT;
   const host = document.createElement("div");
   host.dataset.cavitasRoot = "";
   host.tabIndex = 0;
@@ -58,7 +60,12 @@ export async function startSplit(
   });
   const playback = usePlayback.of(runtime);
   const stop = playback.subscribe((now, before) => { if (now.index !== before.index) emit("frame", now.index); });
+  const scenes = async () => { await ready; return madePaneScenes().filter(Boolean) as Runtime[]; };
   return {
+    features: {
+      async add(feature) { for (const scene of await scenes()) await addFeature(scene, feature); },
+      async remove(id) { for (const scene of await scenes()) await removeFeature(scene, id); },
+    },
     layers: {
       async set(id, description) { await ready; const pane = madePaneScenes().find(Boolean); if (!pane) throw Error("layers: expected a mounted pane"); await layersFor(pane).set(id, description); },
       async update(id, patch) { await ready; const pane = madePaneScenes().find(Boolean); if (!pane) throw Error("layers: expected a mounted pane"); await layersFor(pane).update(id, patch); },
@@ -81,7 +88,7 @@ export async function startSplit(
     dispose() {
       if (disposed) return;
       disposed = true;
-      cancelAnimationFrame(tick); stop(); react.unmount();
+      cancelAnimationFrame(tick); stop(); closeRoot(react);
       for (const pane of madePaneScenes()) if (pane) disposeRuntime(pane);
       disposeRuntime(runtime); pageCanvas()?.dispose(); host.remove(); style.remove();
     },

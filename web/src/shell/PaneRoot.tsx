@@ -42,6 +42,8 @@ export function paneScene(index: number): Runtime | null {
       __CAVITAS_SOURCE__: (runtime().boot.__CAVITAS_SOURCES__ as Source[] | undefined)?.[index],
       __CAVITAS_ERROR__: runtime().boot.__CAVITAS_ERROR__,
       __CAVITAS_WORKER_FACTORY__: runtime().boot.__CAVITAS_WORKER_FACTORY__ } : {}),
+    __CAVITAS_FEATURES__: runtime().boot.__CAVITAS_FEATURES__,
+    __CAVITAS_TILES__: runtime().boot.__CAVITAS_TILES__,
     __CAVITAS_SCENE__: pane.scene,
     __CAVITAS_SELECTION__: pane.selection,
     __CAVITAS_MEMBER__: pane.member,

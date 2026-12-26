@@ -1,6 +1,6 @@
 
 
-import type { AxisName, AxisRepeat, CavityOverride, CavityTrackDocument, FramePoses, PartStyleDocument, Pose, SceneDocument, Settings, Vec3 } from "../types";
+import type { AxisName, AxisRepeat, CavityOverride, FramePoses, PartStyleDocument, Pose, SceneDocument, Settings, Vec3 } from "../types";
 import type { CameraFrame } from "../viewer/frame";
 
 import { type Remembered } from "./memory";
@@ -26,10 +26,10 @@ export interface Opening {
 
 /** The panel's subjects, in the order their tabs sit in. */
 export type TabKey = "cavities" | "structure" | "selection" | "summary" | "properties" | "scene" | "interaction" | "export" | "cache" | "cloud"
-  | "settings" | "preferences" | "widgets";
+  | "settings" | "preferences" | "widgets" | "features";
 
-/** Where the panel stands: on its home screen, or inside one of its subjects. */
-export type PanelPlace = "home" | TabKey;
+/** Where the panel stands: on its home screen, inside one of its subjects, on a feature's page or on the plain layers'. */
+export type PanelPlace = "home" | TabKey | "layers" | `feature:${string}`;
 
 export interface SceneState {
   document: SceneDocument;
@@ -131,15 +131,12 @@ export interface SceneState {
   setTitle(title: string): void;
   /** Open a different structure in the same window. See `state/selection.ts`. */
   setDocument(document: SceneDocument): void;
-  /** Take a sequence's cavities followed through its frames; see `state/cavity-track.ts`. */
-  adoptTrack(track: CavityTrackDocument | null): void;
   /** Group the cavities at a different tolerance. See `state/grouping.ts`. */
   setRung(place: number): void;
   setTab(tab: PanelPlace): void;
   /** Change one axis's repeat; `shift` whole cells move the lattice box along that axis in the same write (an edge drag that takes away the cell under study). */
   setRepeat(axis: AxisName, values: Partial<AxisRepeat>, shift?: number): void;
   setOverride(label: string, values: CavityOverride): void;
-  setOverrides(labels: readonly string[], values: CavityOverride): void;
   clearOverride(label: string): void;
   setPose(label: string, values: Partial<Pose>): void;
   resetPose(label: string): void;
@@ -149,7 +146,7 @@ export interface SceneState {
   /** Put one guest back where every frame had it. */
   resetPoseEverywhere(label: string): void;
   /** Turn the panel into one cavity's page. */
-  openCavity(label: string): void;
+  openItem(name: string): void;
   openBox(): void;
   leaveBox(): void;
   /** Start editing the scene's widgets: the panel shuts, remembering whether it and the list (`strip`) were open. */
@@ -162,8 +159,8 @@ export interface SceneState {
   /** Open the Cut plane page, putting in (0 0 1) at 0 Å when there is no cut. */
   openCut(): void;
   leaveCut(): void;
-  /** Go back from a cavity's page to the tab it was opened from. */
-  leaveCavity(): void;
+  /** Go back from a thing's own page to the tab it was opened from. */
+  closeItem(): void;
   setFileName(name: string): void;
   resetSettings(): void;
 }

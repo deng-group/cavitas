@@ -130,7 +130,7 @@ others, and play in any of them, or on the control page, plays all. The control 
 rate, turns every card home or down a, b or c, and bonds or frees each of rotation, pan, zoom and the playhead.
 `link=("rotation", "playhead")` shares only those. A shorter run holds its last frame. Two boards on one server keep
 apart with `link_scope="board-7"`, or with `?link_scope=board-7` added to each card's address. A view's
-buttons stay out of sight until the pointer is over it, fading in and out; `chrome_on_hover=False` keeps them shown.
+buttons stay shown; `chrome_on_hover=True` keeps them out of sight until the pointer is over it, fading in and out.
 
 ## A kernel on another machine
 

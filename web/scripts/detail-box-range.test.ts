@@ -67,6 +67,16 @@ it("finds by brick groups the very range every brick gave, under a still frame, 
   }
 });
 
+it("finds the range of a repeat, whose every cell holds the same bricks, from one cell's boxes", () => {
+  const ctx = contextOf(60, [-0.0625, 0.5625, 0.5625, -0.0625]);
+  const cell = ctx.brickSite.map((site, at) => ({ site, atoms: ctx.brickAtoms[at] })).filter((_, at) => ctx.brickOffset[at] === 0);
+  const offsets = Array.from({ length: 1000 }, (_, at): [number, number, number] => [at % 10 * 300.1, Math.floor(at / 10) % 10 * -299.7, Math.floor(at / 100) * 301.3]);
+  const every = offsets.flatMap((_, offset) => cell.map((brick) => ({ ...brick, offset })));
+  Object.assign(ctx, { offsets, brickSite: every.map(({ site }) => site), brickAtoms: every.map(({ atoms }) => atoms), brickOffset: every.map(({ offset }) => offset) });
+  const boxRange = boxRangeFor(ctx);
+  for (const d of [[0.3, -0.5, 0.7], [1, 0, 0], [-0.6, 0.6, -0.52], [0, 0, -1]]) expect(boxRange(d[0], d[1], d[2])).toEqual(everyBrick(ctx, d));
+});
+
 it("boxes a frame's groups once as it moves between slots, and finds the same range as every brick", () => {
   const weights = [-0.0625, 0.5625, 0.5625, -0.0625];
   const ctx = contextOf(3000, weights);

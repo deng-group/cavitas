@@ -6,6 +6,7 @@
 import type { Camera, Matrix4 } from "three";
 import { htmlBoot } from "../../state/html-boot";
 import type { FrameView, Item } from "./drawer-context";
+import { MAX_PIXELS } from "../outline";
 
 /** The effects a frame applies over its opaque picture. */
 export interface ScreenEffects {
@@ -43,8 +44,10 @@ export const AO_RADIUS = 2.5;
 export const AO_POWER = 2;
 /** The farthest a horizon is searched, in drawn pixels, whatever the zoom: the stage's cost bound per pixel. */
 export const AO_MAX_PIXELS = 48;
-/** The widest the outline's search reaches, in pixels: the contour is capped at 2.5 (`viewer/outline.ts`). */
+/** The widest the outline's search reaches at one pixel to a CSS pixel: the contour is capped at 2.5 CSS pixels (`viewer/outline.ts`). */
 export const RING_MAX_PIXELS = 3;
+/** The occlusion's pattern and the blocks its denoising stays within, in drawn pixels: a tile begun on a multiple of it repeats the whole picture's. */
+export const AO_BLOCK = 16;
 
 /** `window.__CAVITAS_SCREEN_OUTLINE__ = false`, read once at boot, keeps the contour as widened meshes: for checks. */
 const SCREEN_OUTLINE = htmlBoot("__CAVITAS_SCREEN_OUTLINE__") !== false;
@@ -102,10 +105,21 @@ export function lensOf(projection: Matrix4, width: number, height: number): { ne
   return { near, far, perspective, onePixel: Math.max(2 / width / e[0], 2 / height / e[5]) };
 }
 
-/** The outline's search reach in whole pixels: its width at the nearest the camera can see, 1 to `RING_MAX_PIXELS`. */
-export function ringReach(width: number, lens: { near: number; perspective: boolean; onePixel: number }): number {
+/** The outline's search reach in whole pixels: its width at the nearest the camera can see, from 1 to `RING_MAX_PIXELS` or what the contour's cap spans at `density` pixels to a CSS pixel. */
+export function ringReach(width: number, lens: { near: number; perspective: boolean; onePixel: number }, density = 1): number {
   const nearest = lens.onePixel * (lens.perspective ? Math.max(lens.near, 1e-6) : 1);
-  return Math.max(1, Math.min(RING_MAX_PIXELS, Math.ceil(width / nearest)));
+  return Math.max(1, Math.min(Math.max(RING_MAX_PIXELS, Math.ceil(MAX_PIXELS * density)), Math.ceil(width / nearest)));
+}
+
+/** The pixels of a picture to a CSS pixel of the page, which the contour's search follows; a frame on screen keeps to `RING_MAX_PIXELS`, as the search's cost grows with the square of its reach. */
+const densityOf = (view: FrameView): number => (view.cssHeight && !view.progressive ? view.height / view.cssHeight : 1);
+
+/** How far round a pixel the stage reads the depth, in pixels: what a tile is drawn with beyond its own edge (`gpu/backend-tiles.ts`). */
+export function effectsReach(view: FrameView): number {
+  if (!view.effects) return 0;
+  const ring = view.effects.outline ? ringReach(view.effects.outline.width, lensOf(view.projection, view.width, view.height), densityOf(view)) + 1 : 0;
+  // The farthest step and the pixel its rounding adds, from any pixel of the block the denoising takes in, and the next block's first, which the upsampling reads.
+  return Math.max(ring, view.effects.ambientOcclusion ? AO_MAX_PIXELS + 1 + AO_BLOCK + 2 : 0);
 }
 
 /**
@@ -122,6 +136,6 @@ export function effectsWords(view: FrameView, effects: ScreenEffects, drawn: rea
   words.set([...(effects.outline?.ink ?? [0, 0, 0]).slice(0, 3), effects.outline?.width ?? 0], 16);
   words.set([...effects.fog.colour.slice(0, 3), effects.fog.level], 20);
   words.set([effects.fog.near, effects.fog.far, effects.ambientOcclusion ? AO_RADIUS : 0, AO_POWER], 24);
-  words.set([budget.aoSlices, budget.aoSteps, AO_MAX_PIXELS, effects.outline ? ringReach(effects.outline.width, lens) : 0], 28);
+  words.set([budget.aoSlices, budget.aoSteps, AO_MAX_PIXELS, effects.outline ? ringReach(effects.outline.width, lens, densityOf(view)) : 0], 28);
   return words;
 }

@@ -1,5 +1,5 @@
 import { densityRect, type DensityRect } from "./density-rect";
-import { densityDepth } from "./shader-density-depth";
+import { DensityPipelines } from "./density-pipelines";
 import { densityState, nearOnly, sameDensityState } from "./density-state";
 import { densityDetail } from "./density-detail";
 import { densityBlocks } from "./density-blocks";
@@ -8,15 +8,15 @@ import type { DensityDrawing } from "../gl/density-adapter";
 import { channels } from "../../lib/color";
 import { densityBounds, levelRank, windowSpan } from "../volume";
 import { SurfaceEngine, type ResidentField, type SurfaceProgram, type SurfaceTarget } from "./surface-engine";
-import { DENSITY_PRODUCER, DENSITY_COMPOSITE } from "./shader-density";
+import { DENSITY_PRODUCER } from "./shader-density";
 import { LAYER_FIELD_PRODUCER } from "./shader-layer-field";
 import { FarVolume } from "./far-volume";
 import { htmlBoot } from "../../state/html-boot";
-import { SAMPLES, drawnSize, type DrawerContext, type FrameView, type Item } from "./drawer-context";
+import { drawnSize, type DrawerContext, type FrameView, type Item } from "./drawer-context";
 
+/** A surface marched whole: its sums, their rectangle and the frame size it was drawn at. */
+interface Finished { key: object; sums: SurfaceTarget; rect: DensityRect; width: number; height: number }
 interface Draw { uniform: GPUBuffer; producer: GPUBindGroup; key: object; offset: number; target?: SurfaceTarget; strength: number; program?: SurfaceProgram }
-const blend: GPUBlendState = { color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
-  alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" } };
 
 /** Density adapter: raw scalar residency, all-crossing weighted OIT and camera-facing hit outlines. */
 /** The card time a frame marching a band aims at, ms (a frame at 60 a second), and how many bands the first guess cuts a march into. */
@@ -38,14 +38,8 @@ const SLOW_BAND = 4;
  */
 const SLOW_MARCH_MS = 500;
 const FEWEST_ALONE = 4;
-/** The scene kept, laid again under a band drawn alone. */
-const KEPT_SCENE = /* wgsl */ `
-@group(0) @binding(0) var scene: texture_2d<f32>;
-@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
- let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
-}
-@fragment fn copy(@builtin(position) at: vec4f) -> @location(0) vec4f { return textureLoad(scene, vec2i(at.xy), 0); }
-`;
+/** A scene that changed less than this many ms ago is moving: its surfaces are marched whole in each frame. */
+const MOVING_MS = 250;
 /** The share of the far medium's extinction a slow card's march lays in, matched by mean colour to the whole march's picture. */
 const MEDIUM_IN_MARCH = 0.35;
 
@@ -56,12 +50,9 @@ export class DensitySurfaces {
   private readonly program: SurfaceProgram;
   private layerProgram?: SurfaceProgram;
   private readonly contourProgram: SurfaceProgram;
-  /** The opaque-depth copy, by the samples a pixel of the frame it is drawn in. */
-  private readonly depthBySamples = new Map<number, { layout: GPUBindGroupLayout; pipeline: GPURenderPipeline }>();
-  private readonly outlines = new Map<string, GPURenderPipeline>();
-  private readonly composites = new Map<string, GPURenderPipeline>();
-  private readonly consumerModule: GPUShaderModule;
+  private readonly pipelines: DensityPipelines;
   private readonly cropUniform: GPUBuffer;
+  private readonly lastUniform: GPUBuffer;
   private rect: DensityRect = [0, 0, 1, 1];
   private readonly draws: Draw[] = [];
   private active: Draw[] = [];
@@ -72,8 +63,20 @@ export class DensitySurfaces {
   private sums!: SurfaceTarget;
   private readonly opaqueKey = {};
   private state: unknown[] | null = null;
+  private drawn: unknown[] | null = null;
   private reuse = false;
-  private readonly sumsKey = {};
+  /** The sums are written into these by turns while a finished surface stands under the next (`under`). */
+  private readonly sumsKeys = [{}, {}];
+  private turn = 0;
+  private sumsKey = this.sumsKeys[0];
+  /** The last surface finished for the screen, and, while the next is marched in bands, the one its rows to come show. */
+  private last: Finished | null = null;
+  private under: Finished | null = null;
+  /** Whether a surface was ever finished on this screen, and whether the march held is for it. */
+  private shown = false;
+  private forScreen = true;
+  private changedAt = -Infinity;
+  private share = 1;
   /**
    * A frame on screen at full size marches its density in bands of rows, one a frame, each sized so its frame takes
    * about `BAND_MS` on the card, so a heavy density does not hold the card for one long frame: the picture fills in over a
@@ -103,7 +106,6 @@ export class DensitySurfaces {
    */
   private keep: GPUTexture | null = null;
   private kept = false;
-  private keepCopy: { layout: GPUBindGroupLayout; pipeline: GPURenderPipeline } | null = null;
   private onScreen = false;
   private refining = false;
   private bandAlone = false;
@@ -111,6 +113,8 @@ export class DensitySurfaces {
   /** Counts the marches begun: a band asked for by a march since given up (a motion begun) asks for no frame. */
   private marches = 0;
   private readonly roughKey = {};
+  /** Whether the march held is a rough one, which `refining` follows on screen and a picture marches again whole. */
+  private laidRough = false;
   private rough: SurfaceTarget | null = null;
 
   constructor(private readonly ctx: DrawerContext) {
@@ -131,40 +135,33 @@ export class DensitySurfaces {
     ] });
     this.program = { code: DENSITY_PRODUCER, layout: this.producerLayout, labels: false };
     this.contourProgram = { ...this.program, constants: { FIRST_HIT: 1 } };
-    const module = d.createShaderModule({ code: DENSITY_COMPOSITE });
-    this.consumerModule = module;
+    this.pipelines = new DensityPipelines(d, this.ctx.format, this.consumerLayout);
     this.cropUniform = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  }
-
-  /** The opaque depth's copy for a frame of `SAMPLES` a pixel. */
-  private depthCopy(): { layout: GPUBindGroupLayout; pipeline: GPURenderPipeline } {
-    let made = this.depthBySamples.get(SAMPLES);
-    if (!made) {
-      const d = this.ctx.device;
-      const layout = d.createBindGroupLayout({ entries: [
-        { binding: 0, visibility: 2, texture: { sampleType: "depth", multisampled: SAMPLES > 1 } },
-        { binding: 1, visibility: 2, buffer: {} },
-      ] });
-      const module = d.createShaderModule({ code: densityDepth(SAMPLES) });
-      made = { layout, pipeline: d.createRenderPipeline({ layout: d.createPipelineLayout({ bindGroupLayouts: [layout] }),
-        vertex: { module, entryPoint: "vertex" }, fragment: { module, entryPoint: "copy", targets: [{ format: "r32float" }] } }) };
-      this.depthBySamples.set(SAMPLES, made);
-    }
-    return made;
+    this.lastUniform = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
   prepare(items: readonly Item[], view: FrameView, again = false): void {
     const state = densityState(this.ctx, items, view);
     const changed = !sameDensityState(this.state, state); this.state = state;
-    if (changed) { this.refining = false; this.kept = false; }
+    const share = view.share ?? 1, now = performance.now();
+    // The frame that brings a motion drawn smaller to rest is a resting one, whenever it comes.
+    const rests = this.share < 1 && share >= 1, moving = now - this.changedAt < MOVING_MS && !rests;
+    // What is drawn has changed, not only where it is seen from: its surface and its atoms are shown in one frame.
+    let content = false;
+    if (changed) {
+      const drawn = densityState(this.ctx, items, view, false);
+      content = !rests && !sameDensityState(this.drawn, drawn); this.drawn = drawn;
+      this.refining = false; this.kept = false;
+    }
+    if (changed && view.progressive) { this.changedAt = now; this.share = share; }
     const same = !changed && !again;
     const height = Math.max(1, this.rect[3]);
     if (same && this.done >= height) {
-      if (this.slow && this.onScreen && this.kept && !this.refining && view.progressive) { this.refining = true; this.prepare(items, view, true); return; }
-      this.reuse = true; return;
+      if (this.laidRough && view.progressive) { this.refining = true; this.prepare(items, view, true); return; }
+      if (!this.laidRough) { this.reuse = true; return; }
     }
     this.reuse = false;
-    if (same) {
+    if (same && !this.laidRough) {
       // A picture asked for mid-march finishes it in this frame.
       this.banding &&= Boolean(view.progressive);
       // The next band of the same march: a band height that would take about BAND_MS, from the last band's time.
@@ -195,8 +192,13 @@ export class DensitySurfaces {
     // A slow card's rough march is laid whole: with far cells read from the medium it is cheap.
     const onScreen = Boolean(view.progressive) && (view.share ?? 1) >= 1;
     this.onScreen = onScreen;
-    const roughly = this.slow && onScreen && !this.refining;
-    this.banding = onScreen && !roughly;
+    const roughly = this.laidRough = this.slow && onScreen && !this.refining && this.ctx.samples > 1;
+    // A surface on screen never goes out for the next one: a moving or changed scene's is marched whole, and one seen from elsewhere comes in over the last.
+    const finished = this.last ?? this.under;
+    this.banding = onScreen && !roughly && (again || !moving && (finished ? !content : !this.shown));
+    this.under = this.banding && !this.refining ? finished : null;
+    if (this.under && this.under === this.last) this.turn = 1 - this.turn;
+    this.last = null; this.forScreen = Boolean(view.progressive);
     this.done = 0; this.marches += 1;
     this.bandMs = null; this.bandsTimed = 0; this.finestBands = 0; this.finestMs = Infinity; this.slowBands = 0;
     const entries = items.filter(item => item.kind === "density").map(item => ({ item, detail: densityDetail(item, view) }));
@@ -209,9 +211,10 @@ export class DensitySurfaces {
     this.rows = !this.banding ? Math.max(1, this.rect[3]) : this.refining ? 2 * FEWEST_ALONE : Math.max(16, Math.ceil(this.rect[3] / FIRST_BANDS));
     const cropWidth = Math.max(1, this.rect[2]), cropHeight = Math.max(1, this.rect[3]);
     this.ctx.device.queue.writeBuffer(this.cropUniform, 0, new Float32Array(this.rect));
-    const fields = new Set<object>(), layers = new Set<object>([this.opaqueKey, this.sumsKey, ...(this.slow ? [this.roughKey] : [])]);
+    const sumsKey = this.sumsKey = roughly ? this.roughKey : this.sumsKeys[this.turn];
+    const fields = new Set<object>(), layers = new Set<object>([this.opaqueKey, sumsKey, ...(this.under ? [this.under.key] : []), ...(this.slow ? [this.roughKey] : [])]);
     this.opaque = this.engine.target(this.opaqueKey, cropWidth, cropHeight, ["r32float"], "density opaque depth");
-    this.sums = this.engine.target(roughly ? this.roughKey : this.sumsKey, cropWidth, cropHeight, ["rgba16float", "rgba16float"], "density accumulation");
+    this.sums = this.engine.target(sumsKey, cropWidth, cropHeight, ["rgba16float", "rgba16float"], "density accumulation");
     this.rough = this.refining ? this.engine.target(this.roughKey, cropWidth, cropHeight, ["rgba16float", "rgba16float"], "density accumulation") : null;
     this.active = [];
     for (const { item, detail } of entries) {
@@ -307,7 +310,7 @@ export class DensitySurfaces {
     const pass = encoder.beginRenderPass({ colorAttachments: this.opaque.attachments, timestampWrites: this.ctx.stampsFor("density-depth") });
     pass.setViewport(0, 0, Math.max(1, this.rect[2]), Math.max(1, this.rect[3]), 0, 1);
     pass.setScissorRect(0, 0, Math.max(1, this.rect[2]), Math.max(1, this.rect[3]));
-    const copy = this.depthCopy();
+    const copy = this.pipelines.depthCopy(this.ctx.samples);
     pass.setPipeline(copy.pipeline);
     pass.setBindGroup(0, this.ctx.device.createBindGroup({ layout: copy.layout,
       entries: [{ binding: 0, resource: depth.createView({ aspect: "depth-only" }) }, { binding: 1, resource: { buffer: this.cropUniform } }] }));
@@ -334,22 +337,17 @@ export class DensitySurfaces {
     if (width <= 0 || height <= 0) return;
     pass.setScissorRect(x, y, width, height);
     for (const draw of this.active) {
-      const key = depthFormat + "/" + (draw.strength >= 1) + "/" + SAMPLES;
-      let pipeline = this.outlines.get(key);
-      if (!pipeline) {
-        const module = this.consumerModule;
-        pipeline = this.ctx.device.createRenderPipeline({
-          layout: this.ctx.device.createPipelineLayout({ bindGroupLayouts: [this.consumerLayout] }),
-          vertex: { module, entryPoint: "vertex" }, fragment: { module, entryPoint: "outline", targets: [{ format: this.ctx.format, blend }] },
-          multisample: { count: SAMPLES }, depthStencil: { format: depthFormat, depthCompare: "less-equal", depthWriteEnabled: draw.strength >= 1 },
-        });
-        this.outlines.set(key, pipeline!);
-      }
-      pass.setPipeline(pipeline!);
+      pass.setPipeline(this.pipelines.outline(depthFormat, draw.strength >= 1, this.ctx.samples));
       pass.setBindGroup(0, this.ctx.device.createBindGroup({ layout: this.consumerLayout, entries: [...this.common(draw),
         { binding: 3, resource: draw.target!.views[0] }, { binding: 4, resource: draw.target!.views[1] }, { binding: 5, resource: this.opaque.views[0] }] }), [draw.offset]);
       pass.draw(3);
     }
+  }
+
+  /** The pipelines a frame at the samples being encoded would make, and no march: a scene's first drag finds them (`gpu/backend.ts`). */
+  warm(depthFormat: GPUTextureFormat): void {
+    if (this.isContour) for (const draw of this.active) this.pipelines.outline(depthFormat, draw.strength >= 1, this.ctx.samples);
+    else { this.pipelines.depthCopy(this.ctx.samples); this.pipelines.composite(undefined, this.ctx.samples); }
   }
 
   /** The next band of the march, or the whole of what is left, into the sums; the frame after it asked for. */
@@ -365,20 +363,25 @@ export class DensitySurfaces {
         index === 0 && from === 0, stamps, [from, to]);
     });
     this.done = to;
+    if (to >= height && this.forScreen) {
+      this.last = { key: this.sumsKey, sums: this.sums, rect: this.rect, width: this.width, height: this.height };
+      if (this.under) this.engine.release(this.under.key);
+      this.shown = true; this.under = null;
+    }
     if (this.banding && to < height) this.nextBand(to - from, alone);
-    else if (this.slow && this.onScreen && !this.refining && this.kept) this.aloneAfter(this.marches);
+    else if (this.laidRough) this.aloneAfter(this.marches);
   }
 
   finish(encoder: GPUCommandEncoder, colour: GPUTexture, resolve: GPUTextureView): void {
     if (this.isContour) return;
-    if (!this.reuse && this.onScreen && SAMPLES > 1) {
+    if (!this.reuse && this.onScreen && this.ctx.samples > 1) {
       const pass = encoder.beginRenderPass({ label: "density kept scene", colorAttachments: [
         { view: colour.createView(), resolveTarget: this.keepFor().createView(), loadOp: "load", storeOp: "store" }] });
       pass.end();
       this.kept = true;
     }
     if (!this.reuse) this.march(encoder, false);
-    const pass = encoder.beginRenderPass({ label: "density overlay", timestampWrites: this.ctx.stampsFor("density-overlay"), colorAttachments: [SAMPLES === 1
+    const pass = encoder.beginRenderPass({ label: "density overlay", timestampWrites: this.ctx.stampsFor("density-overlay"), colorAttachments: [this.ctx.samples === 1
       ? { view: resolve, loadOp: "load", storeOp: "store" }
       : { view: colour.createView(), resolveTarget: resolve, loadOp: "load", storeOp: "discard" }] });
     this.compositeInto(pass);
@@ -395,7 +398,7 @@ export class DensitySurfaces {
     this.march(encoder, true);
     const pass = encoder.beginRenderPass({ label: "density over kept scene", timestampWrites: this.ctx.stampsFor("density-overlay"),
       colorAttachments: [{ view: resolve, loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }] });
-    const copy = this.keptCopy();
+    const copy = this.pipelines.keptCopy();
     pass.setPipeline(copy.pipeline);
     pass.setBindGroup(0, this.ctx.device.createBindGroup({ layout: copy.layout, entries: [{ binding: 0, resource: keep.createView() }] }));
     pass.draw(3);
@@ -412,37 +415,16 @@ export class DensitySurfaces {
     return this.keep!;
   }
 
-  private keptCopy(): { layout: GPUBindGroupLayout; pipeline: GPURenderPipeline } {
-    if (!this.keepCopy) {
-      const d = this.ctx.device;
-      const layout = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: 2, texture: { sampleType: "unfilterable-float" } }] });
-      const module = d.createShaderModule({ code: KEPT_SCENE });
-      this.keepCopy = { layout, pipeline: d.createRenderPipeline({ layout: d.createPipelineLayout({ bindGroupLayouts: [layout] }),
-        vertex: { module, entryPoint: "vertex" }, fragment: { module, entryPoint: "copy", targets: [{ format: this.ctx.format }] } }) };
-    }
-    return this.keepCopy;
-  }
-
   /** A retained overlay can share the scene's final MSAA resolve without another colour store/load. */
-  compositeInto(pass: GPURenderPassEncoder, depth?: GPUTextureFormat, samples = SAMPLES): void {
+  compositeInto(pass: GPURenderPassEncoder, depth?: GPUTextureFormat, samples = this.ctx.samples): void {
     pass.setViewport(0, 0, this.width, this.height, 0, 1);
-    const key = `${depth ?? "none"}/${samples}`;
-    let pipeline = this.composites.get(key);
-    if (!pipeline) {
-      const module = this.consumerModule;
-      pipeline = this.ctx.device.createRenderPipeline({
-        layout: this.ctx.device.createPipelineLayout({ bindGroupLayouts: [this.consumerLayout] }),
-        vertex: { module, entryPoint: "vertex" }, fragment: { module, entryPoint: "composite", targets: [{ format: this.ctx.format, blend }] },
-        multisample: { count: samples }, ...(depth ? { depthStencil: { format: depth, depthCompare: "always" as const, depthWriteEnabled: false } } : {}),
-      });
-      this.composites.set(key, pipeline!);
-    }
-    pass.setPipeline(pipeline!);
     const [x, y, width, height] = this.rect, draw = this.active[0];
+    if (this.under && this.done < height) this.layLast(pass, this.under, Math.max(0, y + this.done), samples);
     if (!draw || width <= 0 || height <= 0) return;
     // While a slow card refines, the rows not yet marched again show the rough march's.
     const parts: [SurfaceTarget, number, number][] = this.refining && this.rough && this.done < height
       ? [[this.sums, 0, this.done], [this.rough, this.done, height]] : [[this.sums, 0, height]];
+    pass.setPipeline(this.pipelines.composite(depth, samples));
     for (const [target, from, to] of parts) {
       if (to <= from) continue;
       pass.setScissorRect(x, y + from, width, to - from);
@@ -450,6 +432,18 @@ export class DensitySurfaces {
         { binding: 3, resource: target.views[0] }, { binding: 4, resource: target.views[1] }, { binding: 5, resource: this.opaque.views[0] }] }), [draw.offset]);
       pass.draw(3);
     }
+  }
+
+  /** The last finished surface, from row `from` of the picture down. */
+  private layLast(pass: GPURenderPassEncoder, { sums, rect, width, height }: Finished, from: number, samples: number): void {
+    if (from >= this.height) return;
+    const { layout, pipeline } = this.pipelines.last(samples), { device } = this.ctx;
+    device.queue.writeBuffer(this.lastUniform, 0, new Float32Array([...rect, width / this.width, height / this.height, 0, 0]));
+    pass.setPipeline(pipeline);
+    pass.setScissorRect(0, from, this.width, this.height - from);
+    pass.setBindGroup(0, device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: this.lastUniform } },
+      { binding: 1, resource: sums.views[0] }, { binding: 2, resource: sums.views[1] }] }));
+    pass.draw(3);
   }
 
   /** The next display frame's band, drawn alone over the kept scene if it can (`replay`) once that frame's callbacks have run: a motion draws from one, and a band ahead of it drew the scene twice a frame. */
@@ -486,14 +480,14 @@ export class DensitySurfaces {
     return this.emptyMedium!;
   }
 
-  /** Whether the frame just encoded marched a band of a march not yet whole. */
-  get marching(): boolean { return this.banding && !this.reuse; }
+  /** Whether the picture on screen still waits for bands of its march. */
+  get filling(): boolean { return this.active.length > 0 && (this.laidRough || this.done < Math.max(1, this.rect[3])); }
 
   get isContour(): boolean { return this.mode === "contours"; }
   get reusesSurface(): boolean { return this.reuse && !this.isContour; }
   get needsSnapshot(): boolean { return !this.reuse && !this.isContour; }
   get buildsSurface(): boolean { return !this.reuse && this.active.length > 0; }
 
-  held(): Record<string, number> { return { ...this.engine.held(), "density uniforms": this.draws.length * 512 + 16 }; }
-  dispose(): void { this.engine.dispose(); this.cropUniform.destroy(); this.draws.forEach(d => d.uniform.destroy()); this.emptyMedium?.destroy(); this.keep?.destroy(); }
+  held(): Record<string, number> { return { ...this.engine.held(), "density uniforms": this.draws.length * 512 + 48 }; }
+  dispose(): void { this.engine.dispose(); this.cropUniform.destroy(); this.lastUniform.destroy(); this.draws.forEach(d => d.uniform.destroy()); this.emptyMedium?.destroy(); this.keep?.destroy(); }
 }

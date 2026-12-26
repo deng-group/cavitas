@@ -10,15 +10,16 @@ import { legendInk, type LegendInk, type MarkKind } from "./arrow-legend";
 import { planLabels, type LabelMark, type LabelSpec, type Unlabelled } from "./labels";
 import { linesOf, measureLabel, measureRuns, paintLabels } from "./label-paint";
 import { paintAtomText, planAtomText, type AtomTextMark, type Unprinted } from "./atom-text";
-import { planCavityText, type CavityTextMark, type UnprintedCavity } from "./cavity-text";
+import { planMarkText, type MarkTextMark, type MarkWords, type UnprintedMark } from "./mark-text";
 import type { LabelRun } from "./labels";
 import type { Viewer } from "./gl/viewer";
 import { sitesOf } from "../document/sites";
 import { shapeBalls, shapeLabels } from "./placed-shapes";
+import type { MarkSpot } from "./marks";
 
 /**
  * The marks a picture inks over the frame on screen -- motion arrows, text
- * labels, then text printed on atoms and on cavity markers -- planned against
+ * labels, then text printed on atoms and on marks -- planned against
  * the one camera, spheres and sticks they share.
  * Arrows go first, since each belongs to one atom and has five places at most;
  * labels then keep clear of them (`labels.ts`).
@@ -42,8 +43,8 @@ export interface MarkScene {
    * page's own width.
    */
   across?: number;
-  /** Every cavity marker drawn, in the scene's own frame (`cavitySpots`), for text printed on them. */
-  cavities?: readonly { label: string; center: Vec3; radius: number; own: boolean }[];
+  /** The words on the scene layers' marks, and where those stand in the scene's own frame (`mark-text.ts`). */
+  onMarks?: readonly MarkWords[];
 }
 
 export type MarkPlan = {
@@ -53,17 +54,17 @@ export type MarkPlan = {
   unlabelled: Unlabelled[];
   atomText: AtomTextMark[];
   unprinted: Unprinted[];
-  /** Text printed at the centre of cavity markers. */
-  cavityText: CavityTextMark[];
-  /** Text moved off a centre a nearer cavity's text holds, placed with the labels, on a leader. */
-  cavityLabels: LabelMark[];
-  cavitiesUnprinted: UnprintedCavity[];
+  /** Text printed at the centre of a scene layer's marks. */
+  markText: MarkTextMark[];
+  /** Text moved off a centre a nearer mark's text holds, placed with the labels, on a leader. */
+  markLabels: LabelMark[];
+  marksUnprinted: UnprintedMark[];
   /** Where a saved picture stood its legend, in CSS pixels on the uncropped picture. */
   legend?: { left: number; top: number; width: number; height: number; kinds: MarkKind[] };
 };
 
 /** The arrows and labels of the frame on screen, seen by the camera as it stands. */
-export function markPlan({ viewer, document, settings, groups, positions, frames, index, across, cavities = [] }: MarkScene): MarkPlan {
+export function markPlan({ viewer, document, settings, groups, positions, frames, index, across, onMarks = [] }: MarkScene): MarkPlan {
   const moving = !!frames && frames.count >= 2;
   const given = document.arrows ?? [];
   const specs = moving ? given : given.filter((spec) => spec.direction);
@@ -71,8 +72,8 @@ export function markPlan({ viewer, document, settings, groups, positions, frames
     specs.length < given.length ? [{ site: -1, reason: "the scene has no neighbouring frames to take a tangent from; give direction=" }] : [];
   const labelSpecs = [...(document.text ?? []), ...shapeLabels(document)];
   const atomSpecs = document.atomText ?? [];
-  const cavitySpecs = document.cavityText ?? [];
-  if (!specs.length && !labelSpecs.length && !atomSpecs.length && !cavitySpecs.length) {
+  const printing = onMarks.some(({ specs }) => specs.length > 0);
+  if (!specs.length && !labelSpecs.length && !atomSpecs.length && !printing) {
     return { ...EMPTY_PLAN, omitted: untangented };
   }
   const { inCamera, behind, lens, toCamera } = sceneLens(viewer, across);
@@ -107,26 +108,16 @@ export function markPlan({ viewer, document, settings, groups, positions, frames
     : { marks: [], omitted: [] };
   const face = getComputedStyle(window.document.body).fontFamily || "sans-serif";
   const ruler = window.document.createElement("canvas").getContext("2d")!;
-  const onCavities = cavitySpecs.length
-    ? planCavityText({
-        specs: cavitySpecs,
-        spots: cavities.flatMap(({ center, ...spot }) => {
-          const at = inCamera(center);
-          return behind(at) ? [] : [{ ...spot, at }];
-        }),
-        lens,
-        widthOf: (runs) => textWidth(runs, face, ruler),
-        marks: plan.marks,
-      })
-    : { texts: [], beside: [], omitted: [] };
-  const markerOf = new Map(onCavities.beside.map(({ spec, marker }) => [spec, marker]));
+  const printedOn = planMarkText({ words: onMarks, lens, widthOf: (runs) => textWidth(runs, face, ruler), marks: plan.marks, inCamera, behind });
+  const spots = onMarks.flatMap(({ spots }) => spots);
+  const markerOf = new Map(printedOn.beside.map(({ spec, marker }) => [spec, marker]));
   const allLabels = [...labelSpecs, ...markerOf.keys()];
   const labelled = allLabels.length
     ? planLabels({
         specs: allLabels,
-        group: (spec) => spec.cavity ? [markerOf.get(spec)!]
-          : spec.shape !== undefined ? (shapes[spec.shape] ? [shapes[spec.shape]!] : []) : targetOf(spec, { home, copies, inCamera, behind, cavities }),
-        taken: onCavities.texts.map(({ runs, at, size }) => {
+        group: (spec) => spec.mark ? [markerOf.get(spec)!]
+          : spec.shape !== undefined ? (shapes[spec.shape] ? [shapes[spec.shape]!] : []) : targetOf(spec, { home, copies, inCamera, behind, spots }),
+        taken: printedOn.texts.map(({ runs, at, size }) => {
           const width = textWidth(runs, face, ruler) * size;
           return { left: at[0] - width / 2, top: at[1] - size / 2, width, height: size };
         }),
@@ -151,13 +142,13 @@ export function markPlan({ viewer, document, settings, groups, positions, frames
   return {
     marks: plan.marks,
     omitted: [...untangented, ...plan.omitted],
-    labels: labelled.labels.filter((label) => !label.spec.cavity),
+    labels: labelled.labels.filter((label) => !label.spec.mark),
     unlabelled: labelled.omitted,
     atomText: printed.texts,
     unprinted: printed.omitted,
-    cavityText: onCavities.texts,
-    cavityLabels: labelled.labels.filter((label) => label.spec.cavity),
-    cavitiesUnprinted: onCavities.omitted,
+    markText: printedOn.texts.map(({ kind: _kind, ...text }) => text),
+    markLabels: labelled.labels.filter((label) => label.spec.mark),
+    marksUnprinted: printedOn.omitted,
   };
 }
 
@@ -255,7 +246,7 @@ export function drawnBalls({ document, settings, groups, positions, inCamera, be
 }
 
 /** A plan with nothing to ink. */
-export const EMPTY_PLAN: MarkPlan = { marks: [], omitted: [], labels: [], unlabelled: [], atomText: [], unprinted: [], cavityText: [], cavityLabels: [], cavitiesUnprinted: [] };
+export const EMPTY_PLAN: MarkPlan = { marks: [], omitted: [], labels: [], unlabelled: [], atomText: [], unprinted: [], markText: [], markLabels: [], marksUnprinted: [] };
 
 /** Width of a text's runs at 1 px type, measured at 100 px where a face's rounding is lost. */
 export function textWidth(runs: readonly LabelRun[], face: string, ruler: CanvasRenderingContext2D): number {
@@ -293,25 +284,20 @@ export function together(spec: LabelSpec, home: ReadonlyMap<number, Ball>, copie
   return taken;
 }
 
-/** Whether a scene's text needs the cavity markers drawn: text on them, or a label naming one. */
-export function wantsCavities(document: SceneDocument): boolean {
-  return !!(document.cavityText?.length || document.text?.some((spec) => spec.target && "cavity" in spec.target));
-}
-
 /**
  * What a label names, drawn in front of the camera, in camera space: its atoms where they stand together, a point of
- * the scene (a ball of no size), or a cavity's own marker (a ball of the marker's radius); empty when it is not drawn.
+ * the scene (a ball of no size), or a scene layer's mark (a ball of its radius); empty when it is not drawn.
  */
-export function targetOf(spec: LabelSpec, { home, copies, inCamera, behind, cavities }: {
+export function targetOf(spec: LabelSpec, { home, copies, inCamera, behind, spots }: {
   home: ReadonlyMap<number, Ball>;
   copies: ReadonlyMap<number, Ball[]>;
   inCamera(point: Vec3): Vec3;
   behind(point: Vec3): boolean;
-  cavities: readonly { label: string; center: Vec3; radius: number; own: boolean }[];
+  spots: readonly MarkSpot[];
 }): Ball[] {
   const target = spec.target;
   if (!target) return together(spec, home, copies);
-  const spot = "point" in target ? { center: target.point, radius: 0 } : cavities.find((one) => one.own && one.label === target.cavity);
+  const spot = "point" in target ? { center: target.point, radius: 0 } : spots.find((one) => one.own && one.label === target.cavity);
   if (!spot) return [];
   const at = inCamera(spot.center);
   return behind(at) ? [] : [{ site: -1, at, radius: spot.radius }];
@@ -319,15 +305,15 @@ export function targetOf(spec: LabelSpec, { home, copies, inCamera, behind, cavi
 
 /** The picture's ink for those arrows and labels, or null when there are none. */
 export function markInk(plan: MarkPlan, settings: Settings): ((painter: CanvasRenderingContext2D, pixels: number) => void) | null {
-  if (!plan.marks.length && !plan.labels.length && !plan.atomText.length && !plan.cavityText.length && !plan.cavityLabels.length) return null;
+  if (!plan.marks.length && !plan.labels.length && !plan.atomText.length && !plan.markText.length && !plan.markLabels.length) return null;
   const ground = settings.background;
   const ink = readableInk(ground);
   const face = getComputedStyle(window.document.body).fontFamily || "sans-serif";
   const ruler = window.document.createElement("canvas").getContext("2d")!;
   return (painter, pixels) => {
     paintArrows(painter, plan.marks, { pixels, ink, ground });
-    paintLabels(painter, [...plan.labels, ...plan.cavityLabels], { pixels, ink, ground, face });
-    paintAtomText(painter, [...plan.atomText, ...plan.cavityText], { pixels, face, widthOf: (runs) => textWidth(runs, face, ruler) });
+    paintLabels(painter, [...plan.labels, ...plan.markLabels], { pixels, ink, ground, face });
+    paintAtomText(painter, [...plan.atomText, ...plan.markText], { pixels, face, widthOf: (runs) => textWidth(runs, face, ruler) });
   };
 }
 

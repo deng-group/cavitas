@@ -40,6 +40,7 @@ function notebookOutput() {
       `text = Path(${JSON.stringify(SCENE)}).read_text(encoding="utf-8")`,
       'found = re.search(r"window\\.__CAVITAS_SCENE__=(.*?);</script>", text, re.S)',
       "document = json.loads(found.group(1))",
+      'document["style"] = {**document.get("style", {}), "showCavities": True}',
       'sys.stdout.write(View._from_document(document, height=700, width="1100px")._repr_html_())',
     ].join("\n"),
     "utf-8",

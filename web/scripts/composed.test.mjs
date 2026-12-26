@@ -8,19 +8,22 @@
  * with frame thirty-seven of another, and a playhead that stayed put would be
  * pointing at a coincidence.
  *
- * Usage: node scripts/composed.test.mjs <page.html> <out-directory>
+ * Usage: node scripts/composed.test.mjs [page.html] [out-directory]
  */
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { ownFolder, pythonPage } from "./python-pages.mjs";
 
-const [page, outDir] = process.argv.slice(2);
-if (!page || !outDir) {
-  console.error("usage: node scripts/composed.test.mjs <page.html> <out-directory>");
-  process.exit(2);
-}
-const out = resolve(outDir);
+const page = process.argv[2] ?? pythonPage("composed", `
+base = Structure.from_file("tests/data/Al_0co2_empty.cif")
+def run(count):
+    return cavitas.Trajectory(base, np.array([base.cart_coords + [0, 0, 0.1 * index] for index in range(count)]))
+view = cavitas.View([(run(6), {"locator": "six"}), (run(9), {"locator": "nine"})], query="every run", chrome_on_hover=False)
+(out / "page.html").write_text(view.page_html())
+`);
+const out = resolve(process.argv[3] ?? ownFolder("composed-shots"));
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
@@ -62,7 +65,8 @@ const moved = await frameNow();
 check("the playhead moves within a member", moved === "4", `frame ${moved}`);
 await tab.screenshot({ path: join(out, "01-member-one-playing.png") });
 
-await tab.locator('.strip-controls button[aria-label^="Next"]').click();
+// The arrows step the one playhead, which is inside the member that is open (`state/frame-list.ts`); a member is chosen by its row.
+await tab.locator(".strip-list li").nth(1).locator("button").first().click();
 await tab.waitForTimeout(1500);
 const second = await held();
 check(

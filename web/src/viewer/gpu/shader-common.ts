@@ -21,8 +21,9 @@ struct Frame {
   pixel: vec2f, size: vec2f,
   origin: vec2f, extent: vec2f,
   // A point of the home cell's mesh space to its fractional coordinates, and the share of the canvas a moving frame
-  // is drawn at (1 for the whole): farCopy. Then the samples a pixel the frame is drawn at.
-  farInverse: mat3x3f, share: f32, samples: f32,
+  // is drawn at (1 for the whole): farCopy. Then the samples a pixel the frame is drawn at, and 1 where the pass's
+  // viewport is the whole picture's, hung over the tile (gpu/tile-viewport.ts), so a vertex stays where it is.
+  farInverse: mat3x3f, share: f32, samples: f32, overhang: f32,
 };
 struct Group {
   modelView: mat4x4f,
@@ -40,7 +41,7 @@ struct Group {
   // gpu/splat.ts: the largest radius in device pixels an atom is splatted at (0: none), and its rows' ids there.
   splatBelow: f32, splatBase: u32, splatEnd: u32,
   // Bit 1: rows drawn lighter where they are far copies (farCopy). Bit 2: shapes not stored, computed by the draw.
-  // Bit 4: cavity markers.
+  // Bit 4: markers.
   flags: u32,
   // Copies a base atom row has where the group's rows are kept compact (gpu/copy-rows.ts), else 0.
   copies: u32,
@@ -74,6 +75,7 @@ fn quadMargin() -> f32 { return select(MARGIN, MARGIN_ONE_SAMPLE, frame.samples 
 fn pictureOf(position: vec4f) -> vec2f { return floor(position.xy) + frame.origin + 0.5; }
 // A clip position in the picture moved onto the tile drawn: the same position for the whole picture.
 fn onTile(clip: vec4f) -> vec4f {
+  if (frame.overhang > 0.5) { return clip; }
   let scale = frame.size / frame.extent;
   let shift = vec2f((frame.size.x - 2.0 * frame.origin.x) / frame.extent.x - 1.0, 1.0 - (frame.size.y - 2.0 * frame.origin.y) / frame.extent.y);
   return vec4f(clip.xy * scale + clip.w * shift, clip.zw);
@@ -150,7 +152,7 @@ export const BASE = FRAME_GROUP + /* wgsl */ `
 
 /** A site's place and presence, from `siteSample`. */
 const SITE_READS = /* wgsl */ `
-// Nothing moved and wholly present for a mesh whose rows name no site (a cavity marker placed by its own row).
+// Nothing moved and wholly present for a mesh whose rows name no site (a marker placed by its own row).
 fn siteAt(index: f32) -> vec4f {
   if (group.useSites < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   return siteSample(index);

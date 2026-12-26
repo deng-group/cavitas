@@ -16,7 +16,7 @@ export function attachControls(
   const contacts = new Map<number, Contact>();
   let gesture: Gesture = null;
   const readWheel = wheelReader();
-  // A press the Selection tab may read as a click. While it stands the scene
+  // A press the Selection tab, or whoever listens for clicks, may read as a click. While it stands the scene
   // does not turn, so a click never moves the picture it is picking from; once
   // the pointer has wandered past the slop it is a drag, and the turn catches up
   // from where the press began.
@@ -35,6 +35,7 @@ export function attachControls(
   const readHover = (): void => {
     hoverFrame = 0;
     if (!hover || contacts.size) return;
+    handlers.onHover?.(hover);
     showCursor(handlers.edgeCursor?.(hover.x, hover.y) ?? "");
   };
 
@@ -270,13 +271,10 @@ export function attachControls(
     contacts.set(event.pointerId, { x: event.clientX, y: event.clientY });
     viewer.hand(true);
     const touch = event.pointerType !== "mouse";
-    const clickable =
-      contacts.size === 1 &&
-      (touch || event.button === 0) &&
-      !event.ctrlKey && !event.metaKey && !event.altKey &&
-      handlers.picking();
-    press = clickable
-      ? { pointer: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, shift: event.shiftKey, touch }
+    const clickable = contacts.size === 1 && (touch || event.button === 0) && !event.ctrlKey && !event.metaKey && !event.altKey;
+    const picks = clickable && handlers.picking();
+    press = picks || (clickable && handlers.clicking?.())
+      ? { picks, pointer: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, shift: event.shiftKey, touch }
       : null;
 
     if (touch && contacts.size > 1) {
@@ -293,13 +291,13 @@ export function attachControls(
     const drag = handlers.moveBox?.();
     if (drag) {
       gesture = { kind: "box", pointer: event.pointerId, startX: event.clientX, startY: event.clientY, snap: event.shiftKey, drag };
-      press = null;
+      if (press) press.picks = false;
       return;
     }
     const grip = handlers.gripEdge?.(event.clientX, event.clientY, touch);
     if (grip) {
       gesture = { kind: "repeat", pointer: event.pointerId, startX: event.clientX, startY: event.clientY, drag: grip };
-      press = null;
+      if (press) press.picks = false;
       showCursor(grip.cursor());
       return;
     }
@@ -347,7 +345,8 @@ export function attachControls(
     if (!remaining.length) {
       gesture = null;
       viewer.hand(false);
-      if (clicked) handlers.onPick(clicked.x, clicked.y, clicked.shift || event.shiftKey, clicked.touch);
+      if (clicked?.picks) handlers.onPick(clicked.x, clicked.y, clicked.shift || event.shiftKey, clicked.touch);
+      if (clicked && handlers.clicking?.()) handlers.onClick?.(clicked.x, clicked.y);
       return;
     }
     // Lifting out of a two-finger gesture leaves a finger still on the glass.
@@ -398,6 +397,7 @@ export function attachControls(
 
   const onPointerLeave = () => {
     hover = null;
+    handlers.onHover?.(null);
     if (!contacts.size) showCursor("");
   };
 

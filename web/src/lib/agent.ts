@@ -11,7 +11,7 @@ import { applyKeywords, keywordList } from "./keywords";
 import { frameCard } from "./frame-card";
 import { askPython, pythonChannel, requestId } from "./pythonChannel";
 import { sitesOf } from "../document/sites";
-import { useCavitySearch } from "../state/cavities";
+import { agentAnswers } from "../feature/surfaces";
 import type { CellIndex, MarkFields, SceneDocument, Settings, Vec3 } from "../types";
 
 /**
@@ -71,21 +71,9 @@ export function refusedPicks(document: SceneDocument, picks: readonly { site: nu
   return bad ? `site ${bad.site} is not one of this scene's ${sites} sites (0 to ${sites - 1}), each with a three-number image` : null;
 }
 
-/** The cavities on screen and where a search of them stands: running, following a run's frames, or failed. */
-function cavityState(runtime: Runtime, document: SceneDocument) {
-  const search = useCavitySearch.of(runtime).getState();
-  return {
-    count: document.cavities.length,
-    running: search.running,
-    following: search.following,
-    ...(search.progress ? { progress: search.progress } : {}),
-    ...(search.failed ? { failed: search.failed } : {}),
-    followed: Boolean(document.frames?.cavityTrack) || document.cavities.some((cavity) => cavity.source !== undefined),
-  };
-}
-
 function state(runtime: Runtime) {
-  const { document, title, settings } = useScene.of(runtime).getState();
+  const { document: scene, title, settings } = useScene.of(runtime).getState();
+  const document = { ...scene, layers: savedLayers(runtime) };
   const atoms = usePicked.of(runtime).getState().atoms;
   const points = pickedPoints(atoms, runtime);
   const frame = Math.round(frameIndex(runtime));
@@ -96,7 +84,7 @@ function state(runtime: Runtime) {
     camera,
     settings: settingsChanged(settings),
     picked: atoms.map(({ site, image }) => ({ site, image })),
-    cavities: cavityState(runtime, document),
+    ...Object.fromEntries([...agentAnswers(runtime)].flatMap(({ state = {} }) => Object.entries(state).map(([name, read]) => [name, read()]))),
     widgets: widgetState(runtime),
     card: frameCard({
       document, title, frame, camera, settings, defaults: DEFAULT_SETTINGS,
@@ -116,11 +104,14 @@ function widgetState(runtime: Runtime): { set: string; shown: string[]; folded: 
 /** One command carried out, as its reply's `result`, or an `error` with the `fix` that supplies what it lacked. */
 async function carryLayers(command: AgentCommand, runtime: Runtime): Promise<Record<string, unknown>> {
     try {
-      const operation = LayerOperationSchema.parse(command.params ?? {}), layers = layersFor(runtime);
+      // Python says beside the operation where its large arrays are asked for (`cavitas/studio/layers.py`).
+      const { source, ...params } = (command.params ?? {}) as { source?: { token: string; urls: string[] } };
+      if (source) serveLayers(runtime, source);
+      const operation = parseLayerOperation(params), layers = layersFor(runtime);
       if (operation.operation === "set") await layers.set(operation.id, operation.description);
       else if (operation.operation === "update") await layers.update(operation.id, operation.patch);
       else await layers.remove(operation.id);
-      return { result: { layers: layers.snapshot() } };
+      return { result: { layers: savedLayers(runtime) ?? {} } };
     } catch (error) { return { error: (error as Error).message, fix: "cavitas layers --help" }; }
 }
 
@@ -133,7 +124,7 @@ export function carryOut(command: AgentCommand, runtime: Runtime = onlyRuntime()
     return { error: `frame ${frame} is not one of this view's ${frames} frames (0 to ${frames - 1})`, fix: "cavitas viewing" };
   }
   if (command.method === "view.state") return { result: state(runtime) };
-  if (command.method === "view.keywords") return { result: { keywords: keywordList() } };
+  if (command.method === "view.keywords") return { result: { keywords: keywordList(runtime) } };
   if (command.method === "view.set") {
     // Every typed View keyword, all checked before any is applied; refused by name rather than dropped.
     const options = params.options as Record<string, unknown> | undefined;
@@ -158,16 +149,9 @@ export function carryOut(command: AgentCommand, runtime: Runtime = onlyRuntime()
     currentViewerHandle(runtime)?.setMarks((params.marks ?? {}) as MarkFields);
     return { result: { marks: Object.keys(params.marks ?? {}) } };
   }
-  if (command.method === "view.findCavities") {
-    // Find cavities as the panel's button runs it, on the frame on screen; a run's frames are then followed in the
-    // background. `view.state` says how far it has got (`cavities`).
-    const search = useCavitySearch.of(runtime).getState();
-    if (search.running) return { error: "a cavity search is already running in this view", fix: "cavitas state  # cavities.running" };
-    void search.run({
-      ...(typeof params.min_radius === "number" ? { minRadius: params.min_radius } : {}),
-      ...(typeof params.min_separation === "number" ? { minSeparation: params.min_separation } : {}),
-    });
-    return { result: { started: true, frame: Math.round(frameIndex(runtime)) } };
+  for (const { methods } of agentAnswers(runtime)) {
+    const answer = methods?.[command.method.replace(/^view\./, "")];
+    if (answer) return answer(params);
   }
   if (command.method === "view.covering") {
     const handle = currentViewerHandle(runtime);
@@ -261,5 +245,5 @@ function watchTheHuman(runtime: Runtime, send: (message: Record<string, unknown>
     }, SETTLE);
   });
 }
-import { layersFor } from "../state/layers";
-import { LayerOperationSchema } from "../engine/layers/schema";
+import { layersFor, savedLayers, serveLayers } from "../state/layers";
+import { parseLayerOperation } from "../engine/layers/schema";

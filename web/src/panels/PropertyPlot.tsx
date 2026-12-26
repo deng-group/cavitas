@@ -18,6 +18,10 @@ import { playheadOf } from "../sync/playhead";
  * nearest frame -- and in a split pane it is handed to the page, which seeks
  * every pane at once. Every colour is a chrome token, so the plot follows the
  * scene's background exactly as the panel does.
+ *
+ * `others` are further lines at the same places, each in a colour of its own.
+ * `bars` draws the values from zero instead of a line. A plot whose points
+ * belong to no frame (`still`) has neither marker nor hand.
  */
 const HEIGHT = 168;
 const MARGIN = { top: 10, right: 10, bottom: 30, left: 44 };
@@ -29,11 +33,19 @@ export function PropertyPlot({
   values,
   quantity,
   relative,
+  color = "var(--color-ink)",
+  others = [],
+  bars = false,
+  still = false,
 }: {
   properties: Properties;
   values: (number | null)[];
   quantity: Quantity;
   relative: boolean;
+  color?: string;
+  others?: readonly { color: string; values: (number | null)[] }[];
+  bars?: boolean;
+  still?: boolean;
 }) {
   const runtime = useRuntime();
   const frameRef = useRef<HTMLDivElement>(null);
@@ -52,15 +64,18 @@ export function PropertyPlot({
   // tell from the straight one, and a path of that many pieces is not free.
   const curved = properties.count <= inner.width;
   const curve = useMemo(() => fit(properties.xs, values, properties.slopes ?? undefined), [properties, values]);
-  const x = useMemo(() => extent(properties.xs), [properties]);
+  const edges = useMemo(() => (bars ? barEdges(properties.xs) : null), [bars, properties]);
+  const x = useMemo(() => extent(edges?.flat() ?? properties.xs), [edges, properties]);
   const y = useMemo(() => {
-    const [low, high] = extent(values.filter((value): value is number => value !== null));
+    const drawn = [values, ...others.map((line) => line.values)].flat().filter((value): value is number => value !== null);
+    const [low, high] = extent(bars ? [0, ...drawn] : drawn);
     const pad = (high - low) * 0.08 || Math.max(1e-6, Math.abs(high) * 0.05) || 1;
-    return [low - pad, high + pad] as const;
-  }, [values]);
+    return [bars && low === 0 ? 0 : low - pad, high + pad] as const;
+  }, [values, others, bars]);
   const sx = (value: number) => MARGIN.left + ((value - x[0]) / (x[1] - x[0] || 1)) * inner.width;
   const sy = (value: number) => MARGIN.top + (1 - (value - y[0]) / (y[1] - y[0] || 1)) * inner.height;
-  const path = width > 0 ? curve.path(sx, sy, curved) : "";
+  const path = width > 0 && !bars ? curve.path(sx, sy, curved) : "";
+  const otherPaths = useMemo(() => others.map((line) => ({ color: line.color, curve: fit(properties.xs, line.values) })), [properties, others]);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const guideRef = useRef<SVGLineElement>(null);
@@ -75,7 +90,7 @@ export function PropertyPlot({
     guideRef.current?.setAttribute("transform", `translate(${sx(along)},0)`);
     const marker = markerRef.current;
     if (!marker) return;
-    const shown = value === null ? "hidden" : "visible";
+    const shown = value === null ? "hidden" : "";
     if (marker.style.visibility !== shown) marker.style.visibility = shown;
     if (value !== null) marker.setAttribute("transform", `translate(${sx(along)},${sy(value)})`);
   };
@@ -88,6 +103,12 @@ export function PropertyPlot({
     const along = x[0] + ((event.clientX - box.left - MARGIN.left) / inner.width) * (x[1] - x[0]);
     return xToFrame(properties, along);
   };
+  const slider = still ? { role: "img" } : {
+    role: "slider",
+    tabIndex: 0,
+    "aria-valuemin": 1,
+    "aria-valuemax": properties.count,
+  };
   const release = () => {
     if (!hand.current) return;
     hand.current = false;
@@ -96,7 +117,7 @@ export function PropertyPlot({
 
   const xTicks = ticks(x[0], x[1], Math.max(2, Math.floor(inner.width / 64)));
   const yTicks = ticks(y[0], y[1], 4);
-  const title = `${relative ? "Δ" : ""}${quantity.symbol}${quantity.sub ?? ""} (${quantity.unit})`;
+  const title = `${relative ? "Δ" : ""}${quantity.symbol}${quantity.sub ?? ""}${quantity.unit ? ` (${quantity.unit})` : ""}`;
   return (
     <div ref={frameRef} className="w-full">
       {width > 0 && (
@@ -104,13 +125,11 @@ export function PropertyPlot({
           ref={svgRef}
           width={width}
           height={HEIGHT}
-          role="slider"
-          tabIndex={0}
-          aria-label={`${title} against ${properties.xLabel ?? "frame"}; drag to choose a frame`}
-          aria-valuemin={1}
-          aria-valuemax={properties.count}
-          className="property-plot block touch-none select-none outline-none"
+          {...slider}
+          aria-label={`${title} against ${properties.xLabel ?? "frame"}${still ? "" : "; drag to choose a frame"}`}
+          className={`property-plot block select-none outline-none ${still ? "cursor-auto" : "touch-none"}`}
           onPointerDown={(event) => {
+            if (still) return;
             event.currentTarget.setPointerCapture(event.pointerId);
             hand.current = true;
             playheadOf(runtime).hold();
@@ -138,19 +157,33 @@ export function PropertyPlot({
           <text x={MARGIN.left + inner.width / 2} y={HEIGHT - 3} textAnchor="middle" className="text-[11px]" fill="var(--color-ink-muted)">
             {properties.xLabel ?? (properties.placed ? "x" : "Frame")}
           </text>
-          <line ref={guideRef} y1={MARGIN.top} y2={MARGIN.top + inner.height} stroke="var(--color-line-strong)" />
-          <path d={path} fill="none" stroke="var(--color-ink)" strokeWidth={1.5} strokeLinejoin="round" />
-          {properties.count <= MOST_KNOTS &&
+          {!still && <line ref={guideRef} y1={MARGIN.top} y2={MARGIN.top + inner.height} stroke="var(--color-line-strong)" />}
+          {edges?.map(([from, to], index) => {
+            const value = values[index] ?? 0;
+            return <rect key={index} x={sx(from)} y={sy(Math.max(0, value))} width={Math.max(0.5, sx(to) - sx(from) - 1)} height={Math.abs(sy(value) - sy(0))} fill={color} />;
+          })}
+          {otherPaths.map((line, index) => <path key={index} d={line.curve.path(sx, sy, curved)} fill="none" stroke={line.color} strokeWidth={1.5} strokeLinejoin="round" />)}
+          <path d={path} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
+          {!bars && properties.count <= MOST_KNOTS &&
             values.map((value, frame) =>
-              value === null ? null : <circle key={frame} cx={sx(properties.xs[frame])} cy={sy(value)} r={2} fill="var(--color-ink)" />,
+              value === null ? null : <circle key={frame} cx={sx(properties.xs[frame])} cy={sy(value)} r={2} fill={color} />,
             )}
-          <circle ref={markerRef} r={4.5} fill="var(--color-focus)" stroke="var(--color-raised)" strokeWidth={1.5} />
+          {!still && <circle ref={markerRef} r={4.5} fill="var(--color-focus)" stroke="var(--color-raised)" strokeWidth={1.5} />}
           {/* Last, so a hand anywhere over the axes lands on the plot rather than on a mark. */}
           <rect x={0} y={0} width={width} height={HEIGHT} fill="transparent" />
         </svg>
       )}
     </div>
   );
+}
+
+/** From where to where each bar stands: halfway to its neighbours, an end bar as wide on both sides. */
+function barEdges(xs: readonly number[]): [number, number][] {
+  return xs.map((x, index) => {
+    const before = index > 0 ? x - xs[index - 1] : xs.length > 1 ? xs[1] - x : 1;
+    const after = index + 1 < xs.length ? xs[index + 1] - x : before;
+    return [x - before / 2, x + after / 2];
+  });
 }
 
 function extent(values: readonly number[]): readonly [number, number] {

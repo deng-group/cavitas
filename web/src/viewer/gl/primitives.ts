@@ -97,12 +97,20 @@ interface Twin {
   radius: number;
   /** The radius the shaders hold to `HIDDEN_PIXELS`: the largest atom, or the group's bond radius. */
   shown: number;
+  /** The most a layer's sizes multiply those radii by. */
+  widened?: number;
 }
 
 /** Let `small` stand in for `large`, drawing the same rows, whenever it is the cheaper of the two. */
 export function twin(large: Object3D, small: Object3D, kind: Twin["kind"], radius: number, shown = radius): void {
   small.visible = false;
   large.userData.twin = { small, kind, radius, shown } satisfies Twin;
+}
+
+/** Judge `mesh` and its stand-in at `widened` times their rows' radii. */
+export function widenTwin(mesh: Object3D, widened: number): void {
+  const twin = mesh.userData.twin as Twin | undefined;
+  if (twin) twin.widened = widened;
 }
 
 /**
@@ -116,11 +124,11 @@ export function choose(root: Object3D, pixels: StandIns, coverage = 0): void {
     const twin = object.userData.twin as Twin | undefined;
     if (!twin) return;
     const scale = pixels[twin.kind];
-    const across = twin.radius * scale;
+    const widened = twin.widened ?? 1, across = twin.radius * widened * scale;
     const small = scale > 0 && (twin.kind === "points" ? 2 * SPREAD * across <= POINT_PIXELS : across < pixels.triangleBelow);
     // Kept to a hundredth under the shaders' own test, so a mesh is left out
     // only when every row in it would draw nothing.
-    const none = pixels.hidden > 0 && twin.shown * pixels.hidden < HIDDEN_PIXELS * 0.99;
+    const none = pixels.hidden > 0 && twin.shown * widened * pixels.hidden < HIDDEN_PIXELS * 0.99;
     twin.small.visible = small && !none;
     object.visible = !small && !none;
     if (none) chosen.hidden += 1;

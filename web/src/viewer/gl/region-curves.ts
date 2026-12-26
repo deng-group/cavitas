@@ -1,6 +1,5 @@
 import type { RegionFrame, RegionVolume } from "./region-types";
 import { drawnLabels, fieldOf, fieldShape } from "./region-fields";
-import { channelBricks, promiseBricks } from "../gpu/surface-bricks";
 const CURVES_KEPT = 3;
 const curves = new WeakMap<RegionVolume, Map<string, Uint8Array>>();
 
@@ -74,7 +73,6 @@ export function packedCurve(volume: RegionVolume, four: number[]): Uint8Array | 
   channels.forEach((frame, channel) => {
     for (let at = 0; at < size; at += 1) packed[4 * at + channel] = frame[at];
   });
-  let altered = false;
   // A region on only one frame of the step keeps its shape across all four channels, so it fades (the shader weights
   // its colour by the step) rather than shrinking into nothing.
   const [, from, to] = four;
@@ -83,7 +81,6 @@ export function packedCurve(volume: RegionVolume, four: number[]): Uint8Array | 
     for (const [own, other] of [[from, to], [to, from]] as const) {
       const lone = loneRegions(volume.frames[own]!, volume.frames[other]!);
       if (!lone.size) continue;
-      altered = true;
       const labels = drawnLabels(volume.frames[own]!.grid).labels;
       const ownField = own === from ? fromField : toField;
       const channel = own === from ? 1 : 2;
@@ -98,21 +95,6 @@ export function packedCurve(volume: RegionVolume, four: number[]): Uint8Array | 
       }
     }
   }
-  // Each channel is one frame's smoothed inside-ness unchanged, so a brick's extrema in it are that frame's own, made once a frame.
-  if (!altered) {
-    const [n0, n1, n2] = fieldShape(grids[0]!);
-    promiseBricks(packed, () => {
-      const each = channels.map((frame) => channelBricks(frame, [n2, n1, n0]));
-      const low = new Uint8Array(4 * each[0].low.length), high = new Uint8Array(low.length);
-      each.forEach((bricks, channel) => {
-        for (let brick = 0; brick < bricks.low.length; brick += 1) {
-          low[4 * brick + channel] = bricks.low[brick];
-          high[4 * brick + channel] = bricks.high[brick];
-        }
-      });
-      return { size: each[0].size, low, high };
-    });
-  }
   return keep(volume, key, packed);
 }
 
@@ -124,7 +106,7 @@ function keep(volume: RegionVolume, key: string, packed: Uint8Array): Uint8Array
   return packed;
 }
 
-/** The region numbers of `own` whose cavity is not drawn on `other`: they fade over a step between the two. */
+/** The region numbers of `own` whose mark is not drawn on `other`: they fade over a step between the two. */
 function loneRegions(own: RegionFrame, other: RegionFrame): Set<number> {
   const lone = new Set<number>();
   if (!own.labels || !other.labels) return lone;
@@ -134,4 +116,3 @@ function loneRegions(own: RegionFrame, other: RegionFrame): Set<number> {
   });
   return lone;
 }
-

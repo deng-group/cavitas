@@ -18,8 +18,10 @@ rust/THIRD-PARTY.md. CIF keeps pymatgen's cell orientation and expanded species
 order. Explicit symmetry operations take priority; a CIF naming only a space
 group uses the corresponding frozen pymatgen symmetry table, with attribution.
 Unknown groups are refused with advice to include explicit symmetry operations.
-PDBx/mmCIF uses pdbtbx after the copied lexer indexes its model spans. A frame
-read parses only that model. File-provided atom IDs are retained.
+PDBx/mmCIF is read by the copied lexer, which indexes its model spans; a frame
+read parses only that model's rows. File-provided atom IDs are retained. A
+protein's or a nucleic acid's chains and residues are kept beside its sites, from
+PDB and mmCIF alike ([Bio](../figure/bio.md)).
 
 The input is mapped and scanned for frame offsets; it never collects all frame
 coordinates. Fixed-cell trajectories use the kernel's stream format. Changing

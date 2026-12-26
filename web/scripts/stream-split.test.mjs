@@ -3,7 +3,8 @@
  * chunk held back, both panes stand on the same frame and say they are buffering, and once it is let
  * through both play on together, every frame drawn exact.
  *
- * Usage: node scripts/stream-split.test.mjs <url> <expected.json>
+ * Usage: node scripts/stream-split.test.mjs   (its Python test builds the page and starts this again), or
+ *   node scripts/stream-split.test.mjs <url> <expected.json>
  *
  * `url` is a served split of two streamed runs of the same length, played at 30 frames a second;
  * `expected.json` says `{ "span": frames a chunk spans, "tokens": [left's, right's] }`. The driver in
@@ -11,6 +12,9 @@
  */
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_streams.py", "test_a_split_of_two_streamed_runs");
 
 const [url, expectedPath] = process.argv.slice(2);
 const { span, tokens } = JSON.parse(readFileSync(expectedPath, "utf8"));

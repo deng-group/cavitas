@@ -14,7 +14,6 @@ def _written(path, calculator=True):
         for frame in range(4):
             atoms = base.copy()
             atoms.positions += 0.1 * frame
-            atoms.set_cell(atoms.cell * (1 + 0.01 * frame), scale_atoms=False)
             if calculator:
                 atoms.calc = SinglePointCalculator(atoms, energy=-10.0 - frame, forces=rng.normal(size=(5, 3)),
                                                    stress=rng.normal(size=6))

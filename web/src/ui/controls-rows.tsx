@@ -39,7 +39,7 @@ export function Row({
   if (settingKey) return <SettingRow info={info} relatedKeys={relatedKeys} settingKey={settingKey} settingPart={settingPart} label={label} hint={hint}>{children}</SettingRow>;
   if (tone === "quiet") {
     return (
-      <div className="flex min-h-7 items-center justify-between gap-4">
+      <div className="touch-row flex min-h-7 items-center justify-between gap-4">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 truncate text-[12px] text-ink-muted" aria-description={hint}>{label}</span>
           {info ? <InfoButton text={info} of={label ?? "setting"} /> : null}

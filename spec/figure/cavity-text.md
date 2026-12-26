@@ -85,7 +85,7 @@
 
 `cavitas/studio/cavity_text.py` (the keyword), `cavitas/studio/document.py`
 and `cavitas/studio/movie.py` (wiring and warnings),
-`web/src/viewer/cavity-text.ts` (which markers, centre and overlap),
+`web/src/viewer/mark-text.ts` (which markers, centre and overlap),
 `web/src/viewer/labels.ts` and `label-paint.ts` (placing a moved text, the
 `PRINTED` look), `web/src/viewer/mark-scene.ts`.
 

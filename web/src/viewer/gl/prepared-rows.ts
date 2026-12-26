@@ -6,6 +6,8 @@ export interface PreparedRows {
   texels?: Float32Array;
   sectors?: Float32Array;
   widest?: number;
+  /** The area of the squares these rows are drawn in, Å² (`footprintOf`, gl/instances.ts). */
+  footprint?: number;
   coverage?: { radii: Float64Array; upTo: Uint32Array; list: Float32Array };
   detail?: Pick<RowSet, "brickOf" | "start" | "perBrick" | "site" | "radius" | "alpha">;
 }

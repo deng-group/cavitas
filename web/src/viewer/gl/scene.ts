@@ -8,17 +8,18 @@ import {
   Vector3,
   type ShaderMaterial,
 } from "three";
+import type { SceneLayer } from "../../engine/scene-layers";
 import type { Cell, PartEdgeDocument, SceneDocument, Settings, Vec3 } from "../../types";
 import { channels } from "../../lib/color";
 import { drawStyleFor, partStack, partStyle } from "../../lib/draw-style";
 import { drawnGroups, groupOpacity, type DrawnGroup, type Entry } from "../drawn";
-import { atomRows, bondRows, type Rows } from "../rows";
+import { atomRows, bondRows, type BondRow, type Rows } from "../rows";
 import type { Band } from "../fog";
 import { detailFor, type Detail, type DetailGroup } from "./detail";
 import { cutByPartsDepth, feedsPartsDepth } from "./edge-depth";
 import { cylinderMaterial, sphereMaterial, UNLIT, type SceneUniforms } from "./imposters";
 import { partsDepthPass } from "./parts-depth";
-import { atomMesh, atomPoints, bondMesh, STICK_CORNERS, type Pulled } from "./instances";
+import { atomMesh, atomPoints, bondMesh, bondTexels, STICK_CORNERS, type Pulled } from "./instances";
 import { coverageMaterial, coverageOf } from "./coverage";
 import { HIDDEN_PIXELS, twin } from "./primitives";
 import type { Positions } from "./positions";
@@ -30,6 +31,7 @@ import { preparedScene, type PreparedScene } from "./prepared-scene";
 import { prepareGeometry } from "./prepared-geometry";
 import { packGroups } from "../packed-groups";
 import { groupOwner } from "../group-owner";
+import type { Travels } from "../travelling";
 
 /**
  * The scene document, standing up as groups of instanced imposters.
@@ -89,6 +91,8 @@ export interface Batch {
   readonly count: number;
   /** A stacked part: drawn in its stack's order, its sticks untrimmed (`edge_through`). */
   readonly stacked: boolean;
+  /** Its rows are written anew as the run plays (`restock`). */
+  readonly travels?: boolean;
 }
 
 export interface DrawnScene {
@@ -100,6 +104,8 @@ export interface DrawnScene {
   readonly groups: readonly DrawnGroup[];
   /** Which rows each frame draws, and how; see `gl/detail.ts`. */
   readonly detail: Detail;
+  /** The groups of travelling bodies (`viewer/travelling.ts`) drawn from their entries as they now stand. */
+  restock(): void;
   /** Set one group's alpha, which is how an arriving guest fades. */
   opacity(key: string, alpha: number): void;
   /** Hand every material the same scene-wide uniform, in one call. */
@@ -112,8 +118,8 @@ export interface DrawnScene {
   light(floor: number, direction: readonly [number, number, number]): void;
   /** Turn the contour on or off, in the colour and width asked for. */
   outline(enabled: boolean, color: string, width: number): void;
-  /** The far cells' volume baked again with the cavities as `settings` draw them (`viewer/far-cells-mesh.ts`). */
-  farCavities(document: SceneDocument, settings: Settings): void;
+  /** The far cells' volume baked again with the scene layers as they are now drawn (`viewer/far-cells-mesh.ts`). */
+  farLayers(document: SceneDocument, settings: Settings, layers: readonly SceneLayer[]): void;
   /**
    * How every guest is traced: whether at all, whether through what is in front
    * of it, and in what ink and width.
@@ -499,9 +505,15 @@ const snapshots = new WeakMap<DrawnScene, () => PreparedScene>();
 /** The exact builder's output, reduced to transferable columns after its CPU work has finished. */
 export function prepareScene(scene: DrawnScene): PreparedScene { return snapshots.get(scene)!(); }
 
+/** The bonds' columns are made here where no draw has asked for them yet: whoever is handed them has no rows to make them from. */
+function stickSnapshot(rows: Rows<BondRow>): PreparedRows {
+  bondTexels(rows);
+  return rowSnapshot(rows);
+}
+
 function rowSnapshot(rows: Rows<unknown>): PreparedRows {
-  const { length, texels, sectors, widest, coverage, detail } = preparationOf(rows);
-  return { length, texels, sectors, widest, coverage, ...(detail ? { detail: {
+  const { length, texels, sectors, widest, footprint, coverage, detail } = preparationOf(rows);
+  return { length, texels, sectors, widest, footprint, coverage, ...(detail ? { detail: {
     brickOf: detail.brickOf, start: detail.start, perBrick: detail.perBrick, site: detail.site, radius: detail.radius, alpha: detail.alpha,
   } } : {}) };
 }
@@ -512,17 +524,20 @@ export function buildScene(
   positions: Positions,
   shared: Partial<SceneUniforms> = {},
   tiles?: Int32Array,
-  frames?: readonly Vec3[][],
+  frames?: Iterable<readonly Vec3[]>,
   drawnBy: () => { groups: DrawnGroup[]; cells: Cell[] } = () => drawnGroups(document, settings, frames),
   prepared?: ReturnType<typeof preparedScene>,
+  travels?: Travels | null,
 ): DrawnScene {
   const building = performance.now();
-  const { groups, cells } = prepared ? { groups: prepared.groups, cells: prepared.data.cells } : timeOpening(document, "groups", drawnBy);
+  const { groups: standing, cells } = prepared ? { groups: prepared.groups, cells: prepared.data.cells } : timeOpening(document, "groups", drawnBy);
+  const groups = travels ? [...standing, ...travels.groups] : standing;
+  const refills: (() => void)[] = [];
   const rowGroups: { atoms: Rows<import("../rows").AtomRow>; sticks: Rows<import("../rows").BondRow>; sealed?: Rows<import("../rows").BondRow>; mixed: boolean }[] = [];
   // Which group draws each entry, built only when a stick first ends in another group's atom.
   let owners: Map<Entry, DrawnGroup> | undefined;
   const groupOf = (entry: Entry): DrawnGroup | undefined => {
-    const known = groupOwner(groups, entry);
+    const known = groupOwner(standing, entry) ?? travels?.groupOf(entry);
     if (known) return known;
     if (!owners) {
       owners = new Map();
@@ -549,6 +564,10 @@ export function buildScene(
   const batches: Batch[] = [];
   const byGroup = new Map<string, GroupMaterials>();
   let forced = false;
+  /** A group at no opacity is not drawn: a sphere nobody sees costs what a seen one does, and its depth would hide what blends behind it. */
+  function showSolids(own: GroupMaterials): void {
+    for (const material of own.solid) material.visible = !own.hidden && own.resting > 0;
+  }
   /** What of a stick is inside its atoms is never drawn, translucent or not (`cylinderMaterial`); a stacked part keeps its whole quad. */
   function trims(own: GroupMaterials): void {
     for (const material of own.sticks) material.uniforms.trim.value = own.stacked === undefined ? 1 : 0;
@@ -583,7 +602,7 @@ export function buildScene(
     everyMaterial.push(material);
   }
   for (const [groupIndex, group] of groups.entries()) {
-    const readyRows = prepared?.data.rows[groupIndex];
+    const readyRows = group.travels ? undefined : prepared?.data.rows[groupIndex];
     const alpha = groupOpacity(settings, document, group);
     const style = drawStyleFor(settings, document, group);
     const ownPartStyle = partStyle(document, group.part);
@@ -639,6 +658,13 @@ export function buildScene(
     if (!readyRows && document.mixedSites) atoms.forEach((atom) => (mixed ||= atom.sectors !== undefined));
     const sticks = readyRows ? preparedRows<import("../rows").BondRow>(readyRows.sticks) : bondRows(group, document, settings, false, groupOf);
     const captured = { atoms, sticks, mixed } as (typeof rowGroups)[number];
+    const renewed: { mesh: Pulled; make: (rows: typeof captured) => Pulled }[] = [];
+    /** A mesh of the group's rows, made again from its rows as they then stand where its bodies travel (`restock`). */
+    const pull = <Made extends Pulled>(make: (rows: typeof captured) => Made): Made => {
+      const mesh = make(captured);
+      if (group.travels) renewed.push({ mesh, make });
+      return mesh;
+    };
     rowGroups.push(captured);
     const { bricked } = own;
     const atomMeshes: Pulled[] = [];
@@ -647,7 +673,7 @@ export function buildScene(
     const sphere = sphereMaterial({ ...groupBase, groupOpacity: alpha }, policy, false, mixed);
     own.solid.push(sphere);
     own.body.push(sphere);
-    const drawnAtoms = atomMesh(atoms, sphere);
+    const drawnAtoms = pull((rows) => atomMesh(rows.atoms, sphere));
     // Its own sticks are drawn before it, and depth-tested against it only where `bodyCut` lets the layer write depth,
     // which is what writing no depth costs and all that it costs.
     if (stacked !== undefined) drawnAtoms.renderOrder = layer + STACK_ATOMS;
@@ -666,8 +692,8 @@ export function buildScene(
     const pointed = sphereMaterial({ ...groupBase, groupOpacity: alpha }, policy, true, mixed);
     own.solid.push(pointed);
     own.body.push(pointed);
-    const pointAtoms = atomPoints(atoms, pointed);
-    const atomBatch: Batch = { kind: "atoms", mesh: drawnAtoms, twin: pointAtoms, material: sphere, count: atoms.length, stacked: stacked !== undefined };
+    const pointAtoms = pull((rows) => atomPoints(rows.atoms, pointed));
+    const atomBatch: Batch = { kind: "atoms", mesh: drawnAtoms, twin: pointAtoms, material: sphere, count: atoms.length, stacked: stacked !== undefined, travels: group.travels };
     batches.push(atomBatch);
     drawnAtoms.userData.batch = atomBatch;
     pointAtoms.userData.batchOfTwin = atomBatch;
@@ -681,7 +707,7 @@ export function buildScene(
     atomMeshes.push(pointAtoms);
     const covering = coverageMaterial({ ...groupBase, groupOpacity: alpha }, mixed);
     own.solid.push(covering);
-    const covered = coverageOf(atoms, covering);
+    const covered = pull((rows) => coverageOf(rows.atoms, covering));
     covered.renderOrder = drawnAtoms.renderOrder;
     root.add(covered);
     meshes.push(covered);
@@ -704,7 +730,7 @@ export function buildScene(
       policy,
     );
     atomOutline.visible = false;
-    const outlinedAtoms = atomMesh(atoms, atomOutline);
+    const outlinedAtoms = pull((rows) => atomMesh(rows.atoms, atomOutline));
     outlinedAtoms.userData.copies = !group.central;
     outlinedAtoms.renderOrder =
       layer + (stacked === undefined ? 0 : STACK_INK) + (markable ? GUEST_EDGE_ORDER : OUTLINE_ORDER);
@@ -719,7 +745,7 @@ export function buildScene(
     const writes = partsDepth !== null && named !== undefined && stacked === undefined;
     if (writes) {
       const depthAtoms = sphereMaterial({ ...groupBase, groupOpacity: 1 }, {});
-      const written = atomMesh(atoms, depthAtoms);
+      const written = pull((rows) => atomMesh(rows.atoms, depthAtoms));
       partsDepth.writer(written, depthAtoms);
       root.add(written);
       meshes.push(written);
@@ -730,7 +756,7 @@ export function buildScene(
     if (markable) {
       const mark = markMaterial(sphereMaterial({ ...groupBase, groupOpacity: 1 }, {}), own.stencilBit);
       mark.visible = false;
-      const marked = atomMesh(atoms, mark);
+      const marked = pull((rows) => atomMesh(rows.atoms, mark));
       marked.renderOrder =
         stacked === undefined ? layer + GUEST_MARK_ORDER : STACK_MARKS;
       root.add(marked);
@@ -738,7 +764,7 @@ export function buildScene(
       atomMeshes.push(marked);
       own.mark.push(mark);
     }
-    bricked.atoms(atoms, atomMeshes);
+    if (!group.travels) bricked.atoms(atoms, atomMeshes);
 
     if (sticks.length) {
       const cylinder = cylinderMaterial({ ...groupBase, groupOpacity: alpha }, policy);
@@ -747,10 +773,10 @@ export function buildScene(
       own.body.push(cylinder, triangled);
       own.sticks.push(cylinder, triangled);
       trims(own);
-      const bonds = bondMesh(sticks, cylinder);
+      const bonds = pull((rows) => bondMesh(rows.sticks, cylinder));
       if (stacked !== undefined) bonds.renderOrder = layer + STACK_BONDS;
-      const smallBonds = bondMesh(sticks, triangled, STICK_CORNERS);
-      const bondBatch: Batch = { kind: "bonds", mesh: bonds, twin: smallBonds, material: cylinder, count: sticks.length, stacked: stacked !== undefined };
+      const smallBonds = pull((rows) => bondMesh(rows.sticks, triangled, STICK_CORNERS));
+      const bondBatch: Batch = { kind: "bonds", mesh: bonds, twin: smallBonds, material: cylinder, count: sticks.length, stacked: stacked !== undefined, travels: group.travels };
       batches.push(bondBatch);
       bonds.userData.batch = bondBatch;
       smallBonds.userData.batchOfTwin = bondBatch;
@@ -767,7 +793,7 @@ export function buildScene(
         policy,
       );
       bondOutline.visible = false;
-      const outlinedBonds = bondMesh(sticks, bondOutline);
+      const outlinedBonds = pull((rows) => bondMesh(rows.sticks, bondOutline));
       outlinedBonds.userData.copies = !group.central;
       if (!group.central) outlinedBonds.userData.lattice = document.lattice.matrix;
       outlinedBonds.renderOrder =
@@ -779,14 +805,14 @@ export function buildScene(
       const drawnBy: Pulled[] = [bonds, smallBonds, outlinedBonds];
       if (writes) {
         const depthBonds = cylinderMaterial({ ...groupBase, groupOpacity: 1 }, {});
-        const written = bondMesh(sticks, depthBonds);
+        const written = pull((rows) => bondMesh(rows.sticks, depthBonds));
         partsDepth.writer(written, depthBonds);
         root.add(written);
         meshes.push(written);
         drawnBy.push(written);
         own.depth.push(depthBonds);
       }
-      bricked.bonds(sticks, drawnBy);
+      if (!group.travels) bricked.bonds(sticks, drawnBy);
 
       if (markable) {
         const mark = markMaterial(
@@ -800,8 +826,8 @@ export function buildScene(
         // they are what says the bond has an order.
         const sealed = readyRows?.sealed ? preparedRows<import("../rows").BondRow>(readyRows.sealed) : bondRows(group, document, settings, true, groupOf);
         captured.sealed = sealed;
-        const marked = bondMesh(sealed, mark);
-        bricked.bonds(sealed, [marked]);
+        const marked = pull((rows) => bondMesh(rows.sealed!, mark));
+        if (!group.travels) bricked.bonds(sealed, [marked]);
         marked.renderOrder =
           stacked === undefined ? layer + GUEST_MARK_ORDER : STACK_MARKS;
         root.add(marked);
@@ -810,8 +836,28 @@ export function buildScene(
       }
     }
 
+    if (group.travels) refills.push(() => {
+      const rows = { atoms: atomRows(group, document, settings), sticks: bondRows(group, document, settings, false, groupOf),
+        sealed: captured.sealed && bondRows(group, document, settings, true, groupOf), mixed };
+      for (const { mesh, make } of renewed) {
+        const { geometry, userData } = make(rows), left = mesh.geometry;
+        mesh.geometry = geometry;
+        if (userData.coverage) mesh.userData.coverage = { ...userData.coverage, smallest: mesh.userData.coverage.smallest };
+        root.traverse((object) => { if (object.userData.arrowsOf === mesh) (object as Pulled).geometry = geometry; });
+        left.dispose();
+      }
+    });
     byGroup.set(group.key, own);
+    showSolids(own);
     everyMaterial.push(...own.solid, ...own.outline, ...own.mark, ...own.depth);
+    for (const material of [...own.solid, ...own.outline, ...own.mark, ...own.depth]) material.userData.body = sphere;
+  }
+
+  // A cut may leave no atom and a part of a layer, which is placed, lit and hazed as the atoms are: by a material nothing is drawn with.
+  const bare = byGroup.size ? null : sphereMaterial({ ...base, groupOpacity: 1 }, {});
+  if (bare) {
+    bare.userData.body = bare;
+    everyMaterial.unshift(bare);
   }
 
   // The far copies of a large repeat as one baked volume, for a moving frame drawn smaller (`gpu/far-volume.ts`).
@@ -881,7 +927,7 @@ export function buildScene(
         material.uniforms.grow.value = own.spec?.width ?? 0;
       }
       for (const material of own.outline) {
-        material.visible = !own.hidden && (drawn || contour.enabled);
+        material.visible = !own.hidden && (drawn || (contour.enabled && own.resting > 0));
         material.uniforms.grow.value = drawn && spec !== null ? spec.width : contour.width;
         material.uniforms.tint.value.set(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
         material.uniforms.groupOpacity.value =
@@ -963,6 +1009,7 @@ export function buildScene(
     cells,
     groups,
     detail,
+    restock: () => refills.forEach((refill) => refill()),
 
     opacity(key, alpha): void {
       const own = byGroup.get(key);
@@ -975,6 +1022,7 @@ export function buildScene(
         // belongs in.
         material.transparent = alpha < 1 || forced;
       }
+      showSolids(own);
       trims(own);
       // The second pair follows, because a contour moves with the solid it
       // traces -- an opaque contour under a blended atom would be drawn first
@@ -996,40 +1044,25 @@ export function buildScene(
     fog(band, color, defaultLevel = band?.level ?? 0): void {
       const rgb = channels(color) ?? [255, 255, 255];
       fogColor.set(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
-      for (const own of byGroup.values()) {
-        const level = band ? own.fogLevel ?? defaultLevel : 0;
-        for (const material of own.solid) {
-          material.uniforms.fogColor.value = fogColor;
-          material.uniforms.fogLevel.value = level;
-          material.uniforms.fogNear.value = band ? band.near : 0;
-          material.uniforms.fogFar.value = band ? band.far : 1;
-        }
-        for (const material of own.outline) {
-          material.uniforms.fogColor.value = fogColor;
-          material.uniforms.fogLevel.value = level;
-          material.uniforms.fogNear.value = band ? band.near : 0;
-          material.uniforms.fogFar.value = band ? band.far : 1;
-        }
-        for (const material of own.mark) {
-          material.uniforms.fogColor.value = fogColor;
-          material.uniforms.fogLevel.value = level;
-          material.uniforms.fogNear.value = band ? band.near : 0;
-          material.uniforms.fogFar.value = band ? band.far : 1;
-        }
-      }
+      const haze = (material: ShaderMaterial, level: number): void => {
+        material.uniforms.fogColor.value = fogColor;
+        material.uniforms.fogLevel.value = level;
+        material.uniforms.fogNear.value = band ? band.near : 0;
+        material.uniforms.fogFar.value = band ? band.far : 1;
+      };
+      if (bare) haze(bare, band ? defaultLevel : 0);
+      for (const own of byGroup.values()) for (const material of [...own.solid, ...own.outline, ...own.mark]) haze(material, band ? own.fogLevel ?? defaultLevel : 0);
     },
 
     light(floor, direction): void {
-      for (const own of byGroup.values()) {
-        for (const material of own.solid) {
-          material.uniforms.lightFloor.value = floor;
-          material.uniforms.lightDirection.value.set(...direction);
-        }
+      for (const material of [...(bare ? [bare] : []), ...[...byGroup.values()].flatMap((own) => own.solid)]) {
+        material.uniforms.lightFloor.value = floor;
+        material.uniforms.lightDirection.value.set(...direction);
       }
     },
 
-    farCavities(now, settings): void {
-      if (farCells) bakeFarCells(farCells, now, settings);
+    farLayers(now, settings, layers): void {
+      if (farCells) bakeFarCells(farCells, now, settings, layers);
     },
 
     outline(enabled, color, width): void {
@@ -1060,7 +1093,7 @@ export function buildScene(
       if (!own || !own.hidden === on) return;
       own.hidden = !on;
       own.bricked.opacity(on ? own.resting : 0);
-      for (const material of own.solid) material.visible = on;
+      showSolids(own);
       applyEdges();
     },
 
@@ -1098,8 +1131,8 @@ export function buildScene(
   if (!prepared) snapshots.set(made, () => {
     const geometry = prepareGeometry(detail);
     return { settings: JSON.stringify(settings), groups: packGroups(groups), cells, geometry,
-      rows: rowGroups.map(({ atoms, sticks, sealed, mixed }) => ({ atoms: rowSnapshot(atoms), sticks: rowSnapshot(sticks),
-        ...(sealed ? { sealed: rowSnapshot(sealed) } : {}), mixed })) };
+      rows: rowGroups.map(({ atoms, sticks, sealed, mixed }) => ({ atoms: rowSnapshot(atoms), sticks: stickSnapshot(sticks),
+        ...(sealed ? { sealed: stickSnapshot(sealed) } : {}), mixed })) };
   });
   return made;
 }

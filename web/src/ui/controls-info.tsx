@@ -75,7 +75,7 @@ export function InfoButton({ text, of }: { text: ReactNode; of: string }) {
         onPointerLeave={close}
         onFocus={open}
         onBlur={close}
-        className={`grid size-4 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:text-ink-muted ${
+        className={`info-button grid size-4 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:text-ink-muted ${
           box ? "text-ink-muted" : "text-ink-faint"
         }`}
       >

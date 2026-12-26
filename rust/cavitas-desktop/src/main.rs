@@ -13,6 +13,7 @@ fn main() {
         sync::Arc,
     };
     let sessions = cavitas_desktop::protocol::Sessions::default();
+    let features = cavitas_desktop::compute::hosts(&std::env::temp_dir()).expect("a temporary folder that can be written to");
     let mut recent_path = None;
     for line in io::stdin().lock().lines() {
         let result = (|| -> Result<Value, String> {
@@ -66,8 +67,26 @@ fn main() {
                         json!({"status":r.status,"contentType":r.content_type,"bytes":base64::engine::general_purpose::STANDARD.encode(r.bytes)}),
                     )
                 }
+                "compute" => {
+                    let session = sessions
+                        .opened
+                        .lock()
+                        .unwrap()
+                        .get(request["id"].as_str().ok_or("missing id")?)
+                        .cloned()
+                        .ok_or("session closed")?;
+                    let asked = serde_json::from_value(request["request"].clone()).map_err(|e| e.to_string())?;
+                    let block = cavitas_desktop::compute::compute(&features, &session, asked, |_, _| {})?;
+                    Ok(json!({"bytes":base64::engine::general_purpose::STANDARD.encode(block)}))
+                }
+                "feature" => {
+                    let ask = serde_json::from_value(request["ask"].clone()).map_err(|e| e.to_string())?;
+                    cavitas_desktop::features::answer(&sessions.features, Some(&features), ask)
+                }
                 "close" => {
-                    sessions.opened.lock().unwrap().remove(request["id"].as_str().unwrap_or(""));
+                    let id = request["id"].as_str().unwrap_or("");
+                    sessions.opened.lock().unwrap().remove(id);
+                    cavitas_desktop::compute::closed(&features, id);
                     Ok(json!(null))
                 }
                 "export" => {
@@ -86,7 +105,7 @@ fn main() {
                     .map_err(|e| e.to_string())?;
                     Ok(json!(true))
                 }
-                _ => Err("unknown command; use open, read, close or export".into()),
+                _ => Err("unknown command; use open, read, compute, feature, close or export".into()),
             }
         })();
         let response = match result {

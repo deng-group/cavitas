@@ -39,7 +39,7 @@ moment the copy can still be changed — and it is why
 instead of capturing it as a default argument.
 
 And no test keeps a streamed run's pieces in the user's own store: ``CAVITAS_STORE``
-points into a directory of the session's own, set before cavitas is imported.
+points into a directory of the session's own, and ``CAVITAS_FEATURES`` with it, set before cavitas is imported.
 """
 
 from __future__ import annotations
@@ -51,6 +51,7 @@ import tempfile
 for _threads in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_threads, "1")
 os.environ["CAVITAS_STORE"] = tempfile.mkdtemp(prefix="cavitas-store-")
+os.environ["CAVITAS_FEATURES"] = os.path.join(tempfile.mkdtemp(prefix="cavitas-features-"), "features")
 
 import pytest  # noqa: E402
 

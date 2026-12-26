@@ -4,12 +4,11 @@
 //! columns allocated once at their full size. Growing a list a thread left the memory in that thread's arena once the
 //! lists were joined: a quarter of a gigabyte kept at three million sites.
 
-use rayon::prelude::*;
-
 use cavitas_core::Cell;
 
 use crate::bonds::{named_once, BondRow, CutoffTable};
 use crate::neighbours::PeriodicGrid;
+use crate::parallel::map_tasks;
 
 /// Centres handed to one parallel task.
 const CHUNK: usize = 4096;
@@ -62,16 +61,13 @@ pub fn contact_columns(cartesian: &[f64], cell: &Cell, species: &[u16], cutoffs:
     }
     let search = Search { grid: PeriodicGrid::new(cartesian, cell, reach), species, cutoffs, widened };
     let runs: Vec<(usize, usize)> = (0..species.len().div_ceil(CHUNK)).map(|run| (run * CHUNK, ((run + 1) * CHUNK).min(species.len()))).collect();
-    let counts: Vec<(usize, usize)> = runs
-        .par_iter()
-        .map(|&(low, high)| {
-            let (mut bonds, mut near) = (0, 0);
-            for centre in low..high {
-                search.visit(centre, |_| bonds += 1, |_, _| near += 1);
-            }
-            (bonds, near)
-        })
-        .collect();
+    let counts: Vec<(usize, usize)> = map_tasks(runs.clone(), |(low, high)| {
+        let (mut bonds, mut near) = (0, 0);
+        for centre in low..high {
+            search.visit(centre, |_| bonds += 1, |_, _| near += 1);
+        }
+        (bonds, near)
+    });
     let (bond_total, near_total) = counts.iter().fold((0, 0), |sum, count| (sum.0 + count.0, sum.1 + count.1));
     let mut columns = ContactColumns { bonds: vec![0; 5 * bond_total], near: vec![0; 5 * near_total], distances: vec![0.0; near_total] };
     let mut tasks = Vec::with_capacity(runs.len());
@@ -83,7 +79,7 @@ pub fn contact_columns(cartesian: &[f64], cell: &Cell, species: &[u16], cutoffs:
         tasks.push((run, bond_slice, near_slice, distance_slice));
         (bonds, near, distances) = (bond_rest, near_rest, distance_rest);
     }
-    tasks.into_par_iter().for_each(|((low, high), bond_slots, near_slots, distance_slots)| {
+    map_tasks(tasks, |((low, high), bond_slots, near_slots, distance_slots)| {
         let (mut found_bonds, mut found_near) = (Vec::<BondRow>::new(), Vec::<(BondRow, f64)>::new());
         let (mut bond_at, mut near_at) = (0, 0);
         for centre in low..high {

@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 import { SETTINGS_REGISTRY, type SettingDefinition } from "../../settings/registry";
 import { SettingsSchema, type Settings } from "../../settings/schema";
 import { useScene } from "../../state/store";
-import { SettingControl } from "./SettingControl";
+import { writeContributed, type ContributedSetting } from "../../feature/settings";
+import { SettingControl, ValueControl } from "./SettingControl";
 import { splitUnit } from "../../ui/units";
 
 const defaults = SettingsSchema.parse({});
@@ -19,9 +20,37 @@ export function SettingRow({ settingKey, settingPart, relatedKeys = [], children
   const settings = useScene((state) => state.settings);
   const patch = useScene((state) => state.patch);
   const base: SettingDefinition = SETTINGS_REGISTRY[settingKey];
-  const definition = { ...base, ...(settingPart ? base.members?.[settingPart] : {}) };
   const keys = [settingKey, ...relatedKeys];
-  const changed = keys.some((key) => JSON.stringify(settings[key]) !== JSON.stringify(defaults[key]));
+  return (
+    <RowBody settingKey={settingKey} definition={{ ...base, ...(settingPart ? base.members?.[settingPart] : {}) }} label={label} hint={hint} info={info} app={app}
+      pinnable={!NOT_WIDGETS.has(settingKey)}
+      changed={keys.some((key) => JSON.stringify(settings[key]) !== JSON.stringify(defaults[key]))}
+      onReset={() => {
+        if (!relatedKeys.length) writeSetting(runtime, settingKey, structuredClone(defaults[settingKey]));
+        else patch(Object.fromEntries(keys.map((key) => [key, structuredClone(defaults[key])])));
+      }}>
+      {children ?? <SettingControl settingKey={settingKey} />}
+    </RowBody>
+  );
+}
+
+/** A setting a feature or a layer declared, as the viewer's own settings are drawn. */
+export function ContributedRow({ setting, app }: { setting: ContributedSetting; app?: boolean }) {
+  const runtime = useRuntime();
+  const { key, definition, property, value } = setting;
+  const write = (next: unknown) => writeContributed(runtime, key, next) === null;
+  return (
+    <RowBody settingKey={key} definition={definition} app={app} pinnable changed={value !== property.default} onReset={() => write(property.default)}>
+      <ValueControl definition={definition} shape={property.type === "string" ? { enum: property.enum, labels: property.labels } : {}} value={value} onChange={write} />
+    </RowBody>
+  );
+}
+
+function RowBody({ settingKey, definition, label, hint, info, app, pinnable, changed, onReset, children }: {
+  settingKey: string; definition: SettingDefinition; label?: string; hint?: string; info?: ReactNode; app?: boolean;
+  pinnable: boolean; changed: boolean; onReset(): void; children: ReactNode;
+}) {
+  const help = hint ?? definition.help;
   return (
     <div className="setting-row" data-setting={settingKey} data-changed={changed}>
       <div className="setting-label">
@@ -30,19 +59,15 @@ export function SettingRow({ settingKey, settingPart, relatedKeys = [], children
           <span>{splitUnit(label ?? definition.label).name}</span>
           {changed && <span className="sr-only">Changed from default</span>}
           {info && <InfoButton text={info} of={label ?? definition.label} />}
-          {!NOT_WIDGETS.has(settingKey) && <PinButton settingKey={settingKey} name={definition.ariaLabel} />}
+          {pinnable && <PinButton settingKey={settingKey} name={definition.ariaLabel} />}
         </span>
       </div>
-      <div className="setting-control">{children ?? <SettingControl settingKey={settingKey} />}</div>
+      <div className="setting-control">{children}</div>
       <button type="button" className="icon-btn setting-reset" disabled={!changed}
-        aria-label={`Reset ${definition.ariaLabel} to default`}
-        onClick={() => {
-          if (!relatedKeys.length) writeSetting(runtime, settingKey, structuredClone(defaults[settingKey]));
-          else patch(Object.fromEntries(keys.map((key) => [key, structuredClone(defaults[key])])));
-        }}>
+        aria-label={`Reset ${definition.ariaLabel} to default`} onClick={onReset}>
         <RotateCcw size={12} strokeWidth={1.75} aria-hidden />
       </button>
-      <p className="setting-help">{hint ?? definition.help}</p>
+      {help && <p className="setting-help">{help}</p>}
     </div>
   );
 }
@@ -51,7 +76,7 @@ export function SettingRow({ settingKey, settingPart, relatedKeys = [], children
  * Keeps the setting on the scene as a widget, or takes it off (`spec/panel/widgets.md`). Shown while the row is
  * hovered or holds focus, and always while the setting is pinned, so the row says where it also stands.
  */
-function PinButton({ settingKey, name }: { settingKey: keyof Settings; name: string }) {
+function PinButton({ settingKey, name }: { settingKey: string; name: string }) {
   const widgets = useScene((state) => state.settings.widgets);
   const patch = useScene((state) => state.patch);
   const set = activeSet(widgets);

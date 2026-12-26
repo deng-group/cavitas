@@ -62,7 +62,7 @@ export interface Asked {
 }
 
 /** The things a page can ask Python, named the same on both sides. */
-export type Route = "export" | "browse" | "item" | "search" | "agent" | "device";
+export type Route = "export" | "browse" | "item" | "search" | "agent" | "compute" | "device";
 
 function globals(): { __CAVITAS_RETURN__?: string; __CAVITAS_PYTHON__?: string } {
   return { __CAVITAS_RETURN__: htmlBoot<string>("__CAVITAS_RETURN__"), __CAVITAS_PYTHON__: htmlBoot<string>("__CAVITAS_PYTHON__") };
@@ -85,8 +85,8 @@ export function requestId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Where a served page posts what it wants done. */
-function routeUrl(route: Route): URL {
+/** Where a served page posts what it wants done, and fetches what it was promised (`frames`). */
+export function sessionUrl(route: Route | "frames"): URL {
   const base = linkBootstrap()?.base ?? (globals().__CAVITAS_RETURN__ as string);
   return new URL(route, new URL(base, window.location.href));
 }
@@ -118,7 +118,7 @@ export async function askPython(
 
 async function postToServer(route: Route, payload: Asked): Promise<unknown> {
   try {
-    const answer = await fetch(routeUrl(route), {
+    const answer = await fetch(sessionUrl(route), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

@@ -52,7 +52,8 @@ run = cavitas.View(cavitas.Trajectory.read("run.extxyz"))
 print(run.summary)                              # 20 frames of 104 sites at 12 fps
 ```
 
-`Trajectory.read` reads an extended XYZ, a fixed-cell XDATCAR or an ASE `.traj` in place, and an XTC or DCD with `topology=`. Any other
+`Trajectory.read` reads an extended XYZ, a fixed-cell XDATCAR or an ASE `.traj` in place, and an XTC or DCD with `topology=`. A path alone opens the run too:
+`cavitas.View("run.extxyz")`. Any other
 format goes in as `cavitas.Trajectory(structure, coordinates)`, with `coordinates` shaped `(frames, sites, 3)` in
 $\mathrm{\AA}$; a `numpy.memmap` is read in place. Energies, forces and stresses in an extended XYZ open a Properties tab.
 

@@ -15,6 +15,13 @@ cavitas.save_frames([host], "figure", cavities=[],
 `at` is cartesian Å, in the same frame as the atoms. Each shape is drawn once, where you put it, lit and fogged as the
 scene's surfaces are, in the viewer and in every picture; the opening view is fitted to include it.
 
+For many shapes, paths, arrows, or shapes that follow a run, make a layer with `cavitas.shapes`:
+
+```python
+view = cavitas.View(host, cavities=[])
+view.layers.set("path", cavitas.shapes.tube([(2, 2, 8), (5, 3, 8), (8, 2, 8)], radius=0.2, values=[0, 1, 2], map="plasma", label="Time", unit="ps"))
+```
+
 ## The shape
 
 ```python

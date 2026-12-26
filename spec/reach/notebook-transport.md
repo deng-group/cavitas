@@ -39,6 +39,10 @@
   10 s without an acknowledgement, so a dropped message cannot stall the run.
 - **A piece never answered** is given up after 60 s between cells, so a dropped message does not hold one of the
   stream's requests; the stream asks again when its plan next wants it.
+- **A feature's Python** (`spec/engine/workers.md`) is asked over the same comm: its questions as `{"cavitas":
+  "compute", "request": ...}`, each answered on a thread of its own as `compute-result`, and the arrays of its answer as
+  pieces, `<token>/compute/<number>/0`, in the lane beside the frames. The same route carries what a page asks about its installed
+  features (`op: "features"`, `spec/engine/extensions.md`): their list, a script, on and off, a tried version, Remove.
 - **While a cell runs**:
   - JupyterLab 4.4 and later sends comm messages to a kernel subshell when the kernel offers subshells (ipykernel 7),
     and the subshell answers on its own thread while the cell runs. The comm then carries pieces through the cell.

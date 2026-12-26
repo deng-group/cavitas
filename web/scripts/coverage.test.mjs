@@ -9,7 +9,8 @@
  * - a zoom sweep across C's and O's crossings: the mean colour of 8-pixel blocks moves at a crossing by no more than
  *   2.5 times what it moves at an ordinary step, and without the pass it moves by more (so the check can fail);
  * - zoomed in until nothing is under the rule, no coverage mesh draws;
- * - a moving frame is the resting one.
+ * - a moving frame is the resting one, with the fog off: over 20,000 atoms a frame on screen takes its fog band from the
+ *   brick boxes and an exact draw from the atoms (`spec/rendering/md60.md`), a haze apart by a few levels.
  *
  * Usage: node scripts/coverage.test.mjs [bundle.html]   (PORT sets the first loopback port; 0, the default, any free one)
  */
@@ -173,6 +174,8 @@ const close = await withPass.page.evaluate(async () => {
 check("with nothing under the rule no coverage mesh draws", close === 0, `${close} drawn at 4 px/Å`);
 
 const still = await withPass.page.evaluate(async () => {
+  window.cavitas.setSettings({ fog: 0 });
+  await window.cavitas.settled();
   const moving = (await window.__frame(1, false)).pixels;
   const resting = (await window.__frame(1, true)).pixels;
   let differ = 0;

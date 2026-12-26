@@ -1,20 +1,25 @@
 import { DensitySurfaces } from "./density";
 import { FarVolume } from "./far-volume";
 import { NEAR_REACH } from "./near-rows";
+import { cullingPays } from "./cull-worth";
 import { drawRegions, encodePyramid, nearOnlyOf, planarDepthOf, ranPasses, shapeStaleRows, splatItems, writePartsDepth } from "./drawer-encode-steps";
 import { htmlBoot } from "../../state/html-boot";
 import { type DataTexture, type Texture } from "three";
+import { overhangs, viewportOf } from "./tile-viewport";
 import { markerPairs } from "./marker-pair";
+import { piecesFor } from "./pieces";
 import { coverListBuffer } from "./coverage";
 import { type PointsFrame } from "../points/frame";
 import type { PointsShown } from "../points/scene";
 import { BLOCK, GROUP_BYTES, GROUP_SIZE } from "./shaders";
-import { Item, FrameView, drawnSize, SAMPLES, Held, Kept, DrawerContext } from "./drawer-context";
+import { Item, FrameView, drawnSize, samplesFor, Held, Kept, DrawerContext } from "./drawer-context";
 import { PASSES, type PointStamps } from "./pass-timing";
 import { boundAudit, profilePoints, profileWordStats } from "../points/kernels";
 export function drawerEncode(ctx: DrawerContext) {
   let last: { items: readonly Item[]; view: FrameView } | null = null;
   let pointsPending = false;
+  /** Whether the last frame left buried rows out. */
+  let leftBuriedOut = false;
 
   /** The passes the last encoded frame ran: all of them when it culled, else the shapes and one draw. */
   let lastRan: string[] = [];
@@ -35,12 +40,13 @@ export function drawerEncode(ctx: DrawerContext) {
     return { querySet: stamps, beginningOfPassWriteIndex: at, endOfPassWriteIndex: at + 1 };
   };
   const encode = (items: readonly Item[], view: FrameView, resolve: GPUTextureView, whole: boolean, encoder: GPUCommandEncoder, again = false): void => {
-    // A few thousand rows cost less than a full-resolution depth pyramid and two extra passes, whatever else is drawn: a single cell's spheres among them.
-    // Drawing them whole is exact, and leaves the region march and its composite in one tile render pass.
-    whole ||= items.reduce((sum, item) => sum + (item.culled || item.layered ? item.count : 0), 0) < 4096;
+    ctx.samples = samplesFor(ctx, items, view);
+    // Drawn whole wherever culling would cost more than it saves (gpu/cull-worth.ts): the picture is the same, and the region march and its composite are left in one tile render pass whose targets nothing keeps.
+    if (!whole) whole = !(leftBuriedOut = cullingPays(items, view, leftBuriedOut));
     ctx.keepOnly(items);
     ctx.hulls.startFrame();
     ctx.prepareEngine(items);
+    ctx.looks.encode(encoder, items);
     const pointed = items.filter((item) => item.points);
     const points = pointed.length ? ctx.pointerFor() : null;
     points?.keepOnly(new Set(pointed.map((item) => (item.points as PointsShown).source)));
@@ -49,7 +55,7 @@ export function drawerEncode(ctx: DrawerContext) {
     const splatted = new Map(splatting.map((item) => [item, (splatBase += item.count) - item.count]));
     // The far copies as one volume (`gpu/far-volume.ts`): on a moving frame drawn smaller, one sample a pixel; it reads the depth, so the passes keep it.
     const farItem = items.find((item) => item.kind === "far-volume");
-    const marchesFar = htmlBoot("__CAVITAS_FAR_VOLUME__") !== false && Boolean(farItem?.farCells) && (view.share ?? 1) < 1 && SAMPLES === 1;
+    const marchesFar = htmlBoot("__CAVITAS_FAR_VOLUME__") !== false && Boolean(farItem?.farCells) && !items.some(ctx.looks.valued) && (view.share ?? 1) < 1 && ctx.samples === 1;
     const nearOnly = nearOnlyOf(ctx, items, view, farItem, marchesFar, encoder);
     ctx.writeUniforms(items, view, whole, splatted, nearOnly);
     const hasDensity = items.some(item => item.kind === "density");
@@ -57,7 +63,8 @@ export function drawerEncode(ctx: DrawerContext) {
       ctx.density ??= new DensitySurfaces(ctx);
       ctx.density.prepare(items, view);
       if (ctx.bandOnly && ctx.density.replay(encoder, resolve)) { lastRan = ["density-surface", "density-overlay"]; return; }
-    } else if (ctx.density) { ctx.density.dispose(); ctx.density = null; }
+    } else if (view.warming) ctx.density?.warm(ctx.depthFormatOf(items));
+    else if (ctx.density) { ctx.density.dispose(); ctx.density = null; }
     const depthFormat = ctx.depthFormatOf(items);
     ctx.regions.prepare(items, view, depthFormat);
     // Opt-in diagnostic splits measure each draw at the cost of extra multisample store/load cycles.
@@ -68,18 +75,18 @@ export function drawerEncode(ctx: DrawerContext) {
     const effectsOn = Boolean(view.effects) && !marchesFar;
     let effectsPending = effectsOn;
     const transient = !effectsOn && (!hasDensity || ctx.density!.isContour) && !needsCulling && !splatting.length && !regionItems.length && htmlBoot("__CAVITAS_TRANSIENT__") !== false;
-    const frameTargets = ctx.targetsFor(ctx.frameCapacity ?? drawnSize(view), drawnSize(view), depthFormat, needsCulling, transient);
+    const frameTargets = ctx.targetsFor(ctx.frameCapacity ?? drawnSize(view), drawnSize(view), depthFormat, needsCulling, transient, view.warming);
     const { colour, depth } = frameTargets;
     // The shared positions stage: every tween or curve blended once, before any pass reads positions.
     const blended = ctx.encodeEngine(encoder, stampsFor("positions"));
     const hasSurface = ctx.regions.surface(encoder);
-    ctx.density?.surface(encoder);
+    if (hasDensity) ctx.density!.surface(encoder);
 
     const [r, g, b, a] = view.background;
-    const planar = planarDepthOf(view);
+    const planar = planarDepthOf(ctx, view), viewport = viewportOf(view, overhangs(ctx, items, view));
     // Every pass draws into the drawn rectangle of targets that may be larger (`gpu/drawer-present.ts`); at one sample into the output itself.
     const pass = (name: "resolve" | "seeds" | "drawn" | "translucent" | "region-fill" | "region-edge" | "density-underlay" | "layer-seeds" | "layer", first: boolean, last: boolean, stamped = true) => { last &&= !(hasDensity && !ctx.density!.isContour && !fuseDensity) && !effectsPending; const opened = encoder.beginRenderPass({
-      colorAttachments: [SAMPLES === 1
+      colorAttachments: [ctx.samples === 1
         ? { view: resolve, loadOp: first ? "clear" : "load", storeOp: "store", clearValue: { r: r * a, g: g * a, b: b * a, a } }
         : { view: ctx.bindCache.viewOf(colour), resolveTarget: last ? resolve : undefined,
           loadOp: first ? "clear" : "load", storeOp: last ? "discard" : "store", clearValue: { r: r * a, g: g * a, b: b * a, a } }],
@@ -87,14 +94,14 @@ export function drawerEncode(ctx: DrawerContext) {
         depthClearValue: 1,
         ...(depthFormat === ctx.STENCILLED ? { stencilLoadOp: first ? "clear" : "load", stencilStoreOp: last ? "discard" : "store", stencilClearValue: 0 } : {}) },
       timestampWrites: stamped ? stampsFor(name) : undefined,
-    }); opened.setViewport(0, 0, ...drawnSize(view), 0, 1); return opened; };
+    }); opened.setViewport(...viewport, 0, 1); ctx.looks.bind(opened); return opened; };
     const live = items.filter((item) => item.count > 0).map((item) => ({
       item, offset: items.indexOf(item) * GROUP_BYTES, held: item.kind === "atoms" || item.kind === "bonds" ? ctx.heldFor(item) : null,
     }));
     const pointsFrame = (n: number): PointsFrame => ({
       shown: live[n].item.points as PointsShown, material: live[n].item.material, projection: view.projection, modelView: live[n].item.modelView,
       size: [view.width, view.height], tile: view.tile ?? { left: 0, top: 0, width: view.width, height: view.height },
-      frame: ctx.frameBuffer, group: ctx.groupBuffer, groupOffset: live[n].offset, groupSize: GROUP_SIZE, depthFormat,
+      frame: ctx.frameBuffer, group: ctx.groupBuffer, groupOffset: live[n].offset, groupSize: GROUP_SIZE, depthFormat, looks: ctx.looks.sites,
     });
     const detail = profilePoints && stamping && stamps ? {
       classify: stampsFor("points-classify"), splat: stampsFor("points-splat"), sticks: stampsFor("points-sticks"),
@@ -106,6 +113,7 @@ export function drawerEncode(ctx: DrawerContext) {
     /** Each points scene's coverage, over the opaque meshes and under the translucent ones. */
     const covered = (into: GPURenderPassEncoder) => {
       for (const n of pointing) points?.cover(into, pointsFrame(n));
+      for (const n of pointing) points?.seeThrough(into, pointsFrame(n));
     };
     const drawFor = (n: number, list: GPUBuffer, at = 0, forParts = false, listed = live[n].item.count) => ctx.bindCache.groupOf(ctx.drawLayout, [
       ctx.frameBuffer, { buffer: ctx.groupBuffer, size: GROUP_SIZE }, ctx.rowsOf(live[n].item), ctx.listedShapes.bufferOf(live[n].held as Held) ?? (live[n].held as Held).shapes,
@@ -123,7 +131,7 @@ export function drawerEncode(ctx: DrawerContext) {
       const list = coverListBuffer(ctx.device, item.rows as DataTexture, ctx.isEngine(item) ? ctx.rowStore.inverseOf(item) : null);
       if (!list || item.count <= 0) return;
       into.setScissorRect(0, 0, ...drawnSize(view));
-      into.setPipeline(ctx.coverPipelineFor(depthFormat));
+      into.setPipeline(ctx.coverPipelineFor(depthFormat, ctx.looks.valued(item)));
       into.setBindGroup(0, ctx.bindings(ctx.coverLayout, [ctx.frameBuffer, ctx.groupBuffer, ctx.rowsOf(item), list, ...ctx.positionsOf(item)]), [offset]);
       into.draw(item.count, 1, item.firstVertex ?? 0);
     };
@@ -149,6 +157,7 @@ export function drawerEncode(ctx: DrawerContext) {
       if (item.kind === "coverage") { drawCoverage(into, n); return; }
       if (item.kind === "region-edge") { ctx.regions.edge(into); return; }
       into.setScissorRect(0, 0, ...drawnSize(view));
+      if (item.kind === "pieces") { (ctx.pieces ??= piecesFor(ctx)).draw(into, item, offset, depthFormat, view); return; }
       if (item.points) {
         points?.draw(into, pointsFrame(n));
         return;
@@ -169,7 +178,7 @@ export function drawerEncode(ctx: DrawerContext) {
         return;
       }
       const near = nearOnly.get(item);
-      into.setBindGroup(0, item.kind !== "badges" ? drawFor(n, near?.list ?? ctx.noList) : ctx.bindCache.groupOf(ctx.badgeLayout, [ctx.frameBuffer,
+      into.setBindGroup(0, item.kind !== "badges" ? drawFor(n, near?.list ?? ctx.looks.orderOf(item) ?? ctx.noList) : ctx.bindCache.groupOf(ctx.badgeLayout, [ctx.frameBuffer,
         { buffer: ctx.groupBuffer, size: GROUP_SIZE }, ctx.mirror(item.rows), ...ctx.positionsOf(item),
         ctx.bindCache.viewOf(ctx.atlasOf(item.material.uniforms.atlas.value as Texture)), ctx.atlasSampler]), [offset]);
       if (near) into.drawIndirect(near.args, 0);
@@ -178,7 +187,7 @@ export function drawerEncode(ctx: DrawerContext) {
     // (0) Every row's shape in its mesh's own space, again only where the positions or the uniforms it reads moved.
     const stale = shapeStaleRows(ctx, encoder, live, stampsFor("shapes"));
     // (0b) The edged parts' widened silhouettes alone, into the parts depth an edge_through="parts" border is cut by.
-    writePartsDepth(ctx, encoder, live, view, frameTargets, (n) => drawFor(n, ctx.noList, 0, true));
+    writePartsDepth(ctx, encoder, live, viewport, frameTargets, (n) => drawFor(n, ctx.noList, 0, true));
     // (0c) The atoms the splat pass draws, into the targets cleared for them, before every other draw.
     const splats = live.filter(({ item }) => splatted.has(item));
     lastSplatted = splatItems(ctx, encoder, view, splats, () => pass("resolve", true, false), depthFormat, stampsFor("splat"));
@@ -195,6 +204,7 @@ export function drawerEncode(ctx: DrawerContext) {
     };
     const cullingPass = (kept: Map<number, Kept>, name: "cull" | "layer-cull") => {
       const culling = encoder.beginComputePass({ timestampWrites: stampsFor(name) });
+      ctx.looks.bind(culling);
       for (const [n, one] of kept) ctx.cullItem(culling, live[n].item, live[n].offset, live[n].held as Held, one, 1 - one.side, frameTargets.pyramid, frameTargets.levels);
       culling.end();
     };
@@ -247,7 +257,7 @@ export function drawerEncode(ctx: DrawerContext) {
       ctx.farVolume ??= new FarVolume(ctx);
       // The pass open is the frame's last unless regions follow, and draws into the canvas then, as its successor must.
       const last = !regionItems.length;
-      return ctx.farVolume.composite(encoder, open, items, view, depth, SAMPLES === 1 || last || hasDensity ? resolve : ctx.bindCache.viewOf(colour), () => pass("drawn", false, last, false));
+      return ctx.farVolume.composite(encoder, open, items, view, depth, ctx.samples === 1 || last || hasDensity ? resolve : ctx.bindCache.viewOf(colour), () => pass("drawn", false, last, false));
     };
     /** After the opaque items and the far volume: the outline and occlusion over the frame's colour, then a pass for the rest. */
     const withEffects = (open: GPURenderPassEncoder): GPURenderPassEncoder => {
@@ -255,7 +265,7 @@ export function drawerEncode(ctx: DrawerContext) {
       effectsPending = false;
       // The translucent items after the stage are a pass of their own, timed so a frame's total holds them.
       lastRan.push("translucent");
-      return ctx.effects.apply(encoder, open, view, depth, SAMPLES === 1 ? resolve : ctx.bindCache.viewOf(colour), stampsFor,
+      return ctx.effects.apply(encoder, open, view, depth, ctx.samples === 1 ? resolve : ctx.bindCache.viewOf(colour), stampsFor,
         () => pass("translucent", false, !regionItems.length));
     };
     /** After the opaque items: the one-layer groups, in the pass open or in a round of their own. */
@@ -286,7 +296,7 @@ export function drawerEncode(ctx: DrawerContext) {
       if (fuseDensity) ctx.density!.compositeInto(drawn, depthFormat);
       drawn.end();
       finishRegions();
-      if (!fuseDensity) ctx.density?.finish(encoder, colour, resolve);
+      if (hasDensity && !fuseDensity) ctx.density!.finish(encoder, colour, resolve);
       return;
     }
     const kept = new Map(culled.map((n) => [n, ctx.keptFor(live[n].item, live[n].held as Held)]));
@@ -324,6 +334,7 @@ export function drawerEncode(ctx: DrawerContext) {
       encoder.clearBuffer(one.flags, (1 - one.side) * half, half);
     }
     const culling = encoder.beginComputePass({ timestampWrites: stampsFor("cull") });
+    ctx.looks.bind(culling);
     for (const [n, one] of kept) {
       const next = 1 - one.side;
       const job = listedAt(n);
@@ -369,7 +380,7 @@ export function drawerEncode(ctx: DrawerContext) {
     if (fuseDensity) ctx.density!.compositeInto(drawn, depthFormat);
     drawn.end();
     finishRegions();
-    if (!fuseDensity) ctx.density?.finish(encoder, colour, resolve);
+    if (hasDensity && !fuseDensity) ctx.density!.finish(encoder, colour, resolve);
   };
 return {
     last: { enumerable: true, get: () => last, set: (value: DrawerContext["last"]) => { last = value; } },

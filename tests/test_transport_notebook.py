@@ -332,7 +332,7 @@ def block_served(context: Any) -> list[int]:
 
 @pytest.mark.slow
 @pytest.mark.parametrize("subshells", [True, False], ids=["comms-on-subshells", "comms-on-main"])
-def test_a_streamed_run_plays_over_the_comm_with_the_served_route_blocked(chromium, tmp_path, subshells) -> None:
+def test_a_streamed_run_plays_over_the_comm_with_the_served_route_blocked(chromium, own_driver, tmp_path, subshells) -> None:
     """Seeks become exact over the comm alone; while a cell runs, they do too where the frontend sends comms to a
     subshell, and otherwise once the cell ends."""
     from playwright.sync_api import sync_playwright
@@ -365,6 +365,47 @@ def test_a_streamed_run_plays_over_the_comm_with_the_served_route_blocked(chromi
             assert seek["exactMs"] is None and during["arrivedMs"] > 2000 and blocked[0] > 0
             kernel_idle(page)
             assert frame.evaluate(SEEK, [77, 20_000])["exactMs"] is not None
+        browser.close()
+
+
+#: A command of this kernel, and a page whose feature calls it: the page is given the feature as an installed one would be.
+FEATURE = """
+from cavitas.feature import command
+
+@command
+def reach(run, job, scale):
+    for frame in range(len(run.frames)):
+        job.progress(frame + 1, len(run.frames))
+    return {{"arrays": {{"reach": scale * run.positions[:, :, 0].max(axis=1)}}, "values": {{"frames": [run.frames[0], run.frames[-1]]}}}}
+
+script = '''<head><script>window.__CAVITAS_FEATURES__ = [{{id: "org.example.reach", name: "Reach", engineApi: ">=0.2 <0.3",
+  async activate(api) {{
+    const {{ arrays, values }} = await api.compute("reach", {{ scale: 2 }}, {{ first: 10, last: 299 }});
+    window.outcome = {{ reach: [...arrays.reach.data], values }};
+  }} }}];</script>'''
+view = cavitas.View(cavitas.Trajectory(structure, coords, stream=True), cavities=[])
+plain_page = view._widget_page
+view._widget_page = lambda: plain_page().replace("<head>", script, 1)
+view
+"""
+
+
+@pytest.mark.slow
+def test_a_features_python_runs_in_the_kernel_over_the_comm(chromium, own_driver, tmp_path) -> None:
+    from playwright.sync_api import sync_playwright
+
+    with Lab(tmp_path, 9244, [SMALL_RUN + "import cavitas\n" + FEATURE.format()]), sync_playwright() as driver:
+        browser = driver.chromium.launch(args=SWIFTSHADER)
+        context = browser.new_context(viewport={"width": 1200, "height": 900})
+        blocked = block_served(context)
+        page = context.new_page()
+        open_notebook(page, 9244)
+        run_cell(page, 0)
+        frame = viewer(page, 120)
+        outcome = frame.wait_for_function("() => window.outcome", timeout=60_000).json_value()
+        assert outcome["values"] == {"frames": [10, 299]} and len(outcome["reach"]) == 290
+        assert abs(outcome["reach"][0] - 2 * max(1.5 * site + 0.05 * math.sin(4 + site) for site in range(6))) < 1e-3
+        assert blocked[0] == 0
         browser.close()
 
 

@@ -13,6 +13,7 @@ from scipy.spatial import cKDTree
 from .geometry import (SHIFTS, Clearance, ascend, grid_points, neighbour_triangles, periodic_copies, plane_spacings,
                        tangent_spheres, weighted_delaunay, window_points)
 from .native import worker_count
+from .stopping import checkpoint
 
 RADII = {"alvarez": vdw_radii}
 
@@ -84,7 +85,9 @@ class Map:
         self.workers = worker_count(workers)
         self.clearance = Clearance(positions, atom_radii, self.workers)
 
+        checkpoint()
         simplices, power_vertex, _ = weighted_delaunay(positions, atom_radii)
+        checkpoint()
         core = policy.core_A / plane_spacings(self.cell)
         power_frac = power_vertex @ inverse
         near = np.all((power_frac >= -core - 0.1) & (power_frac < 1 + core + 0.1), 1)
@@ -94,6 +97,7 @@ class Map:
         kept = near & np.all((centres @ inverse >= -core) & (centres @ inverse < 1 + core), 1)
 
         triangles = neighbour_triangles(simplices, positions, self.clearance.kernels)
+        checkpoint()
         gate, normal = window_points(positions[triangles], atom_radii[triangles])
         home_gate = np.all(np.isfinite(gate), 1)
         home_gate[home_gate] = np.all(np.floor(gate[home_gate] @ inverse) == 0, 1)
@@ -283,13 +287,20 @@ class Map:
         for k in sorted({min(8, tree.n), min(32, tree.n)}):
             todo = np.flatnonzero(node < 0)
             for start in range(0, len(todo), chunk):
+                checkpoint()
                 rows = todo[start:start + chunk]
                 _, candidates = tree.query(points[rows], k=k, workers=self.workers)
                 candidates = np.asarray(candidates).reshape(len(rows), k)
-                local = np.einsum("pkij,pkj->pki", to_local[candidates], points[rows][:, None] - corner[candidates])
-                inside = np.all(local >= -1e-9, -1) & (local.sum(-1) <= 1 + 1e-9)
-                found = inside.any(1)
-                node[rows[found]] = self.tet_node[candidates[found, inside[found].argmax(1)]]
+                # The first candidate that holds the point is its tetrahedron, and most points are in one of the
+                # first two, so each is tried only on the points still without one.
+                for place in range(k):
+                    tetrahedra = candidates[:, place]
+                    local = np.einsum("pij,pj->pi", to_local[tetrahedra], points[rows] - corner[tetrahedra])
+                    inside = np.all(local >= -1e-9, -1) & (local.sum(-1) <= 1 + 1e-9)
+                    node[rows[inside]] = self.tet_node[tetrahedra[inside]]
+                    rows, candidates = rows[~inside], candidates[~inside]
+                    if not len(rows):
+                        break
         return node
 
     def grid(self, spacing, floor=-np.inf):

@@ -1,8 +1,9 @@
-import { LessEqualDepth, Matrix4, NormalBlending, Vector3, type BufferGeometry, type Camera, type DataTexture, type Mesh, type Object3D, type ShaderMaterial } from "three";
+import { LessEqualDepth, Matrix4, NormalBlending, Vector3, type BufferGeometry, type Camera, type DataTexture, type InstancedBufferGeometry, type Mesh, type Object3D, type ShaderMaterial } from "three";
 import type { Item } from "./drawer-context";
 import { htmlBoot } from "../../state/html-boot";
 import { coverageListOf } from "../gl/instances";
 import { PARTS_DEPTH_LAYER } from "../gl/parts-depth";
+import { PIECE_CORNERS } from "../gl/pieces";
 import type { Batch } from "../gl/scene";
 import type { PointsShown } from "../points/scene";
 
@@ -48,6 +49,12 @@ export function itemsOf(scene: Object3D, camera: Camera): Found[] | string {
       items.push({ kind: "regions", material, rows: null, geometry: (object as Mesh).geometry,
         topology: "triangle-list", count: 3, culled: false, partsWriter: false,
         mesh: object as Mesh, modelView: new Matrix4() });
+      return;
+    }
+    if (!Array.isArray(material) && material.userData.imposter === "piece") {
+      const geometry = (object as Mesh).geometry as BufferGeometry & Partial<InstancedBufferGeometry>;
+      items.push({ kind: "pieces", material, rows: null, geometry: null, topology: null, count: geometry.instanceCount ?? geometry.drawRange.count / PIECE_CORNERS(material.userData.piece),
+        culled: false, partsWriter: false, mesh: object as Mesh, modelView: new Matrix4() });
       return;
     }
     const kind = Array.isArray(material) ? undefined

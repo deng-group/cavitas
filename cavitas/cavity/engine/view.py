@@ -10,6 +10,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from .geometry import SHIFTS
+from .stopping import checkpoint
 
 
 def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0, depths=None):
@@ -55,6 +56,7 @@ def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0,
         return window[e] >= floor and lower < depth * (lower_top - floor)
 
     for tied in np.split(order, starts[1:]):
+        checkpoint()
         partners = {}
         for e in tied:
             ri, rj = find(int(a[e])), find(int(b[e]))
@@ -181,6 +183,7 @@ def symmetry_classes(map_, cavity, nodes, count):
     np.maximum.at(tops, source, map_.node_height[nodes])
     pairs, moved, conflicts = [], [], 0
     for rotation, translation in map_.operations():
+        checkpoint()
         pure = np.allclose(rotation, np.eye(3))
         image = ((map_.node_frac[nodes] @ rotation.T + translation) % 1) @ map_.cell
         distance, hit = tree.query(image)
@@ -213,6 +216,25 @@ def standard_keys(map_, positions):
         standard = x @ P.T + p
         keys.append(min(tuple(np.round((standard + c) % 1, 3) % 1) for c in centring))
     return keys
+
+
+def widest_nodes(map_, root, nodes, tie=1e-6):
+    """The node each cavity stands at: its widest, and of several within `tie` of it, as symmetry makes them, the first
+    in the standard cell, so that rounding in the coordinates chooses neither a centre nor a name."""
+    held = {}
+    for node in nodes[np.argsort(-map_.node_height[nodes], kind="stable")].tolist():
+        alike = held.setdefault(int(root[node]), [node])
+        if node != alike[0] and map_.node_height[alike[0]] - map_.node_height[node] <= tie:
+            alike.append(node)
+    widest = {}
+    for r, alike in held.items():
+        if len(alike) == 1:
+            widest[r] = alike[0]
+            continue
+        places = [map_.node_frac[node] % 1 for node in alike]
+        first = [(key, tuple(np.round(place, 4) % 1), node) for key, place, node in zip(standard_keys(map_, places), places, alike)]
+        widest[r] = min(first)[2]
+    return widest
 
 
 @dataclass
@@ -272,10 +294,8 @@ def cavities(map_, probe, depth=None, separation=None, spacing=0.3):
     for node in nodes:
         rank[int(root[node])] = max(rank[int(root[node])], passage_rank[int(passage[node])])
 
-    widest = {}
-    for node in nodes[np.argsort(-map_.node_height[nodes], kind="stable")]:
-        widest.setdefault(int(root[node]), int(node))
-    roots = sorted(widest, key=lambda r: tuple(np.round(map_.node_frac[widest[r]] % 1, 4)))
+    widest = widest_nodes(map_, root, nodes)
+    roots = sorted(widest, key=lambda r: tuple(np.round(map_.node_frac[widest[r]] % 1, 3) % 1))
     index = {r: i for i, r in enumerate(roots)}
     cavity = np.array([index.get(r, -1) for r in root.tolist()])
 

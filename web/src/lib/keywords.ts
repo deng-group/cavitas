@@ -2,6 +2,8 @@ import type { Runtime } from "../state/runtime";
 import { SettingsSchema, type Settings } from "../settings/schema";
 import { useScene } from "../state/store";
 import { pythonKeywords, type PythonKeyword } from "../state/python-surface";
+import { propertyRefusal, useContributed, writeContributed } from "../feature/settings";
+import type { Property } from "../feature/types";
 import { currentViewerHandle } from "../viewer/handle";
 
 /**
@@ -37,7 +39,15 @@ export function applyKeywords(runtime: Runtime, options: Record<string, unknown>
   const handle = currentViewerHandle(runtime);
   const settings: Record<string, unknown> = {};
   const later: (() => void)[] = [];
+  const contributed = new Map([...useContributed.of(runtime).getState().settings.values()].map((setting) => [setting.python, setting]));
   for (const [name, value] of Object.entries(options)) {
+    const declared = contributed.get(name);
+    if (declared) {
+      const refused = propertyRefusal(declared.property, value);
+      if (refused) return refuse(`${name} takes ${refused}; ${JSON.stringify(value)} is not one`);
+      later.push(() => writeContributed(runtime, declared.key, value));
+      continue;
+    }
     // `title` is View's own parameter rather than a registry keyword, and the page can still set it.
     const keyword = known.get(name) ?? (name === "title" ? ({ python: "title", kind: "scene" } as PythonKeyword) : undefined);
     if (!keyword) {
@@ -109,7 +119,15 @@ function sceneStep(runtime: Runtime, name: string, value: unknown, handle: Retur
   }
 }
 
-/** The keyword list an agent reads to know what it may set. */
-export function keywordList(): PythonKeyword[] {
-  return pythonKeywords();
+/** The keyword list an agent reads to know what it may set, the settings of this view's features and layers included. */
+export function keywordList(runtime: Runtime): PythonKeyword[] {
+  return [...pythonKeywords(), ...[...useContributed.of(runtime).getState().settings.values()].map(({ python, key, property, definition }): PythonKeyword => ({
+    python, key, kind: "setting", label: definition.label, help: definition.help, app: definition.app,
+    annotation: annotationOf(property), default: property.default,
+  }))];
+}
+
+function annotationOf(property: Property): string {
+  if (property.type === "string" && property.enum) return `Literal[${property.enum.map((choice) => JSON.stringify(choice)).join(", ")}]`;
+  return { number: "float", integer: "int", boolean: "bool", string: "str" }[property.type];
 }

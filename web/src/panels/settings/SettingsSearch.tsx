@@ -2,7 +2,8 @@ import { Search, X } from "lucide-react";
 import { useEffect, useRef, type RefObject } from "react";
 import { matchingSettings } from "../../settings/registry";
 import { IconButton } from "../../ui/controls";
-import { SettingRow } from "./SettingRow";
+import { matchingContributed, useContributed } from "../../feature/settings";
+import { ContributedRow, SettingRow } from "./SettingRow";
 
 /**
  * The settings search, folded into the panel's header as one glyph.
@@ -88,8 +89,11 @@ export function SettingsSearch({
 }
 export function SettingsMatches({ query }: { query: string }) {
   const matches = matchingSettings(query);
+  const contributed = matchingContributed(useContributed((state) => state.settings), query);
+  const count = matches.length + contributed.length;
   return <div aria-label="Matching settings" className="settings-matches">
-    <p role="status" className="text-[11px] text-ink-faint">{matches.length ? `${matches.length} settings` : "No settings match. Try an app, label or keyword."}</p>
+    <p role="status" className="text-[11px] text-ink-faint">{count ? `${count} settings` : "No settings match. Try an app, label or keyword."}</p>
     {matches.map((entry) => <SettingRow key={entry.key} settingKey={entry.key} app />)}
+    {contributed.map((setting) => <ContributedRow key={setting.key} setting={setting} app />)}
   </div>;
 }

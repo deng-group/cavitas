@@ -112,10 +112,10 @@ writes where reduction overhead does not pay. *(user, 2026-10-25)*
   No atom is removed, and the reference arm retains the original bounds.
 - Tiled exports use the full picture's pixel coordinates and the tile's origin and extent. No density reduction,
   thinning, lookup-table approximation or extra visibility/culling passes are introduced.
-- The generic kernel remains the default until a deferred comparison on the user's laptop establishes an improvement.
-  A boot-only measurement switch, `__CAVITAS_POINTS_KERNEL__ = "specialized"`, enables the candidate;
-  `"reference"` selects the existing generic kernel for paired comparisons in the same build. It changes no
-  scientific inputs or user settings. *(2026-10-25)*
+- There is one kernel, compiled for the frame's projection, representation and size regime; the generic one it was
+  measured against, and its boot switch, are gone. *(2026-10-26)* Boot-only switches still set how the work is handed
+  out, for a comparison in one build: `__CAVITAS_POINTS_WORD_WRITER__`, `__CAVITAS_POINTS_TILE_BATCH__`,
+  `__CAVITAS_POINTS_LINEAR__` and `__CAVITAS_POINTS_TIGHT__`. None changes a picture.
 - The 33 ms target and a laptop speedup are claimed only from paired GPU pass times on the user's laptop, at
   matched cameras and density.
 
@@ -138,14 +138,15 @@ writes where reduction overhead does not pay. *(user, 2026-10-25)*
 
 Functional checks pass: 1056 units, 25 independent GPU perspective-radius rounds, 800 exact picture
 pairs, 200 exports, 160 pinned old/new large images and full standard regressions. Earlier lane-visitation
-and word-race checks remain recorded. Generic stays default; the 2 GB work is deferred.
+and word-race checks remain recorded. The 2 GB work is deferred.
 
 ## Checks
 
 - GPU proof drivers must resolve source file URLs as native filesystem paths, including Windows drive
   letters and encoded spaces; their numerical checks and round counts stay unchanged.
 
-- Check the reference and specialized kernels on dense triclinic and disordered scenes, under both cameras,
+- Check each writer, and tiles batched 64 a workgroup, against direct writing a tile a workgroup over the old square
+  (`points-kernel.test.mjs`) on dense triclinic and disordered scenes, under both cameras,
   tile offsets, cut/coverage/quad boundaries, packed playback, camera changes and exports. New browser checks
   run five launches of eight rounds, including a return from quad-only to point-only drawing and static
   perspective point-only scheduling. The small-atom

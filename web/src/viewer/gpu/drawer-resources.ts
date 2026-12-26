@@ -7,8 +7,11 @@ import type { BufferGeometry, ShaderMaterial, Texture } from "three";
 
 import { BLOCK, FRAME_BYTES, GROUP_BYTES, GROUP_SIZE, VERTEX_FLOATS } from "./shaders";
 import { Item, SLOTS, Kept, Held, Uniforms, DrawerContext } from "./drawer-context";
+import { vector } from "./uniform-vector";
 import { bindCacheFor } from "./bind-cache";
 import { hullPackings } from "./hull-corners";
+import { pieceTextures } from "./pieces";
+import { POINTS_FROM_SITES } from "../points/eligible";
 
 export function drawerResources(ctx: DrawerContext) {
 
@@ -52,18 +55,26 @@ export function drawerResources(ctx: DrawerContext) {
    * upload WebGL draws the scene: one page a drain had a slow card's upload wait out a whole WebGL frame a megabyte.
    */
   const ROWS_DRAIN_BYTES = 16 << 20;
+  /**
+   * The largest float positions sent whole ahead of the frame that draws them, past what a drain holds: those of the
+   * largest scene drawn as meshes. A run carried in the page writes one such frame a step, and waiting for it to drain
+   * drew every step with WebGL.
+   */
+  const POSITION_BYTES = 16 * POINTS_FROM_SITES;
 
-  /** A row or position texture whose buffer is being filled in pages still; a frame falls back to WebGL until they are on the card. */
-  const uploading = new Set<Texture>();
+  /** A row or position texture whose buffer is being filled in pages still, and when it will be done; a frame falls back to WebGL until they are on the card. */
+  const uploading = new Map<Texture, Promise<void>>();
 
   const writtenOf = (texture: Texture): number => (texture.userData.written as number | undefined) ?? 0;
 
   /** Textures whose data the page let go, held only in their buffers, by how many floats they held. */
   const released = new Map<Texture, number>();
 
-  const EMPTY = new Float32Array(0);
-
   let uploaded = 0;
+  /** Bytes of rows written since the last frame went to the card: a frame carries `ROWS_DRAIN_BYTES` of them itself. */
+  let aboard = 0;
+  /** The rows sent a drain at a time, one texture after another, so that together they hold no more than one drain. */
+  let draining: Promise<void> = Promise.resolve();
 
   /** Textures of atom rows (`ATOM_TEXELS` a row), which may go to the card compact as a repeat's copies (`gpu/copy-rows.ts`). */
   const atomRows = new WeakSet<Texture>();
@@ -113,26 +124,30 @@ export function drawerResources(ctx: DrawerContext) {
       const packed = texture.userData.packed as Packed | undefined;
       if (packed) uploaded += unpack(packed, held.buffer, bytes / 16, data);
       else if (data.byteLength > ROWS_PAGE_BYTES) {
-        // Large rows or float positions sent in pages with the queue drained as they go, as `points/build.ts` sends a
-        // card: one whole write leaves the browser's staging at the write's size in the renderer for the life of the page.
-        uploading.add(texture);
+        // Large rows or float positions sent in pages, as `points/build.ts` sends a card: one whole write leaves the
+        // browser's staging at the write's size in the renderer for the life of the page. What the frame carries itself
+        // is ahead of it in the queue, so the frame draws it; past that the queue drains between, and it waits.
         uploaded += data.byteLength;
-        const page = ROWS_PAGE_BYTES;
-        void (async () => {
-          let written = 0;
-          for (let start = 0; start < data.byteLength; start += page) {
-            const bytes = Math.min(page, data.byteLength - start);
-            ctx.device.queue.writeBuffer(held.buffer, start, data.subarray(start / 4, (start + bytes) / 4));
-            written += bytes;
-            if (written >= ROWS_DRAIN_BYTES) {
-              written = 0;
-              await ctx.device.queue.onSubmittedWorkDone();
-            }
+        const to = held.buffer;
+        const send = (from: number): number => {
+          const end = Math.min(data.byteLength, from + ROWS_DRAIN_BYTES);
+          for (let start = from; start < end; start += ROWS_PAGE_BYTES) {
+            ctx.device.queue.writeBuffer(to, start, data.subarray(start / 4, Math.min(end, start + ROWS_PAGE_BYTES) / 4) as Float32Array<ArrayBuffer>);
           }
-          await ctx.device.queue.onSubmittedWorkDone();
+          return end;
+        };
+        const positions = texture.userData.written !== undefined && data.byteLength <= POSITION_BYTES;
+        if (positions || aboard + data.byteLength <= ROWS_DRAIN_BYTES) {
+          if (!positions) aboard += data.byteLength;
+          for (let sent = 0; sent < data.byteLength;) sent = send(sent);
+        } else uploading.set(texture, draining = draining.then(async () => {
+          for (let sent = 0; sent < data.byteLength;) {
+            sent = send(sent);
+            await ctx.device.queue.onSubmittedWorkDone();
+          }
           uploading.delete(texture);
           ctx.redraw();
-        })();
+        }));
       } else {
         ctx.device.queue.writeBuffer(held.buffer, 0, data as Float32Array<ArrayBuffer>);
         uploaded += data.byteLength;
@@ -154,7 +169,7 @@ export function drawerResources(ctx: DrawerContext) {
       const read = slotsRead(item);
       // Rows the shared row store holds are encoded there, not mirrored (`gpu/row-store.ts`).
       const rows = item.rows && ctx.rowStore?.ensure(item) ? null : item.rows;
-      for (const texture of [rows, item.material.uniforms.sectorRows?.value as Texture | null,
+      for (const texture of [rows, ...pieceTextures(item), item.material.uniforms.sectorRows?.value as Texture | null,
         ...SLOTS.filter((_, slot) => read[slot]).map((name) => item.material.uniforms[name]?.value as Texture | null)]) {
         if (!texture) continue;
         // Rows let go that only the row store holds, read here through a mirror: WebGL draws until they are back.
@@ -164,6 +179,11 @@ export function drawerResources(ctx: DrawerContext) {
       }
     }
     return ready;
+  };
+
+  /** Resolves once every row, sector and position mirror these items need is on the card. */
+  const rowsSent = async (items: readonly Item[]): Promise<void> => {
+    if (!mirrorsReady(items)) await Promise.all(uploading.values());
   };
 
   /** A badge atlas, a canvas drawn once, as an sRGB texture so it is filtered in linear light as GL does. */
@@ -262,6 +282,7 @@ export function drawerResources(ctx: DrawerContext) {
   };
 
   const keepOnly = (items: readonly Item[]) => {
+    ctx.pieces?.keepOnly(items);
     const materials = new Set<ShaderMaterial>(items.map((item) => item.material));
     for (const [material, held] of heldOf) {
       if (materials.has(material)) continue;
@@ -270,7 +291,7 @@ export function drawerResources(ctx: DrawerContext) {
     }
     const textures = new Set<Texture>(items.flatMap((item) => {
       const read = slotsRead(item);
-      return [item.rows, item.material.uniforms.atlas?.value as Texture, item.material.uniforms.sectorRows?.value as Texture,
+      return [item.rows, ...pieceTextures(item), item.material.uniforms.atlas?.value as Texture, item.material.uniforms.sectorRows?.value as Texture,
         ...SLOTS.filter((_, slot) => read[slot]).map((name) => item.material.uniforms[name]?.value as Texture)];
     })
       .filter((texture): texture is Texture => Boolean(texture)));
@@ -344,18 +365,13 @@ export function drawerResources(ctx: DrawerContext) {
 
   const value = (uniforms: Uniforms, name: string, otherwise = 0): number => (uniforms[name]?.value as number | undefined) ?? otherwise;
 
-  const vector = (uniforms: Uniforms, name: string, length: number): number[] => {
-    const held = uniforms[name]?.value as { toArray?: () => number[] } | undefined;
-    return (held?.toArray ? held.toArray() : []).concat([0, 0, 0, 0]).slice(0, length);
-  };
-
   /** What an item's shapes are computed from: its rows and positions as they stand, and the uniforms the shape pass reads. */
   const shapedFrom = (item: Item): string => {
     const u = item.material.uniforms as Uniforms;
     const versionOf = (texture: Texture | null | undefined) => (texture ? `${texture.id}:${texture.version}:${writtenOf(texture)}` : "-");
     return [versionOf(item.rows), ...SLOTS.map((name) => versionOf(u[name]?.value as Texture | null)), ...vector(u, "weights", 4),
       ...["phase", "curved", "grow", "siteRadius", "easedPresence", "trim"].map((name) => value(u, name)), value(u, "useSites", 1),
-      item.kind === "atoms" ? copiesIn(item.rows) : 0].join(" ");
+      item.kind === "atoms" ? copiesIn(item.rows) : 0, ctx.looks.valued(item) ? `${ctx.looks.version} ${value(u, "seeThroughGroup")}` : ""].join(" ");
   };
 
   const bindCache = bindCacheFor(ctx.device);
@@ -384,11 +400,12 @@ return {
     spare: { enumerable: true, get: () => spare },
     writtenOf: { enumerable: true, get: () => writtenOf },
     released: { enumerable: true, get: () => released },
-    EMPTY: { enumerable: true, get: () => EMPTY },
     uploaded: { enumerable: true, get: () => uploaded, set: (value: DrawerContext["uploaded"]) => { uploaded = value; } },
+    departed: { enumerable: true, get: () => () => { aboard = 0; } },
     mirror: { enumerable: true, get: () => mirror },
     copiesIn: { enumerable: true, get: () => copiesIn },
     mirrorsReady: { enumerable: true, get: () => mirrorsReady },
+    rowsSent: { enumerable: true, get: () => rowsSent },
     sending: { enumerable: true, get: () => (texture: Texture) => uploading.has(texture) },
     atlases: { enumerable: true, get: () => atlases },
     atlasSampler: { enumerable: true, get: () => atlasSampler },

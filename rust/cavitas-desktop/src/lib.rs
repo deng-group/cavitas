@@ -1,7 +1,5 @@
 //! Window-independent native input sessions and the actual custom-protocol handler.
 pub mod session;
-pub mod run_context;
-pub mod smooth_frames;
 pub mod protocol;
 #[cfg(feature="window")]
 pub mod window;
@@ -15,13 +13,17 @@ mod present;
 mod windows;
 #[cfg(feature="window")]
 mod cloud_link;
-#[cfg(feature="window")]
-mod cavity_search;
+pub mod feature_host;
+pub mod run_files;
+pub mod features;
+pub mod compute;
 #[cfg(test)]
 mod oracle_tests;
 pub mod export;
 #[cfg(test)]
 mod protocol_tests;
+#[cfg(test)]
+mod features_tests;
 #[cfg(test)]
 mod identity_tests;
 pub mod files;

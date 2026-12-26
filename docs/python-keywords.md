@@ -78,6 +78,7 @@ cavitas.View(
 | `camera_projection` | `Literal["perspective", "orthographic"]` | `"orthographic"` | Projection | Perspective shrinks what is far away; orthographic draws it head-on at one scale. |
 | `axes` | `bool \| str \| Mapping[str, Any]` | `{"show": True, "labels": "abc", "anchor": "picture", "corner": "bottom-left", "point": (0, 0, 0), "size": 0.12, "unit": "view", "margin": 12, "ink": "none"}` | Axes | Choose the directions, position and size of the axis display. |
 | `show_outline` | `bool` | `False` | Outline | Draw a contour around each atom, so overlapping spheres stay apart |
+| `adaptive_resolution` | `bool` | `False` | Lower resolution while moving | Draw a turning or playing scene at a lower resolution when the card cannot keep up; off keeps every frame sharp. |
 | `ambient_occlusion` | `bool` | `False` | Ambient occlusion | Darken the creases and contacts where surfaces hide light from one another |
 | `fog` | `float` | `1` | Depth fog | How much of itself the back of the structure keeps; the haze thickens with depth rather than cutting off |
 | `auto_spin` | `bool` | `False` | Spin | Turn the scene slowly about the vertical axis. |
@@ -86,7 +87,7 @@ cavitas.View(
 | `show_panel_toggle` | `bool` | `True` | Panel button | Show the button that reopens this panel |
 | `show_title` | `bool` | `True` | Show title | Draw the scene title on the picture. |
 | `show_chrome` | `bool` | `True` | Show chrome | Show the viewer controls over the picture. |
-| `chrome_on_hover` | `bool` | `True` | Controls on hover | Fade the viewer's buttons out until the pointer is over the picture. |
+| `chrome_on_hover` | `bool` | `False` | Controls on hover | Fade the viewer's buttons out until the pointer is over the picture. |
 | `frame_beside_panel` | `bool` | `True` | Frame beside panel | Move the picture into the free space beside the open panel. |
 | `theme` | `Literal["light", "dark", "print"]` |  | Theme | Sets the background, cell edges and guest edges at once. |
 | `camera_angles` | `tuple[float, float, float]` |  | Camera | The view the scene opens at, measured from the framing it would otherwise open at. |

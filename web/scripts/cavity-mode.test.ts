@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import { documentRung, regroup } from "../src/state/grouping";
 import type { CavityDocument, SceneDocument } from "../src/types";
 import { SettingsSchema } from "../src/settings/schema";
-import { admitted } from "../src/viewer/shapes";
-import { regionVolume } from "../src/viewer/placed-shapes";
+import { admitted } from "../src/features/cavity/marks";
+import { regionVolume } from "./cavity-parts";
 import { Mesh } from "three";
 import { fieldOf, RegionStage } from "../src/viewer/gl/region-layer";
 import { RegionOutlinePass } from "../src/viewer/gl/region-outline";
-import { cavitiesOnFrame, pendingTrack } from "../src/state/cavity-track";
-import { cavityPaint } from "../src/viewer/cavity-paint";
+import { cavitiesOnFrame, pendingTrack } from "../src/features/cavity/track";
+import { cavityPaint } from "../src/features/cavity/paint";
 import { legibleWindow, scaleColor } from "../src/lib/size-color";
 
 /** One cavity holding two maxima (A1 leads, A2 does not) and a second cavity of one maximum (B1). */

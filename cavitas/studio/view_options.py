@@ -316,6 +316,9 @@ class PanelOptions(TypedDict, total=False):
     show_outline: bool
     """Draw a contour around each atom, so overlapping spheres stay apart. Panel: Scene › Outline. Default False."""
 
+    adaptive_resolution: bool
+    """Draw a turning or playing scene at a lower resolution when the card cannot keep up; off keeps every frame sharp. Panel: Scene › Lower resolution while moving. Default False."""
+
     ambient_occlusion: bool
     """Darken the creases and contacts where surfaces hide light from one another. Panel: Scene › Ambient occlusion. Default False."""
 
@@ -365,7 +368,7 @@ class PanelOptions(TypedDict, total=False):
     """Show the viewer controls over the picture. Panel: Scene › Show chrome. Default True."""
 
     chrome_on_hover: bool
-    """Fade the viewer's buttons out until the pointer is over the picture. Panel: Scene › Controls on hover. Default True."""
+    """Fade the viewer's buttons out until the pointer is over the picture. Panel: Scene › Controls on hover. Default False."""
 
     frame_beside_panel: bool
     """Move the picture into the free space beside the open panel. Panel: Scene › Frame beside panel. Default True."""

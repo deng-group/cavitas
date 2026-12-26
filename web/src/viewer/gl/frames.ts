@@ -124,6 +124,9 @@ function topWindow(): Window | null {
   }
 }
 
+/** Whether this page is a frame of a page of its own origin, whose one context every such frame shares. */
+export const inSameOriginFrame = (): boolean => topWindow() !== null;
+
 /**
  * The shared context's drawing buffer grows to the largest frame, and shrinks back once it holds more than twice the
  * pixels the largest frame now needs: a board zoomed in asks its frames for a denser canvas, and zoomed out again it
@@ -173,14 +176,16 @@ function ask(shared: Shared, top: Window): void {
   shared.asked = top.requestAnimationFrame(() => drawDue(shared));
 }
 
+/** Make the context `member`'s: its renderer forgets the GL state it cached if another frame has used the context since. */
+function claim(shared: Shared, member: Member): void {
+  if (shared.owner === member) return;
+  shared.owner = member;
+  member.renderer?.resetState();
+}
+
 /** A WebGL context whose every call first makes sure the frame's renderer owns the shared state. */
 function wrapped(shared: Shared, member: Member, tracked: Map<object, string>): WebGL2RenderingContext {
   const gl = shared.gl!;
-  const claim = (): void => {
-    if (shared.owner === member) return;
-    shared.owner = member;
-    member.renderer?.resetState();
-  };
   const wrapper: Record<string, unknown> = {};
   const accessors: PropertyDescriptorMap = {
     canvas: { get: () => member.local },
@@ -204,7 +209,7 @@ function wrapped(shared: Shared, member: Member, tracked: Map<object, string>): 
       const remove = DELETES[key];
       const call = value as (...args: unknown[]) => unknown;
       wrapper[key] = (...args: unknown[]) => {
-        if (!STATELESS.has(key)) claim();
+        if (!STATELESS.has(key)) claim(shared, member);
         const result = call.apply(gl, args);
         if (remove && result) tracked.set(result as object, remove);
         else if (key.startsWith("delete") && args[0]) tracked.delete(args[0] as object);
@@ -247,6 +252,13 @@ export function borrowContext(): Borrowed | null {
   renderer.render = (scene, camera) => {
     grow(shared, local);
     render(scene, camera);
+  };
+  // Claimed first: three notes the target and only then calls GL, whose claim would make it forget the target it had
+  // just noted, and the picture meant for it was drawn on the canvas.
+  const setRenderTarget = renderer.setRenderTarget.bind(renderer);
+  renderer.setRenderTarget = (...target) => {
+    claim(shared, member);
+    setRenderTarget(...target);
   };
   const painter = (): CanvasRenderingContext2D => local.getContext("2d")!;
 

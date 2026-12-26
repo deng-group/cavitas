@@ -19,6 +19,8 @@ already true in the other.
     What the symmetry tolerance does to the cavity labels of these structures.
 ``static``
     Freeze a saved scene and its library player for offline viewing.
+``install``, ``feature``
+    Install a feature from its zip; list, switch and remove the installed ones; write, try and pack one.
 ``device``
     Measure how this machine's browser draws large scenes fastest, once for every viewer on it.
 
@@ -41,6 +43,7 @@ from pymatgen.core import Structure
 
 from .agent.cli import VERBS as AGENT_VERBS, add_verbs as add_agent_verbs, hoist, run as run_agent_verb  # noqa: F401 - re-exported for the split module's API
 from .agent.app_cli import APP_VERBS, RESERVED, run as run_app_verb
+from .features.cli import VERBS as FEATURE_VERBS, run as run_feature_verb
 from .batch import format_table, scan_directory
 from .cli_parser import _parser
 from .bonding import Bonding
@@ -49,6 +52,7 @@ from .cavity.detection import find_cavities
 from .topology import find_guest_molecules
 from .studio import reach
 from .studio.present import auto_mode
+from .studio.run_files import run_in
 from .studio.web import View
 
 
@@ -80,7 +84,7 @@ def _side_by_side_parser() -> argparse.ArgumentParser:
 
 
 #: The first word that makes a command line one of these rather than a list of files.
-COMMANDS = ("show", "batch", "export", "describe", "tolerance", "trace", "static", "embed", "device", *AGENT_VERBS,
+COMMANDS = ("show", "batch", "export", "describe", "tolerance", "trace", "static", "embed", "device", *FEATURE_VERBS, *AGENT_VERBS,
             "state", *APP_VERBS, *RESERVED)
 
 
@@ -125,6 +129,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _tolerance(options)
     if options.command == "trace":
         return _trace(options)
+    if options.command in FEATURE_VERBS:
+        return run_feature_verb(options)
     if options.command in (*AGENT_VERBS, "state"):
         return run_agent_verb(options)
     if options.command in (*APP_VERBS, *RESERVED):
@@ -219,6 +225,8 @@ def _one(options: Any) -> int:
     if options.guest and not options.cavities:
         raise SystemExit("--guest sizes the cavity search, so it cannot be given with --no-cavities")
     path = options.cif[0]
+    if run_in(path) is not None:
+        return _many(options)
     structure = Structure.from_file(path)
     bonding = Bonding.read(options.bonding) if options.bonding is not None else None
     if options.guest_start is not None and not 0 <= options.guest_start <= len(structure):
@@ -282,7 +290,7 @@ def _many(options: Any) -> int:
     mode, host, port, link = _delivery(options)
     try:
         shown = show(
-            [str(path) for path in options.cif],
+            [str(path) for path in options.cif] if len(options.cif) > 1 else str(options.cif[0]),
             query=options.query,
             of=options.of,
             fps=options.fps,

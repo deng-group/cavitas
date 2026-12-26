@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import fixture from "./layers-schema.fixture.json";
 import { bindLayer } from "../src/engine/layers/binding";
 import { LayerSet } from "../src/engine/layers/set";
+import { ENGINE_API } from "../src/engine/layers/migrate";
+import { anchorAt, type Points } from "../src/engine/layers/points";
 import type { LayerDescription } from "../src/engine/layers/schema";
 
 const context = { sites: 1, frames: 2 };
 const description = () => structuredClone(fixture.description) as LayerDescription;
-const one = (channel?: any): LayerDescription => ({ engineApi: "0.1.0", periodicity: "cell", time: { mode: "static", data: { primitives: [], ...(channel ? { atomChannels: [channel] } : {}) } } });
+const one = (channel?: any): LayerDescription => ({ engineApi: ENGINE_API, periodicity: "cell", time: { mode: "static", data: { primitives: [], ...(channel ? { atomChannels: [channel] } : {}) } } });
 describe("bound layer transactions", () => {
   it("binds the accepted fixture without modifying its source", async () => {
     const input = description(), before = structuredClone(input);
@@ -26,7 +28,7 @@ describe("bound layer transactions", () => {
     ["chart order", (d: any) => d.charts[0].points[1].x = 0, "points.x"],
     ["log domain", (d: any) => d.time.data.atomChannels[0].mapping.scale = "log", "positive log"],
     ["setting values", (d: any) => d.settings.values.draw = 1, "settings.schema.values"],
-    ["setting metadata", (d: any) => delete d.settings.schema.properties.draw.help, "settings.draw.help"],
+    ["setting metadata", (d: any) => delete d.settings.schema.properties.draw.label, "settings.draw.label"],
   ] as [string, (d: any) => void, string][]) it(`refuses ${name}`, async () => {
     const d = description(); mutate(d); await expect(bindLayer(d, context)).rejects.toThrow(field);
   });
@@ -36,10 +38,14 @@ describe("bound layer transactions", () => {
     (d.time as any).data.primitives = [{ id: "path", primitive: "tube", points: { space: "cartesian", values: { resource: "path" } }, radius: .1 }];
     let reads = 0;
     const source = { read: async (key: any) => { reads++; expect(key).toEqual({ kind: "layer", id: "path" }); return bytes.buffer; }, info: () => ({ randomAccess: true, latency: "memory" as const }) };
-    const bound = await bindLayer(d, { ...context, source });
-    expect(reads).toBe(1); expect(bound.description.resources!.path.encoding).toBe("base64");
-    expect(bound.frames[0]!.primitives[0].points).toEqual([{ cartesian: [0, 0, 0] }, { cartesian: [1, 0, 0] }]);
-    await bindLayer(bound.description, context);
+    const bound = await bindLayer(d, { ...context, source }), points: Points = bound.frames[0]!.primitives[0].points;
+    expect(reads).toBe(1);
+    expect(Array.from({ length: points.count }, (_, i) => anchorAt(points, i))).toEqual([{ cartesian: [0, 0, 0] }, { cartesian: [1, 0, 0] }]);
+    const layers = new LayerSet(() => ({ ...context, source }));
+    await layers.set("path", d);
+    const saved = layers.snapshot().path;
+    expect(saved.resources!.path).toMatchObject({ encoding: "base64", sha256: hash });
+    await bindLayer(saved, context);
     d.resources.path.sha256 = "0".repeat(64);
     await expect(bindLayer(d, { ...context, source })).rejects.toThrow("sha256");
   });
@@ -48,9 +54,9 @@ describe("bound layer transactions", () => {
     await layers.set("a", one(channel)); const before = layers.snapshot();
     await expect(layers.set("b", one(channel))).rejects.toThrow("already owned by layer a");
     expect(layers.snapshot()).toEqual(before);
-    await expect(layers.update("a", { engineApi: "0.1.0", time: null } as any)).rejects.toThrow("patch");
+    await expect(layers.update("a", { engineApi: ENGINE_API, time: null } as any)).rejects.toThrow("patch");
     expect(layers.snapshot()).toEqual(before);
-    await layers.update("a", { engineApi: "0.1.0", visible: false });
+    await layers.update("a", { engineApi: ENGINE_API, visible: false });
     expect(layers.snapshot().a.visible).toBe(false);
     await layers.remove("a"); await layers.remove("a"); expect(layers.entries.size).toBe(0);
     layers.dispose(); await expect(layers.set("b", one())).rejects.toBeDefined();
@@ -67,9 +73,9 @@ describe("bound layer transactions", () => {
     await layers.set("a", d);
     let complete = false; const capture = layers.waitFrame(1).then(() => { complete = true; });
     await Promise.resolve(); expect(complete).toBe(false);
-    await layers.update("a", { engineApi: "0.1.0", time: { mode: "perFrame", frames: [{ primitives: [] }, { primitives: [] }] } });
+    await layers.update("a", { engineApi: ENGINE_API, time: { mode: "perFrame", frames: [{ primitives: [] }, { primitives: [] }] } });
     await capture; expect(complete).toBe(true);
-    await expect(layers.update("a", { engineApi: "0.2.0" } as any)).rejects.toThrow();
+    await expect(layers.update("a", { engineApi: "0.3.0" } as any)).rejects.toThrow();
     await layers.waitFrame(0); // a refused transaction never poisons valid saved state
     layers.dispose();
   });

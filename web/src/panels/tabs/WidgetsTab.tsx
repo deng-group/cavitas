@@ -1,10 +1,9 @@
 import { LayoutGrid } from "lucide-react";
 import { useScene } from "../../state/store";
-import type { Settings } from "../../settings/schema";
 import { activeSet } from "../../settings/widget-sets";
-import { SettingRow } from "../settings/SettingRow";
 import { useWidgetEditing } from "../widgets/editing";
-import { drawnWidgets } from "../widgets/widget-form";
+import { WidgetRow } from "../widgets/WidgetCapsule";
+import { useWidgetSettings } from "../widgets/widget-settings";
 import { WidgetSetMenu } from "../widgets/WidgetSetMenu";
 
 /**
@@ -15,18 +14,19 @@ export function WidgetsTab() {
   const widgets = useScene((state) => state.settings.widgets);
   const { start } = useWidgetEditing();
   const set = activeSet(widgets);
-  const keys = drawnWidgets(set.widgets.map((widget) => widget.key)) as (keyof Settings)[];
+  const known = useWidgetSettings();
+  const drawn = known.drawn(set.widgets);
   return (
     <div className="grid gap-3 pt-1" data-python="widgets">
-      <div className="flex items-center justify-between gap-2">
+      <div className="touch-row flex items-center justify-between gap-2">
         <WidgetSetMenu />
         <button type="button" className="widget-edit-button" onClick={start}>
           <LayoutGrid size={14} strokeWidth={1.75} aria-hidden />
           Edit widgets
         </button>
       </div>
-      {keys.length ? (
-        <div>{keys.map((key) => <SettingRow key={key} settingKey={key} app />)}</div>
+      {drawn.length ? (
+        <div>{drawn.map(({ key }) => <WidgetRow key={key} setting={known.find(key)!} app />)}</div>
       ) : (
         <p className="text-[12px] text-ink-muted">Nothing on the scene yet.</p>
       )}

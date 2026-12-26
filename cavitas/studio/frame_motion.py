@@ -42,18 +42,21 @@ def _whole(lattice: Any, points: np.ndarray) -> np.ndarray:
     return points[0] + offsets @ np.asarray(lattice.matrix, dtype=float)
 
 
-def _reference(lattice: Any, symbols: tuple[str, ...], coordinates: np.ndarray) -> Any:
+def _reference(lattice: Any, symbols: tuple[str, ...], coordinates: np.ndarray, first: Any) -> Any:
     """The union as one real structure, which is what the scene is built from.
 
     Every slot the sequence will ever draw has to exist in the structure the
     species, the bonds, the molecules and the polyhedra are perceived on. A
     slot the reference frame does not hold sits where it first appeared, which
     is a real coordinate rather than the origin -- a hidden atom is still in
-    what the depth cue measures and what the camera frames.
+    what the depth cue measures and what the camera frames. Its chains and
+    residues are those of ``first``, the run's first structure.
     """
     from ..site_arrays import ArrayStructure
 
-    return ArrayStructure.of(lattice, symbols, coordinates)
+    structure = ArrayStructure.of(lattice, symbols, coordinates)
+    structure.residues = getattr(first, "residues", None)
+    return structure
 
 
 def _unwrapped(

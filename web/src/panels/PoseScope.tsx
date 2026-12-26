@@ -1,6 +1,6 @@
 import { useScene } from "../state/store";
 import { editedFrames, relatedFrames } from "../state/frame-poses";
-import { eventOnFrame, homeOnFrame, pendingTrack } from "../state/cavity-track";
+import { eventOnFrame, homesOf } from "../document/followed";
 import { sceneFrames, usePlayback } from "../state/playback";
 import { useRuntime } from "../state/runtime";
 import { Button, Row } from "../ui/controls";
@@ -9,8 +9,9 @@ import { Button, Row } from "../ui/controls";
 export function GuestHome({ label }: { label: string }) {
   const document = useScene((state) => state.document);
   const index = usePlayback((state) => state.index);
-  if (!document.frames?.cavityTrack || pendingTrack(document)) return null;
-  const home = homeOnFrame(document, label, index);
+  const homes = homesOf(document, label);
+  if (!homes) return null;
+  const home = homes[index] ?? null;
   const arrived = home ? eventOnFrame(document, home, index) : null;
   return (
     <Row label="In" hint="The followed cavity that holds the guest's centre of mass on this frame">
@@ -46,7 +47,7 @@ export function PoseScope({ label }: { label: string }) {
   if (!frames || frames.count < 2 || !pose) return null;
 
   const edited = editedFrames(framePoses, label);
-  const home = homeOnFrame(document, label, index);
+  const home = homesOf(document, label)?.[index] ?? null;
   const sameHome = relatedFrames("home", index, label, runtime);
   const piece = relatedFrames("piece", index, undefined, runtime);
   const every = relatedFrames("every", index, undefined, runtime);

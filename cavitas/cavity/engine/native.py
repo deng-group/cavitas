@@ -6,11 +6,24 @@ A single map owns its pool; a frame cohort shares one bounded pool and immutable
 
 import importlib
 import os
+import warnings
 from contextvars import ContextVar
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 _cohort = ContextVar("cavity_frame_cohort", default=None)
+_told = False
+
+
+def _say_outdated():
+    """Say once that the installed extension predates the cavity kernels: nothing fails, every search is only several times slower."""
+    global _told
+    if _told:
+        return
+    _told = True
+    warnings.warn("the installed cavitas_native is too old to hold the cavity kernels, so cavities are searched in Python, "
+                  "several times slower: build it again from cavitas's sources with "
+                  "maturin develop --release --manifest-path rust/cavitas-py/Cargo.toml", RuntimeWarning, stacklevel=3)
 
 
 def worker_count(workers=-1):
@@ -42,7 +55,10 @@ def kernels(workers=1):
     except ImportError:
         return None
     factory = getattr(extension.geometry, "CavityKernels", None)
-    return factory(worker_count(workers)) if factory is not None else None
+    if factory is None:
+        _say_outdated()
+        return None
+    return factory(worker_count(workers))
 
 
 # A frame cohort owns one bounded Rayon pool. Python frame threads only orchestrate the stages;

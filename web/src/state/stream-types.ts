@@ -55,6 +55,8 @@ export interface FrameStream {
    * does, the pyramid's preview of it.
    */
   frame(index: number): Float32Array;
+  /** One frame exact, `sites × 3`, the caller's own: the playhead and what is held for it are left as they are. */
+  read(index: number, signal: AbortSignal): Promise<Float32Array>;
   /** Whether frames are composed off the page's thread, so `take` may have to be asked again once `onComposed` says so. */
   readonly offThread: boolean;
   /**

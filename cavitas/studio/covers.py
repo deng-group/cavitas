@@ -719,8 +719,16 @@ def _rotation(q: np.ndarray) -> np.ndarray:
 
 def framed_sphere(document: Mapping[str, Any], settings: Mapping[str, Any],
                   central_only: bool = False) -> tuple[np.ndarray, float]:
-    """The sphere ``Fit All`` frames (``fit-scene.ts`` ``cellFit``): centred on the drawn cells' corners, through the farthest."""
+    """The sphere ``Fit All`` frames (``fit-scene.ts`` ``cellFit``): centred on the drawn cells' corners, through the farthest,
+    or, of a scene with residues, round its atoms in each cell."""
     matrix = np.asarray(document["lattice"]["matrix"], dtype=float)
+    if document.get("residues"):
+        atoms = np.asarray([site["cartesian"] for site in document["sites"]], dtype=float)
+        middle = (atoms.min(axis=0) + atoms.max(axis=0)) / 2
+        reach = max(float(np.sqrt(((atoms - middle) ** 2).sum(axis=1)).max()), MINIMUM_EXTENT)
+        middles = np.asarray([middle + np.asarray(index, dtype=float) @ matrix for index, central in _cells(settings["repeat"]) if central or not central_only])
+        centre = (middles.min(axis=0) + middles.max(axis=0)) / 2
+        return centre, max(float(np.linalg.norm(middles - centre, axis=1).max()) + reach, MINIMUM_EXTENT)
     window = settings["window"]
     origin = np.asarray(window["origin"], dtype=float) + np.asarray(window["offset"], dtype=float)
     corners = []
@@ -822,6 +830,26 @@ def _largest_radius(objects: Sequence[Mapping[str, Any]], document: Mapping[str,
 # ----------------------------------------------------------------------------------- the public call ---
 
 
+def draws_a_ribbon(document: Mapping[str, Any]) -> bool:
+    """Whether the page draws this scene's chains as ribbons, which it works out itself (``spec/figure/bio.md``)."""
+    own = (document.get("featureSettings") or {}).get("cavitas.bio") or {}
+    return bool(document.get("residues")) and own.get("ribbon", True) is not False
+
+
+def changes_the_drawing(layer: Mapping[str, Any]) -> bool:
+    """Whether a layer draws shapes, or draws atoms at another size or not at all; one that only colours them covers nothing."""
+    time = layer["time"]
+    for frame in time.get("frames") or [time.get("data")]:
+        if frame is None:
+            continue
+        if frame.get("primitives"):
+            return True
+        for channel in frame.get("atomChannels") or []:
+            if channel["target"] != "color":
+                return True
+    return False
+
+
 def covering(
     source: Any,
     target: Any,
@@ -869,6 +897,13 @@ def covering(
     if settings.get("showCavities") and document.get("cavities"):
         raise ValueError("cavitas.covering does not draw cavity markers: give "
                          "cavities=[] or show_cavities=False, or ask the page (view.covering)")
+    if draws_a_ribbon(document):
+        raise ValueError("cavitas.covering does not draw a chain's ribbon: ask the page (view.covering, cavitas covering, page.covering on "
+                         'cavitas.stills), or draw its atoms with feature_settings={"cavitas.bio": {"ribbon": False}}')
+    shaped = [name for name, layer in (document.get("layers") or {}).items() if changes_the_drawing(layer)]
+    if shaped:
+        raise ValueError(f"cavitas.covering does not draw layers ({', '.join(shaped)}); ask the page: view.covering, cavitas covering, "
+                         "or page.covering on cavitas.stills")
     if asked.get("view") and camera_angles is None and "angles" not in asked:
         raise ValueError("cavitas.covering takes the camera as camera_angles, not camera_view")
     frame = {"angles": list(camera_angles if camera_angles is not None else asked.get("angles", (0, 0, 0))),

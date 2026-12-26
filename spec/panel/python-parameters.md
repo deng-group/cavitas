@@ -13,7 +13,8 @@
 - The build writes, from the same list: `cavitas/studio/assets/python-parameters.json`, `cavitas/studio/view_options.py` (the typed keywords, each with its help, panel place and default) and `docs/python-keywords.md`. `View(**options)` is typed with them and with the hand-written builder keywords in `cavitas/studio/view_extras.py`.
 - A keyword named in the call outranks what the browser remembers; one left out opens at what is remembered, or the default.
 - A setting has one keyword. The build refuses a panel control whose keyword is already a setting's.
-- "Copy this view as Python" writes only keywords `View` takes, from the same names, including `cavity_overrides`, `poses` and `cavity_tolerance`.
+- A setting a layer declares is a keyword too, its namespace and its name joined in snake case: `namespace: "org.example.paths"` with `pathRadius` is `org_example_paths_path_radius`. `View(layers=..., org_example_paths_path_radius=0.4)` sets it in every layer that shares the namespace, `view.agent.set` and `cavitas set` set it on an open page, and `keywords()` lists it with its feature's name. *(user, 2026-12-26)*
+- "Copy this view as Python" writes only keywords `View` takes, from the same names, including `cavity_overrides`, `poses`, `cavity_tolerance` and `feature_settings`.
 - `cavity_overrides={"A": {"color": ..., "opacity": ..., "hidden": ...}, "B2": {...}}` styles a family or a cavity; a cavity's entry wins. `poses={"A1": {"angles": (..), "shift": (..)}}` places a guest of one structure. `cavity_tolerance` picks one of the tolerances the search measured. Each refuses a label, field or value the scene does not have, naming what it has.
 - `camera_view` opens looking down x, y, z or isometric unless `camera_angles` is given; `camera_fit="central"` frames only the central cell.
 - `cavities=False` sets `find_cavities_on_open=False` unless the call names it.
@@ -26,11 +27,11 @@ Two keywords for one setting; a control Python cannot reach; a snippet keyword `
 
 ## Where it lives
 
-`web/src/state/python-parameters.ts`, `web/src/state/python-surface.ts`, `web/vite.config.ts`, `cavitas/studio/scene_keywords.py`, `cavitas/studio/view_extras.py`, `cavitas/studio/style_arguments.py`, `web/src/library/`, `web/src/static/player.ts`.
+`web/src/state/python-parameters.ts`, `web/src/state/python-surface.ts`, `web/vite.config.ts`, `cavitas/studio/scene_keywords.py`, `cavitas/studio/view_extras.py`, `cavitas/studio/style_arguments.py`, `cavitas/studio/layer_settings.py`, `web/src/lib/keywords.ts`, `web/src/library/`, `web/src/static/player.ts`.
 
 ## Checks
 
-`web/scripts/python-parameters.test.mjs` (every control on every app and page), `web/scripts/python-parameters.test.ts`, `tests/test_panel_place.py` and `web/scripts/panel-place.test.ts` (the opening place and its refusals), `tests/test_python_parameters.py` (typed options cover every builder keyword; scene keywords refuse by name; the panel's copied call runs back into the same settings in a browser).
+`web/scripts/python-parameters.test.mjs` (every control on every app and page), `web/scripts/python-parameters.test.ts`, `tests/test_panel_place.py` and `web/scripts/panel-place.test.ts` (the opening place and its refusals), `tests/test_layer_settings.py` (a layer's settings as keywords), `tests/test_python_parameters.py` (typed options cover every builder keyword; scene keywords refuse by name; the panel's copied call runs back into the same settings in a browser).
 
 ## Status
 

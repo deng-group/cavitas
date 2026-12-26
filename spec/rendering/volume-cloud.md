@@ -39,7 +39,8 @@
   2. a point is proposed uniformly inside it;
   3. it is kept with probability `ρ(point) / max(corners)`, otherwise another is proposed in the same voxel.
   Float64 throughout; `seed` (0) decides everything. The panel names this source "samples from smoothed density".
-- **Every dot is the same**: one screen size (`dot`, 1.5 CSS pixels across, scaled by the picture's density), one
+- **Every dot is the same**: one screen size (`dot`, 1.5 CSS pixels across, and in a picture as many
+  times that as the picture has pixels to a CSS pixel of the page: `figure/picture.md`), one
   alpha (a third of the layer's opacity, 0.12 by default, soft at its rim), one colour, unlit, no fog, no saturation
   filter, no lighting. Dots per volume is the only thing that changes, so the eye reads density
   from it. Overlapping dots accumulate coverage (`1 − (1 − α)ⁿ`) through the volume layer's order-independent
@@ -61,6 +62,7 @@
 `density` below the sample count without replacement; `count` refused by name; on a log scale, dots per voxel
 against the six-tetrahedron weight `max(0, log₁₀(ρ/peak) + 3)/3` and none where the grid is under a thousandth of the peak; the grid cloud's dots per voxel against the voxel's probability (a pooled chi-squared
 test), and no dot in a zero-density voxel; each voxel's eight octants against the exact six-tetrahedron integral on a conforming factor-two refinement, which uniform jitter fails; the record's dots are `u16`. `web/scripts/volume.test.ts`: the steps decoded.
+`web/scripts/picture-sizes.check.mjs`: a dot as large against the structure in an enlarged picture as on the page.
 
 ## Status
 

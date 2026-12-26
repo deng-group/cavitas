@@ -16,6 +16,7 @@ from .correspondence import SequenceCutWarning, correspond, fit_rigid
 from .frame_motion import unit_travel
 from ..site_arrays import held_coordinates
 from .records import RECORDS_FROM_SITES
+from .stream_whole import WHOLE_FROM_SITES
 from ..topology import periodic_topology
 
 
@@ -81,6 +82,13 @@ def _turns(first, second, units):
     return moves
 
 
+#: How many site positions the opening of a served run reads to learn where its atoms go.
+READ_AT_MOST = 20_000_000
+
+#: How many atoms of no molecule a served run follows each on a path of its own.
+LONE_MOST = 100_000
+
+
 def envelope(positions, lattice, units):
     """Per-site bounds over endpoints and conservative rigid rotation sweeps."""
     inverse = np.linalg.inv(lattice)
@@ -104,6 +112,61 @@ def envelope(positions, lattice, units):
     low, high = _rows_sharing(low, high)
     return {"fractionalLow": flo, "fractionalHigh": fhi,
             "low": low, "high": high, "units": [list(u) for u in units]}
+
+
+def travelled(coordinates, matrix, reference, units, context):
+    """Where the bodies of a served run go, written into ``context``, made from its first frame: a body is a molecule of
+    ``units`` or any other atom. Returns the units its frames are placed by.
+
+    Each body is followed along its own path, step by step by the minimum image. The bounds are widened to where it goes,
+    a molecule's turned any way; one that travels a cell or more keeps the first frame's bounds and is named in
+    ``context["travels"]``, for the page to draw in the cells it passes through (`spec/rendering/lattice-window.md`,
+    "Bodies that travel"). An atom of no molecule that goes half a cell from where it began is a unit of its own in what
+    is returned: near its first place it would jump a cell there.
+
+    A run longer than :data:`READ_AT_MOST` positions is read every few frames, its last one always. The Cartesian bounds
+    go: they were the first frame's, and nothing reads them. A run the page draws as points (:data:`WHOLE_FROM_SITES`) has
+    no copies to lay out, and is not read.
+    """
+    count, sites = coordinates.shape[0], len(reference)
+    if sites >= WHOLE_FROM_SITES:
+        return units
+    inverse = np.linalg.inv(matrix)
+    members = np.array([site for unit in units for site in unit], dtype=int)
+    sizes = np.array([len(unit) for unit in units], dtype=int)
+    owner = np.repeat(np.arange(len(units)), sizes)
+    starts = np.cumsum([0, *sizes[:-1]]) if len(units) else np.zeros(0, dtype=int)
+    anchors = members[starts][owner] if len(units) else members
+    start = np.asarray(reference, dtype=float) @ inverse
+    path, least, most = start.copy(), np.zeros_like(start), np.zeros_like(start)
+    for frame in sorted({*range(0, count, -(-count * sites // READ_AT_MOST)), count - 1}):
+        placed = np.asarray(coordinates[frame], dtype=float) @ inverse
+        if len(units):
+            whole = placed[members] - np.round(placed[members] - placed[anchors])
+            placed[members] = (np.add.reduceat(whole, starts, axis=0) / sizes[:, None])[owner]
+            if frame == 0:
+                path[members] = start[members] = (np.add.reduceat(start[members], starts, axis=0) / sizes[:, None])[owner]
+        placed -= path
+        placed -= np.round(placed)
+        path += placed
+        np.minimum(least, path - start, out=least)
+        np.maximum(most, path - start, out=most)
+    alone = np.ones(sites, dtype=bool)
+    alone[members] = False
+    lone = np.flatnonzero(alone & (np.maximum(-least, most) >= 0.5).any(axis=1))
+    if len(lone) > LONE_MOST:
+        least[lone], most[lone] = np.maximum(least[lone], -0.5), np.minimum(most[lone], 0.5)
+        lone = lone[:0]
+    units = (*units, *((int(site),) for site in lone))
+    far = ((most - least) >= 1).any(axis=1)
+    least[far] = most[far] = 0
+    low, high = (np.asarray(context[key], dtype=float) for key in ("fractionalLow", "fractionalHigh"))
+    context["fractionalLow"], context["fractionalHigh"] = _rows_sharing(low + least, high + most)
+    travels = [list(unit) for unit in units if far[unit[0]]]
+    if travels:
+        context["travels"] = travels
+    del context["low"], context["high"]
+    return units
 
 
 def _rows_sharing(low, high):
@@ -207,7 +270,7 @@ def _warn_about_cuts(documents):
     """
     cuts = [(index, document["selectionCut"])
             for index, document in enumerate(documents)
-            if document is not None and document.get("selectionCut")]
+            if document is not None and document.get("selectionCut") and not _only_the_cell_changed(documents[index - 1], document)]
     if not cuts:
         return
     named = ", ".join(f"member {index} ({note})" for index, note in cuts[:_NAMED_CUTS])
@@ -220,6 +283,11 @@ def _warn_about_cuts(documents):
         SequenceCutWarning,
         stacklevel=3,
     )
+
+
+def _only_the_cell_changed(before, after):
+    """Whether two members are frames of one run whose cell changes: the same atoms in one order, which play on as one."""
+    return before is not None and before["lattice"]["matrix"] != after["lattice"]["matrix"] and [site["symbol"] for site in before["sites"]] == [site["symbol"] for site in after["sites"]]
 
 
 def _prepare_run(documents, structures, topologies, matches, start):

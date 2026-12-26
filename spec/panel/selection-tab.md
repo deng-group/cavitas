@@ -23,6 +23,8 @@
   2026-10-01)*
 - Simple enough to learn without reading a grammar. *(user, 2026-10-01: "make
   the interface simpler (code interface) so that its easier to learn")*
+- A feature and a host hear every click whatever page is open (`../engine/extensions.md`); what a click picks here is
+  unchanged. *(user, 2026-12-26)*
 - **Selection only.** The tab is a set of tools for describing atoms to an
   agent; it does not edit or move them, and no framework-editing control is
   shown in the frontend until that ships. *(user, 2026-10-01: "can we have
@@ -48,6 +50,7 @@ With the Selection tab open in a pane's panel:
   where it began, with the primary button, one pointer, and no ctrl, alt or
   meta. The scene does not turn until the pointer has left that 4 px; a drag
   then catches up from where it began.
+- While somebody listens for clicks, a press waits the same 4 px before it turns the scene, whatever page is open.
 - The atom picked is the front-most drawn sphere under the pointer; with none
   under it, the nearest drawn centre within the pivot's reach (26 px, 44 px
   for a finger). Every drawn copy can be picked — a repeated cell, a periodic

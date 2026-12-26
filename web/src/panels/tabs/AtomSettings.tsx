@@ -12,24 +12,34 @@ import { sitesOf } from "../../document/sites";
 
 import { ATOM_PRESETS, ATOM_RADII_OPTIONS, PRESET_NOTE, LayerFold, OwnSizes, drawnSizes } from "./StructureSizes";
 import { PartStyleControls } from "./StructureParts";
+import { ContributedRow } from "../settings/SettingRow";
+import { useContributed, writeContributed } from "../../feature/settings";
+import { useRuntime } from "../../state/runtime";
 
 import type { useStructureState } from "./StructureState";
 export function AtomSettings({ context }: { context: ReturnType<typeof useStructureState> }) {
 const { settings, patch, setPartStyle, document, resetAllPoses, frameworkElements, guestElements, scenePreset, hasGuests, edited } = context;
+const runtime = useRuntime();
+const contributed = [...useContributed((state) => state.settings).values()];
+/** The features' own ways of drawing the atoms, and the one that is on. */
+const offered = contributed.flatMap((setting) => setting.property.type === "boolean" && setting.property.drawing ? [{ ...setting, drawing: setting.property.drawing }] : []);
+const chosen = offered.find((setting) => setting.value === true);
+const drawn = chosen?.drawing.title ?? scenePreset;
 return (<Fold
         id="structure.atoms"
         title="Atoms and bonds"
-        value={scenePreset || `${settings.atomScale.toFixed(2)} · ${settings.stickRadius.toFixed(2)}`}
+        value={drawn || `${settings.atomScale.toFixed(2)} · ${settings.stickRadius.toFixed(2)}`}
       >
         <div data-python="atom-drawing"><Segmented
           wide
-          value={scenePreset}
-          options={ATOM_PRESETS.map((preset) => ({
+          value={drawn}
+          options={[...ATOM_PRESETS.map((preset) => ({
             value: preset.label,
             label: preset.label,
             title: preset.title,
-          }))}
+          })), ...offered.map(({ drawing: { title, note } }) => ({ value: title, label: title, title: note }))]}
           onChange={(label) => {
+            for (const { key, drawing } of offered) writeContributed(runtime, key, drawing.title === label);
             const preset = ATOM_PRESETS.find((entry) => entry.label === label);
             if (preset) {
               patch({
@@ -41,7 +51,8 @@ return (<Fold
           }}
           ariaLabel="How the atoms in this scene are drawn"
         /></div>
-        <Note>{PRESET_NOTE[scenePreset] ?? "A drawing of its own, from the two layers below."}</Note>
+        <Note>{chosen?.drawing.note ?? PRESET_NOTE[scenePreset] ?? "A drawing of its own, from the two layers below."}</Note>
+        {chosen && contributed.filter(({ namespace, key }) => namespace === chosen.namespace && key !== chosen.key).map((setting) => <ContributedRow key={setting.key} setting={setting} />)}
         <LayerFold
           id="structure.atoms.spheres"
           title="Atoms"

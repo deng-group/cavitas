@@ -20,7 +20,9 @@ An export framed in a board stays sharp when the board is zoomed in. *(user, 202
 - `View.export(path)` and `Split.export(path)` write a new export and return its
   path. A path ending in `.html` selects one self-contained file; every other
   path selects a folder. `cavitas static SCENE.cavitas.json DESTINATION` does
-  the same for a saved scene. There are no format, transport or sizing flags.
+  the same for a saved scene. `export(path, features=True)` puts in the scripts of
+  the features the view runs (`../engine/extensions.md`), in `document.json`;
+  without it a scene's layers go in and no feature runs. There are no format, transport or sizing flags.
 - `export(path, player=FOLDER)` writes a folder export whose `index.html`
   loads the player's script and style from `FOLDER`, an existing folder, by a
   relative path. They are written there once, named by the first 16 hex digits

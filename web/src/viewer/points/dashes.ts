@@ -7,7 +7,7 @@
  * site, which the points read from their ring on the card (`points/frames.ts`). A layer reading them would make
  * WebGPU mirror each frame whole as floats, 16 bytes a site: 162 MB a texture at 10.1 M sites, and a decode
  * dispatched over every site, past WebGPU's 65,535 workgroups there. So before each draw the frames the scene's
- * textures hold are written here for the dashes' sites alone, decoded from their packing where their floats are not
+ * textures hold are written here for the dashes' sites alone, as they are for the sites a layer's shapes are fixed to, decoded from their packing where their floats are not
  * written, and the layer weighs them with the scene's own weights.
  */
 import type { Texture } from "three";
@@ -17,14 +17,19 @@ import { movedHomes } from "./homes";
 import { positionsFor, type Packed, type Positions } from "../gl/positions";
 import { placedSite } from "../gl/packed-positions";
 
-export interface DashSites {
-  /** The sticks as the layer draws them: their sites numbered among the dashes' sites. */
-  readonly sticks: FrameStick[];
-  /** The dashes' sites, `sites` texels, written from the scene's textures. */
+/** Some of a points scene's sites, in position textures of their own. */
+export interface NamedSites {
+  /** A site's texel among them. */
+  index(site: number): number;
+  /** `sites` texels, written from the scene's textures. */
   readonly positions: Positions;
   /** Write each frame the scene's textures hold now and these do not yet. */
   sync(): void;
   dispose(): void;
+}
+export interface DashSites extends Pick<NamedSites, "positions" | "sync" | "dispose"> {
+  /** The sticks as the layer draws them: their sites numbered among the dashes' sites. */
+  readonly sticks: FrameStick[];
 }
 
 const contentOf = (texture: Texture): string => `${texture.uuid}:${texture.version}:${(texture.userData.written as number | undefined) ?? 0}`;
@@ -40,9 +45,19 @@ function placesOf(groupSites: Int32Array, sites: readonly number[]): Int32Array 
   return places;
 }
 
-/** The sites `sticks` read from `scene`'s textures, standing where `reference` puts them until a frame is written there. */
+/** The sites `sticks` read, numbered among themselves. */
 export function dashSites(sticks: readonly FrameStick[], scene: Positions, reference: SitePoints): DashSites {
-  const sites = [...new Set(sticks.flatMap((stick) => [stick.start, stick.end, ...(stick.guideSite === undefined ? [] : [stick.guideSite])]))];
+  const named = namedSites(sticks.flatMap((stick) => [stick.start, stick.end, ...(stick.guideSite === undefined ? [] : [stick.guideSite])]), scene, reference);
+  return {
+    sticks: sticks.map((stick) => ({ ...stick, start: named.index(stick.start), end: named.index(stick.end),
+      ...(stick.guideSite === undefined ? {} : { guideSite: named.index(stick.guideSite) }) })),
+    positions: named.positions, sync: named.sync, dispose: named.dispose,
+  };
+}
+
+/** `named` sites read from `scene`'s textures, standing where `reference` puts them until a frame is written there. */
+export function namedSites(named: Iterable<number>, scene: Positions, reference: SitePoints): NamedSites {
+  const sites = [...new Set(named)];
   const index = new Map(sites.map((site, at) => [site, at]));
   const own = positionsFor(Math.max(1, sites.length));
   const coordinates = new Float32Array(sites.length * 3);
@@ -51,7 +66,7 @@ export function dashSites(sticks: readonly FrameStick[], scene: Positions, refer
   const seen: (string | null)[] = [null, null, null, null];
   const places = new WeakMap<Int32Array, Int32Array>();
   const scratch = new Float64Array(3);
-  /** A still points scene's textures are one texel: its dashes stand where `reference` puts them. */
+  /** A still points scene's textures are one texel: its sites stand where `reference` puts them. */
   const readable = sites.every((site) => site < scene.sites);
 
   function read(texture: Texture): boolean {
@@ -70,8 +85,7 @@ export function dashSites(sticks: readonly FrameStick[], scene: Positions, refer
   }
 
   return {
-    sticks: sticks.map((stick) => ({ ...stick, start: index.get(stick.start)!, end: index.get(stick.end)!,
-      ...(stick.guideSite === undefined ? {} : { guideSite: index.get(stick.guideSite)! }) })),
+    index: (site) => index.get(site)!,
     positions: own,
     sync() {
       for (let slot = 0; slot < 4; slot += 1) {

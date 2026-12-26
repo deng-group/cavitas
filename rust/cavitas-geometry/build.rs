@@ -1,6 +1,10 @@
-//! Compiles Qhull (`qhull_r/`, the copy scipy 1.18.0 vendors) and the hull reader beside it (`csrc/hull.c`).
+//! Compiles Qhull (`qhull_r/`, the copy scipy 1.18.0 vendors) and the hull reader beside it (`csrc/hull.c`). A browser
+//! build has no Qhull: its scenes leave their polyhedra unbuilt.
 
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|arch| arch == "wasm32") {
+        return;
+    }
     println!("cargo:rerun-if-changed=qhull_r");
     println!("cargo:rerun-if-changed=csrc/hull.c");
     let sources = std::fs::read_dir("qhull_r")

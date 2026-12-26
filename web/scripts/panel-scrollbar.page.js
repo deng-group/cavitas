@@ -4,7 +4,8 @@
 // as lines of text. See `panel-scrollbar.test.mjs` for what it proves.
 
 const TALL = 1600;
-const SHORT = 200;
+// The least a card is drawn in (`CARD_HEIGHT`, `spec/panel/card-or-cover.md`): any shorter, the panel is the whole viewer.
+const SHORT = 430;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const settle = () => sleep(150);
 const pane = document.querySelector(".panel-pane");
@@ -49,6 +50,14 @@ async function level(name, open, { crosses = true } = {}) {
   const states = [record()];
   await resize(SHORT);
   states.push(record());
+  if (!states.at(-1).overflows) {
+    // A level too short to overflow the shortest card, made longer than it.
+    const block = body().appendChild(document.createElement("div"));
+    block.style.cssText = `height:${SHORT}px;flex:none`;
+    await settle();
+    states.push(record());
+    block.remove();
+  }
   await resize(TALL);
   states.push(record());
   // Each closed fold opened in turn, then all shut again: the level crossing

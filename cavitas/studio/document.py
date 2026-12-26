@@ -36,6 +36,7 @@ from ..bonding import Bonding
 from ..cavity.detection import Cavity, group_cavities_by_symmetry
 from ..guest.insertion import SIGMA_SCALE
 from ..guest.occupancy import find_existing_guests
+from ..residues import OPENING_STYLE
 from ..site_arrays import ArrayStructure, held_coordinates, neighbour_list, site_codes, site_symbols
 from ..topology import Bond, guest_components, native_contacts, periodic_topology
 from .parts import resolve_parts
@@ -353,15 +354,18 @@ def build_scene_document(
     # path that shows a structure builds a scene document, so the reading
     # reaches the command line, the notebook and the panel alike, and it is
     # silent unless there is something to say. See `cavitas/bondcheck.py`.
-    check_perceived_bonds(
-        symbols,
-        bond_documents,
-        cross_bond_documents,
-        declined,
-        guest_indices=guest_indices,
-        description=bonding.description,
-        supplied=supplied_bonds,
-    )
+    # silent for a chain, whose C-O single and double bonds and lone waters are no sign of a wrong rule.
+    residues = getattr(structure, "residues", None)
+    if residues is None:
+        check_perceived_bonds(
+            symbols,
+            bond_documents,
+            cross_bond_documents,
+            declined,
+            guest_indices=guest_indices,
+            description=bonding.description,
+            supplied=supplied_bonds,
+        )
     colors, size_groups = cavity_colors(values, cavity_color_tolerance, symbols)
     families = (
         [[index for index, cavity in enumerate(values) if cavity.tag == tag]
@@ -524,4 +528,7 @@ def build_scene_document(
         raise ValueError(f"antialias= is True or False; not {antialias!r}")
     if not antialias:
         document["antialias"] = False
+    if residues is not None and len(residues.of) == len(structure):
+        document["residues"] = residues.document()
+        document["style"] = {**OPENING_STYLE, **document["style"]}
     return document

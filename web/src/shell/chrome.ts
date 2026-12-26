@@ -1,3 +1,4 @@
+import { CORNER_GAP } from "../lib/pointer";
 import type { Rect } from "./layout";
 
 /**
@@ -20,7 +21,7 @@ import type { Rect } from "./layout";
 /** Where a corner's floating controls begin: the inset, a hairline and the header's padding. */
 export const CORNER = 12 + 1 + 7;
 export const BUTTON = 36;
-export const GAP = 5;
+export const GAP = CORNER_GAP;
 
 /** A pane's own top-right buttons — the fill badge and the panel's toggle — with the gap before them. */
 const PANE_CORNER = CORNER + BUTTON * 2 + GAP * 2;

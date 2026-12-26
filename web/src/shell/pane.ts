@@ -22,7 +22,7 @@ import { handPlayhead } from "../sync/playhead";
 import { connectPane, receive as tellShell } from "./conversation";
 import { paneAt, paneBootstrap, paneSpread, placeOnPlayhead, type CameraChannel, type ToPane, type ToShell } from "./protocol";
 import type { PaneInset } from "./chrome";
-import { covers } from "../viewer/cover";
+import { covers } from "../viewer/cover-rule";
 
 /**
  * One pane of a split page: a whole viewer's scene, stepped and turned from
@@ -197,7 +197,7 @@ function paneSession(runtime: Runtime) {
   }
 
   /**
-   * The panel opens as the whole free band where a floating card would not fit it (`covers` in `viewer/cover.ts`), as a
+   * The panel opens as the whole free band where a floating card would not fit it (`covers` in `viewer/cover-rule.ts`), as a
    * lone viewer's does. The free band is the pane less the page's rail, which a media query cannot subtract. The page is told
    * while the panel stands open as the band, so it puts away the row it draws
    * over it. Where the row reaches over the panel, the panel starts below it,

@@ -7,8 +7,8 @@ import { hullMeshes } from "./shape-hulls";
 import { elementHex } from "../lib/colors";
 import { muted } from "../lib/color";
 import { drawnLabels } from "./gl/region-fields";
-import { regionVolume } from "./placed-shapes";
-import { cavityPaint } from "./cavity-paint";
+import type { SceneLayer } from "../engine/scene-layers";
+import { regionVolume } from "./region-volume";
 import { blockFloats } from "../document/codec";
 
 /** What `gpu/far-volume.ts` marches: the baked cell, and the fractional block the drawn cells fill. */
@@ -72,43 +72,39 @@ export function farCellsMesh(document: SceneDocument, settings: Settings, cells:
 }
 
 /**
- * The far cells baked again over the atoms and sticks the holder keeps, with the cavities as the settings now draw
- * them: markers in the spheres display, the regions' walls or the channels' in the others, each at the opacity its far
- * copies are drawn at, and the coordination polyhedra at theirs. The cavity layer calls it whenever it is drawn again,
- * which the atoms' scene is not.
+ * The far cells baked again over the atoms and sticks the holder keeps, with the scene layers as they are now drawn: their
+ * marks and their regions' walls, each at the opacity its far copies are drawn at, and the coordination polyhedra at
+ * theirs. Called whenever the layers are drawn again, which the atoms' scene is not.
  */
-export function bakeFarCells(mesh: Mesh, document: SceneDocument, settings: Settings): void {
+export function bakeFarCells(mesh: Mesh, document: SceneDocument, settings: Settings, layers: readonly SceneLayer[] = []): void {
   const atoms = mesh.userData.farAtoms as FarBall[] | undefined;
   const sticks = mesh.userData.farSticks as FarStick[] | undefined;
   const block = mesh.userData.farBlock as { low: [number, number, number]; high: [number, number, number] } | undefined;
   if (!atoms || !sticks || !block) return;
-  const fill = Math.max(settings.cavityOpacity, 0.05);
-  const copyShare = (settings.periodicCavityOpacity ?? fill * settings.periodicOpacity) / fill;
+  const shareOf = (fill: number, pinned: number | null) => (pinned ?? fill * settings.periodicOpacity) / fill;
   const hex = (color: string) => parseInt(color.slice(1), 16);
   const balls = [...atoms];
-  if (settings.showCavities && settings.showPeriodicCavities && settings.cavityMode === "spheres") {
-    const paint = cavityPaint(document, settings);
-    // Each cell draws a cavity's images on its faces too, so a cavity on a face or a corner is drawn by every cell it touches.
-    const rows = document.lattice.matrix;
-    for (const cavity of document.cavities) {
-      const ball = { radius: cavity.radius, color: hex(paint.colorOf(cavity)), alpha: fill * copyShare, shell: true };
-      balls.push({ ...ball, centre: cavity.cartesian });
-      for (const image of settings.showBoundaryCavityImages ? cavity.boundaryImages ?? [] : []) {
-        const shift = [0, 1, 2].map((axis) => image[0] * rows[0][axis] + image[1] * rows[1][axis] + image[2] * rows[2][axis]);
-        balls.push({ ...ball, centre: [cavity.cartesian[0] + shift[0], cavity.cartesian[1] + shift[1], cavity.cartesian[2] + shift[2]] });
-      }
+  const rows = document.lattice.matrix;
+  // Each cell draws a mark's images on its faces too, so one on a face or a corner is drawn by every cell it touches.
+  for (const { marks } of layers) if (marks?.visible && marks.look.copies.cells) for (const { center, radius, images, color, opacity } of marks.far ?? []) {
+    const ball = { radius, color: hex(color), alpha: opacity * shareOf(opacity, marks.look.copies.opacity), shell: true };
+    balls.push({ ...ball, centre: center });
+    for (const image of images) {
+      const shift = [0, 1, 2].map((axis) => image[0] * rows[0][axis] + image[1] * rows[1][axis] + image[2] * rows[2][axis]);
+      balls.push({ ...ball, centre: [center[0] + shift[0], center[1] + shift[1], center[2] + shift[2]] });
     }
   }
   let walls: FarWalls | null = null;
-  const volume = settings.showPeriodicCavities ? regionVolume(document, settings) : null;
-  const frame = volume?.frames[0];
+  // One grid's walls stand for the far cells: the first layer's that repeats.
+  const regions = layers.find((layer) => layer.regions?.copies.cells)?.regions;
+  const volume = regions && regionVolume(regions, document, settings), frame = volume?.frames[0];
   if (volume && frame) {
-    const { labels, shape } = drawnLabels(frame.grid);
+    const { labels, shape } = drawnLabels(frame.grid), copyShare = shareOf(regions.opacity, regions.copies.opacity);
     const inverse = volume.inverse;
     walls = { labels, shape, lighterBack: !inverse, paint: (label) => {
       if (inverse) return label === 0 ? { color: hex(inverse.color), alpha: inverse.opacity * copyShare } : null;
       const tone = label > 0 ? frame.colors[label - 1] : null;
-      return tone ? { color: hex(tone), alpha: (frame.opacities?.[label - 1] ?? fill) * copyShare } : null;
+      return tone ? { color: hex(tone), alpha: (frame.opacities?.[label - 1] ?? regions.opacity) * copyShare } : null;
     } };
   }
   const faces: FarFace[] = [];

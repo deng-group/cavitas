@@ -18,6 +18,7 @@ import { sitesOf } from "../document/sites";
  * scene steps through.)
  */
 
+/** One picked atom. */
 export interface PickedAtom {
   site: number;
   /** Which drawn copy: the cell it is in, in whole lattice vectors. */

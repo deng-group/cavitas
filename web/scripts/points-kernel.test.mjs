@@ -1,10 +1,20 @@
-/** Matched generic/specialized pictures, five launches of seven camera and size-rule transitions. */
+/**
+ * Every way the points kernel hands out its work draws the same picture (`spec/rendering/points-kernel.md`): five launches of
+ * eight camera and size-rule transitions. The reference writes each word directly, a tile a workgroup, over the old square;
+ * the others are each writer as it runs by default, and tiles batched 64 a workgroup.
+ *
+ * Usage: node scripts/points-kernel.test.mjs [static-dense|static-disordered|packed-dense|packed-disordered]
+ *   (its Python test builds the pages and starts this again; minutes each in software, all four without one), or
+ *   node scripts/points-kernel.test.mjs <candidate URL> [static|moving] [baseline URL]
+ */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { gpuLaunch } from "./gpu-browser.mjs";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]?.startsWith("http")) throughPytest("tests/test_viewer_points_kernel.py", process.argv[2] ?? "test_camera_specific_points_kernels");
 
 const [url, movingFlag, baselineUrl = url] = process.argv.slice(2);
-if (!url) throw new Error("Usage: node scripts/points-kernel.test.mjs <candidate URL> [static|moving] [baseline URL]");
 const moving = movingFlag === "moving";
 for (let launch = 0; launch < 5; launch += 1) {
   const browser = await chromium.launch(gpuLaunch());
@@ -17,21 +27,12 @@ for (let launch = 0; launch < 5; launch += 1) {
       page.on("pageerror", error => errors.push(error.message));
       await page.addInitScript(({ reference, writer }) => {
         Object.assign(window, { __CAVITAS_POINTS__: 1, __CAVITAS_COMPOSER__: "worker",
-          __CAVITAS_POINTS_KERNEL__: reference ? "reference" : "specialized",
           __CAVITAS_POINTS_WORD_WRITER__: reference ? "direct" : writer === "batched" ? "auto" : writer,
-          __CAVITAS_POINTS_TILE_BATCH__: writer === "batched" ? "64" : "auto" });
+          __CAVITAS_POINTS_TILE_BATCH__: reference ? "1" : writer === "batched" ? "64" : "auto",
+          ...(reference ? { __CAVITAS_POINTS_LINEAR__: 0, __CAVITAS_POINTS_TIGHT__: false } : writer === "batched" ? { __CAVITAS_POINTS_LINEAR__: 0 } : {}) });
         window.__pictureWriter = writer;
         window.__kernelModes = [];
-        window.__drawModes = [];
         const bindings = new WeakMap();
-        const render = GPUDevice.prototype.createRenderPipeline;
-        GPUDevice.prototype.createRenderPipeline = function (descriptor) {
-          if (["stickVertex"].includes(descriptor.vertex.entryPoint)) {
-            window.__drawModes.push({ vertex: descriptor.vertex.entryPoint, vertexMode: descriptor.vertex.constants,
-              fragmentMode: descriptor.fragment.constants });
-          }
-          return render.call(this, descriptor);
-        };
         const create = GPUDevice.prototype.createComputePipeline;
         GPUDevice.prototype.createComputePipeline = function (descriptor) {
           if (descriptor.compute.entryPoint === "splat") window.__kernelModes.push(descriptor.compute.constants);
@@ -86,7 +87,7 @@ for (let launch = 0; launch < 5; launch += 1) {
           let binary = "";
           for (let at = 0; at < image.pixels.length; at += 32768) binary += String.fromCharCode(...image.pixels.slice(at, at + 32768));
           return { width: image.width, height: image.height, pixels: btoa(binary), drawn, modes: window.__kernelModes,
-            bound: window.__lastPointMode, draws: window.__drawModes, writer: window.__pictureWriter };
+            bound: window.__lastPointMode, writer: window.__pictureWriter };
         }, { round, moving, view });
         shot.pixels = Buffer.from(shot.pixels, "base64");
         assert.equal(shot.pixels.length, 4 * shot.width * shot.height);
@@ -103,23 +104,12 @@ for (let launch = 0; launch < 5; launch += 1) {
       assert(covered, "comparison must contain a visible structure");
       for (const b of candidates) {
         const expectedWriter = { direct: 0, guarded: 1, local: 2 }[b.writer];
-        if (expectedWriter !== undefined) assert(b.modes.some(mode => mode.SPECIALIZED === 1 && mode.WORD_WRITER === expectedWriter), "forced writer must actually compile");
-        assert.equal(a.bound.SPECIALIZED, 0);
-        if (b.bound.SPECIALIZED === 0) assert(b.writer === "auto" && !moving && round === 2, "generic fallback is limited to the normal clipped view");
-        else {
-          assert.equal(b.bound.SPECIALIZED, 1);
-          if (expectedWriter !== undefined) assert.equal(b.bound.WORD_WRITER, expectedWriter);
-        }
-        assert(a.modes.some(mode => mode.SPECIALIZED === 0), "generic kernel must actually be selected");
-        assert(b.modes.some(mode => mode.SPECIALIZED !== 0 && mode.ORTHOGRAPHIC === Number(round === 5 || round % 2 === 0) &&
-          mode.PACKED_FRAMES === Number(moving)), "the correct specialized pipeline must actually run");
-        for (const [shot, specialized] of [[a, 0], [b, 1]]) {
-          for (const vertex of ["stickVertex"]) {
-            assert(shot.draws.some(draw => draw.vertex === vertex && [draw.vertexMode, draw.fragmentMode].every(mode =>
-              (mode?.BOUNDED_STICKS ?? 0) === specialized)),
-            `${vertex} must run the matching draw mode`);
-          }
-        }
+        if (expectedWriter !== undefined) assert(b.modes.some(mode => mode.WORD_WRITER === expectedWriter), "forced writer must actually compile");
+        if (expectedWriter !== undefined) assert.equal(b.bound.WORD_WRITER, expectedWriter);
+        assert.deepEqual([a.bound.WORD_WRITER, a.bound.TILES_PER_GROUP, a.bound.LINEAR_CHUNK, a.bound.TIGHT_BOUNDS], [0, 1, 0, 0], "the reference must run plain");
+        assert.equal(b.bound.TIGHT_BOUNDS, 1);
+        for (const shot of [a, b]) assert(shot.modes.some(mode => mode.ORTHOGRAPHIC === Number(round === 5 || round % 2 === 0) &&
+          mode.PACKED_FRAMES === Number(moving)), "the pipeline of this camera and frame must actually run");
         if (moving) assert(b.modes.every(mode => !mode.QUADS_ONLY || mode.ORTHOGRAPHIC === 1));
         assert(b.modes.every(mode => mode.SPLATS_ONLY || mode.TILES_PER_GROUP === 1), "mixed/quad scheduling must remain unbatched");
         assert.equal(a.width, b.width); assert.equal(a.height, b.height);

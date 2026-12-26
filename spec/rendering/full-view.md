@@ -28,10 +28,12 @@
   - exports stay exact.
 - The canvas density is not lowered during a drag. *(user, 2026-09-26)*
 - Multisample antialiasing stays on. *(user, 2026-09-26)* Where WebGPU draws, it is WebGPU's frame that is multisampled;
-  the hidden WebGL canvas under it is made without multisampling (`gpu/backend-choice.ts` `webGlMultisampled`), so a WebGL
-  fallback after a WebGPU failure in a browser with `navigator.gpu` draws single-sampled until the page reopens, its
-  edges within a fraction of a CSS pixel. *(2026-11-29, asked by the md60 coordinator; to be confirmed by the user;
-  `window.__CAVITAS_WEBGL_MSAA__ = true` keeps the 4x canvas)*
+  the hidden WebGL canvas under it is made without multisampling (`gpu/backend-choice.ts` `webGlMultisampled`,
+  `window.__CAVITAS_WEBGL_MSAA__ = true` keeps the 4x canvas). What WebGL then draws itself, a browser with no card for
+  WebGPU, a frame WebGPU refuses, an export, goes through a target of four samples (`gl/target-copy.ts`) and is to the
+  pixel what a multisampled canvas shows; the target is given back when WebGPU draws again. The frame that stands
+  only until the rows are on WebGPU's card is drawn at the canvas's one sample: a target for one frame
+  is memory the driver does not give back whole.
 - **For scenes of 10⁷ atoms and more, the on-screen picture may approximate**
   *(user, 2026-10-21, for the 10⁷-atom design; not built yet, so today's
   renderer still follows the rules above)*. The user: "we dont need to display
@@ -138,16 +140,20 @@
     - an exact draw (a still, an export, a tile, a Python picture, a check) is always at full density;
     - a second after a scene's first whole frame, one frame at the floor share is drawn and the whole frame again in
       the same task, so the card compiles the smaller frame's pipelines before the first drag rather than in it (a weak
-      card stalled for seconds on its first drag); the screen shows only the whole frame
+      card stalled for seconds on its first drag); the screen shows only the whole frame, and a density leaves that
+      smaller frame, which only makes its pipelines: its march at rest is neither begun again nor cut short. The
+      warming frame's targets are its own small ones, given back by the frame after it
       (`__CAVITAS_WARM__ = false` leaves it out, for checks);
     - only the 3D scene's canvas is drawn smaller: the page, the panel, text, labels drawn over the canvas and the
       widgets are not; neither canvas is resized for it (the WebGPU canvas since 2026-11-29), which would cost the page
       tens of milliseconds a step;
+    - **Scene › Lower resolution while moving** (`adaptiveResolution`, Python `adaptive_resolution`, off by default, kept per machine) decides whether the governor acts for a viewer: off, every frame, moving or playing, is drawn at full density with its full samples *(user, 2026-12-15: "when there are not so many stuff to render, it still gets very blurry ... there should be a setting for us to choose if to enable the blur"; off by default since user, 2026-12-21: "its resolution do not decrease during rotation by default")*;
     - `window.__CAVITAS_GOVERNOR__ = false`, read once at boot, keeps every frame at full density; a share between 0
       and 1 draws every moving frame at that share, for checks on a card the governor would leave alone;
     - `__CAVITAS_GOVERNOR_FLOOR__` (a share up to 0.5) sets another floor, and `__CAVITAS_MOVING_SAMPLES__ = 4` keeps four
-      samples; one sample culls as four do (`SAMPLES`, `samplesFor` in `gpu/drawer-context.ts`), and a frame with density
-      surfaces, a points scene or splats keeps its samples.
+      samples; one sample culls as four do, and a frame with a points scene or splats keeps its samples. The samples are
+      the viewer's own (`samples`, `restingSamples` in `gpu/drawer-context.ts`), never the page's: viewers share a device,
+      and one drawn without antialiasing (`figure/picture.md`) or in motion changes no other.
   - **Far periodic copies drawn lighter while moving** (`webgpu.md`): only while the governor draws a frame smaller and
     only beyond the home cell's neighbours; there bonds, markers, atom contours, arrows, coordination hulls and the cell
     wire frame are not drawn, and atoms only from 1.5 drawn pixels of radius (decided 2026-11-20, widening its first limit of bonds under a pixel and
@@ -221,7 +227,9 @@
     out: for a benchmark only.
 - A translucent or stacked group hides nothing.
 - **A moving frame is pixel for pixel the resting one wherever it draws.** The
-  drawn rows keep the whole scene's order.
+  drawn rows keep the whole scene's order. Over 20,000 atoms the fog alone sets
+  an exact draw apart from the frame on screen, whose band is measured from the
+  brick boxes (`md60.md`).
 - **A plan is kept while the camera is still** (`gl/detail.ts`). It is made
   again when the camera, the canvas or the meshes drawn change, when it left a
   brick out as buried (the atoms in front have moved), or, for a plan that left
@@ -289,6 +297,13 @@
   is drawn at one sample like any other, and the far volume and near rows serve it too. The rectangle the density is
   drawn in is projected from the corner cells of the drawn block alone, whose hull is the hull of every drawn cell's.
   *(user, 2026-11-20, as above)*
+- **A surface on screen never goes out for the next one** (`gpu/density.ts`). While the scene moves (it changed less than
+  250 ms ago: a run playing, a camera turning, a slider dragged) a density and a layer's field surface are marched whole in
+  every frame, at the share the governor asks for. So is a change of what is drawn in a scene at rest, a jump of frames or a
+  new surface: the atoms and the surface are shown in one frame. A scene at rest seen from elsewhere is marched in bands
+  (below) over the last finished surface, which shows in the rows still to come, stretched where the frame's size has
+  changed; after a picture, whose march takes its place, the next is whole. Only a scene's very first surface fills in from nothing. The last
+  surface's targets are let go once the next is whole.
 - **A resting density marched in bands** (`gpu/density.ts`, `gpu/surface-engine.ts` accumulate rows). A frame on screen
   at full size marches the density's surfaces one band of rows a frame, each band sized so its frame takes about 16 ms
   on the card (the first a thirty-second of the rows; each next one between a quarter and four times the last, as a band
@@ -299,7 +314,7 @@
   copy, at one sample a pixel) are never more than 48, so a scene that alone takes a frame's time still fills in. A
   scene that changes is drawn by its own frame, which keeps the copy again. A band frame's cost reaches the frame-cost
   governor like any frame's: kept from it, a motion's first frame, drawn whole and so banded, left the governor no cost
-  to step down on, and the motion stayed whole; the draw that brings the view to rest is whole whatever the cost, and the
+  to step down on; the draw that brings the view to rest is whole whatever the cost, and the
   bands after it are drawn without the governor. A band drawn alone is no frame's cost: read as one, its fraction of a
   frame started the next motion whole on a slow card. It waits until its display frame's callbacks have run, so a motion
   that begins in that frame draws first, and the band, its march given up, draws nothing instead of the scene a second time.
@@ -317,9 +332,13 @@
   whole in one frame. The medium averages each cell, so this picture is not the whole march's: it shows each cell's
   pattern where the whole march shows the surfaces lined up through the depth of the repeat. The whole march then
   follows in bands drawn alone, each laid over the rough picture's rows not yet marched again, so the picture ends as
-  the whole march's, exactly.
-- The finished picture is the whole march's on every card. A picture, an export or a check (`progressive` false), or a
-  picture asked for mid-march, marches whole in its frame. A heavy density no longer holds the card for one long frame
+  the whole march's. A band drawn alone is laid over resolved pixels, so the screen may round a pixel on an edge one
+  level from the picture. A frame of one sample a pixel at rest (`antialias=False`) keeps no copy to lay those bands
+  over, so there the whole march is done in bands from the start.
+- The finished picture is the whole march's on every card. A picture, an export or a check (`progressive` false)
+  marches whole in its frame, asked for mid-march or over a rough picture alike, and so is the same whenever it is
+  taken. The screen's picture is not at rest until its march is whole (`Renderer.drawnWhole`), which
+  `window.cavitas.settled()` waits for. A heavy density no longer holds the card for one long frame
   (seconds on a small card at a large repeat). *(user, 2026-11-20, as above)*
 - **Regions near home while moving** (`gpu/regions.ts`). On a frame drawn smaller, the region march and its surface
   are bounded to the near 3 x 3 x 3 (cells -1 to 1 along each axis), and the far regions' colour comes from the far
@@ -379,6 +398,9 @@
 
 ## Checks
 
+- `web/scripts/density-rest.check.mjs`: a density on a page just opened, taken at once, mid-march and at rest, is what it
+  is seconds later and after a turn, in bands, on a card marked slow and without antialiasing.
+- `web/scripts/antialias.check.mjs`: a WebGL fallback's picture is the multisampled canvas's to the pixel.
 - `web/scripts/refine.test.mjs`: the moving frame equals the resting one, and
   the slices are whole rows.
 - `web/scripts/picture-diff.mjs` before and after.

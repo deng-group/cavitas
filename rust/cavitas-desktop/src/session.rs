@@ -1,10 +1,10 @@
 //! An opened input owns its document, indexed source, bounded stream and opaque cache.
-use base64::{engine::general_purpose::STANDARD, Engine};
 use cavitas_core::{Error, FrameSource, Result};
 use cavitas_io::{
     desktop::Input,
     identity::{run_id, stream_digest},
 };
+use cavitas_scene::Opened;
 use cavitas_store::{disk::Disk, stream::Stream};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -41,21 +41,16 @@ pub struct Session {
     /// The run's identity, filled in by a thread of its own once every input byte is hashed.
     pub identity: Arc<(Mutex<Identity>, std::sync::Condvar)>,
     pub path: PathBuf,
-    pub document: Value,
-    pub stream: Option<Stream>,
-    pub input: Arc<Input>,
-    pub pages: cavitas_scene::pack::Pages,
-    pub variable_cell: bool,
-    /// A run whose cell changes: its periodic context, laid out once for every frame (`run_context.rs`).
-    run_context: Option<crate::run_context::RunContext>,
-    /// A run whose cell changes: every frame's cell as read, and its spline fit for each damping asked for
-    /// (`smooth_frames::fitted_cells`), fitted once.
-    cells: Vec<crate::smooth_frames::Lattice>,
-    fitted: Mutex<std::collections::HashMap<usize, Arc<Vec<crate::smooth_frames::Lattice>>>>,
-    /// A run whose cell changes: every pair any of its frames bonds, which every frame is drawn with.
-    topology: Vec<[u32; 2]>,
+    opened: Opened,
     encoding: Mutex<()>,
     polyhedra: Mutex<Polyhedra>,
+}
+/// A session is read as the scene it opened.
+impl std::ops::Deref for Session {
+    type Target = Opened;
+    fn deref(&self) -> &Opened {
+        &self.opened
+    }
 }
 impl Session {
     pub fn open(path: &Path, cache_root: &Path) -> Result<Self> {
@@ -104,89 +99,9 @@ impl Session {
             )
             .as_bytes(),
         );
-        let mut variable_cell = false;
-        // A cell that moves by less than a millionth of an angstrom is the same cell written again: a run whose
-        // writer rounds it differently each frame is still streamed and its cavities followed.
-        let same_cell = |cell: &cavitas_core::Cell, first: &cavitas_core::Cell| {
-            cell.periodic == first.periodic
-                && cell.origin.iter().zip(&first.origin).all(|(a, b)| (a - b).abs() <= 1e-6)
-                && cell.lattice.iter().flatten().zip(first.lattice.iter().flatten()).all(|(a, b)| (a - b).abs() <= 1e-6)
-        };
-        for frame in 1..input.frames() {
-            if !same_cell(&input.cell_at(frame)?, &input.first.cell) {
-                variable_cell = true;
-                break;
-            }
-        }
-        // A run whose cell changes keeps every frame's cell, which its smoothing fits as one curve.
-        let cells = if variable_cell {
-            (0..input.frames()).map(|frame| input.cell_at(frame).map(|cell| cell.lattice)).collect::<Result<Vec<_>>>()?
-        } else {
-            Vec::new()
-        };
-        stages.mark("cell scan");
-        check()?;
-        // A run whose cell changes is one scene a frame, each bonded by the run's one plan: every pair any frame bonds.
-        let topology = if variable_cell {
-            let reader = input.clone();
-            crate::run_context::run_topology(input.as_ref(), move |frame| cavitas_scene::bond_pairs(&reader.frame(frame)?.0))?
-        } else {
-            Vec::new()
-        };
-        stages.mark("run bonds");
-        check()?;
-        let built = if input.frames() > 1 && !variable_cell {
-            cavitas_scene::canonical::streamed(&input.first)?
-        } else if variable_cell {
-            cavitas_scene::build_columns_with_topology(&input.first, "", &topology)?
-        } else {
-            cavitas_scene::build_columns(&input.first, "")?
-        };
-        stages.mark("scene");
-        check()?;
-        let mut document = built.document;
-        let columns = built.columns;
-        // A run whose cell changes is one scene a frame; its periodic context is the run's, the same at every frame.
-        let run_context = if variable_cell {
-            let context = crate::run_context::RunContext::read(input.as_ref(), &built.units, &id)?;
-            document["periodicContext"] = context.frame(input.as_ref(), 0, &built.reference, &input.first.cell.lattice)?;
-            Some(context)
-        } else {
-            None
-        };
-        stages.mark("run context");
-        check()?;
-        let polyhedra = Polyhedra { input: built.polyhedra, reply: None };
-        let stream = if input.frames() > 1 && !variable_cell {
-            Some(Stream::new(input.clone(), built.reference, built.units.into_iter().filter(|u| u.len() > 1).collect()))
-        } else {
-            None
-        };
-        let mut layout = None;
-        if let Some(s) = &stream {
-            let meta = s.layout.document(input.frames(), &id);
-            document["frames"] = json!({"count":input.frames(),"sites":input.sites(),"positions":STANDARD.encode(s.reference.iter().flat_map(|v|(*v as f32).to_le_bytes()).collect::<Vec<_>>()),
-                "fps":12,"autoplay":false,"mode":"loop","movingFramework":true,"reference":0,"stream":meta,"labels":[],"steps":[],"interpolate":true});
-            let mut required = Vec::new();
-            if let Some(columns) = &columns {
-                for (&[start, end], image) in columns.crossing.ends.iter().zip(&columns.crossing.image) {
-                    required.push(json!({"site":end,"image":image}));
-                    required.push(json!({"site":start,"image":image.map(|v| -v)}));
-                }
-            } else {
-                for b in document["crossBonds"].as_array().unwrap() {
-                    let image = b["image"].as_array().unwrap();
-                    required.push(json!({"site":b["end"],"image":image}));
-                    required.push(
-                        json!({"site":b["start"],"image":image.iter().map(|v|-v.as_i64().unwrap()).collect::<Vec<_>>()}),
-                    );
-                }
-            }
-            document["periodicContext"] =
-                cavitas_scene::context::reference(&s.reference, &input.first.cell.lattice, &s.units);
-            document["periodicContext"]["required"] = json!(required);
-            layout = Some(layout_digest(s));
-        }
+        let mut opened = Opened::new(input.clone(), &id, check)?;
+        let polyhedra = Polyhedra { input: opened.polyhedra.take(), reply: None };
+        let layout = opened.stream.as_ref().map(layout_digest);
         // The RunId and the cache it names are found behind the open: the hash started on its own thread before
         // the file was read, and the cache needs it. Until they are known the stream's pieces are built without
         // the cache, and a message naming atoms waits for the RunId.
@@ -217,27 +132,11 @@ impl Session {
                 settled.notify_all();
             });
         }
-        stages.mark("stream and context");
-        check()?;
-        let (document, pages) = match columns {
-            Some(columns) => cavitas_scene::pack::display_columns(document, columns, &id)?,
-            None => cavitas_scene::pack::display(document, &id)?,
-        };
-        stages.mark("pack");
-        check()?;
         Ok(Self {
             id,
             identity,
             path: path.to_owned(),
-            document,
-            stream,
-            input,
-            pages,
-            variable_cell,
-            run_context,
-            cells,
-            fitted: Mutex::default(),
-            topology,
+            opened,
             encoding: Mutex::new(()),
             polyhedra: Mutex::new(polyhedra),
         })
@@ -268,33 +167,6 @@ impl Session {
         self.identity.0.lock().ok().and_then(|held| held.cache.clone())
     }
 
-    /// Frame `frame`'s scene, drawn in its cell fitted with `damping` (`smooth_frames.rs`; 1 or less is the frame as
-    /// read). Only a run whose cell changes is a scene a frame; any other run's frames are streamed.
-    pub fn frame_document(&self, frame: usize, damping: usize) -> Result<Value> {
-        let (mut structure, _) = self.input.frame(frame)?;
-        if damping > 1 && self.variable_cell {
-            // Each atom at its own fractional coordinates, in the cell's spline fit (`smooth_frames.rs`).
-            let cell = self.fitted_cells(damping).get(frame).copied().ok_or_else(|| Error::Refused(format!("frame {frame} is past the run's end")))?;
-            structure.sites.cartesian = crate::smooth_frames::in_cell(&structure.sites.cartesian, &structure.cell.lattice, &cell);
-            structure.cell.lattice = cell;
-        }
-        // Every frame bonded by the run's one plan, so no bond or copy comes and goes between frames (`run_topology`).
-        let built = if self.variable_cell {
-            cavitas_scene::build_with_topology(&structure, "", &self.topology)?
-        } else {
-            cavitas_scene::build(&structure, "")?
-        };
-        let mut document = built.document;
-        if let Some(context) = &self.run_context {
-            document["periodicContext"] = context.frame(self.input.as_ref(), frame, &built.reference, &structure.cell.lattice)?;
-        }
-        Ok(document)
-    }
-    /// Every frame's cell fitted with `damping` (`smooth_frames::fitted_cells`), fitted on the first ask and kept.
-    fn fitted_cells(&self, damping: usize) -> Arc<Vec<crate::smooth_frames::Lattice>> {
-        let mut held = self.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        held.entry(damping).or_insert_with(|| Arc::new(crate::smooth_frames::fitted_cells(&self.cells, damping))).clone()
-    }
     /// The packed polyhedra reply and its pages, built on the first request and kept; a second request waits for
     /// the first build rather than starting another. `None` when the document carries its polyhedra itself.
     fn polyhedra_reply(&self) -> Result<Option<PolyhedraReply>> {
@@ -351,40 +223,9 @@ impl Session {
                 return Ok(bytes.clone());
             }
         }
-        let parts: Vec<_> = path.split('/').collect();
-        if parts.len() != 3
-            || !parts[1..].iter().all(|p| !p.is_empty() && p.len() < 12 && p.bytes().all(|b| b.is_ascii_digit()))
-        {
-            return Err(Error::Refused(format!("invalid resource {path}; use the document's kind/index/group paths")));
-        }
-        let kind = parts[0];
-        let a: usize = parts[1]
-            .parse()
-            .map_err(|_| Error::Refused("resource index overflows; use the matching document".into()))?;
-        let b: usize = parts[2]
-            .parse()
-            .map_err(|_| Error::Refused("resource group overflows; use the matching document".into()))?;
-        let stream = self
-            .stream
-            .as_ref()
-            .ok_or_else(|| Error::Refused("this scene has no trajectory resources; open a trajectory".into()))?;
+        let (stream, kind, a, b) = self.stream_piece(path)?;
         let _guard =
             self.encoding.lock().map_err(|_| Error::Refused("stream encoder interrupted; reopen the file".into()))?;
-        let count = self.input.frames();
-        let levels = (count as f64 / 64.0).max(1.0).log2().ceil() as usize;
-        let valid = match kind {
-            "chunk" => a < count.div_ceil(stream.layout.chunk) && b < stream.layout.groups.len(),
-            "frame" => a < count && b < stream.layout.groups.len(),
-            "whole" => a < count && b == 0,
-            "boxes" | "gaps" => a < count.div_ceil(64) && b == 0,
-            "shifts" => a <= levels && b < count.div_ceil(64 * (1 << a)),
-            _ => false,
-        };
-        if !valid {
-            return Err(Error::Refused(format!(
-                "resource {path} outside run layout; use this document's frame/group counts"
-            )));
-        }
         let stored_kind = match kind {
             "whole" => "whole-cvw2",
             "boxes" => "boxes-cvb1",

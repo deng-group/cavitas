@@ -106,6 +106,19 @@ def test_old_extension_and_disabled_backend_keep_oracle(monkeypatch):
     assert native.kernels(1) is None
 
 
+def test_an_extension_without_cavity_kernels_is_named_once(monkeypatch):
+    import warnings
+    from types import SimpleNamespace
+    monkeypatch.delenv('CAVITAS_CAVITY_BACKEND', raising=False)
+    monkeypatch.setattr(native, '_told', False)
+    monkeypatch.setattr(native.importlib, 'import_module', lambda _: SimpleNamespace(geometry=SimpleNamespace()))
+    with pytest.warns(RuntimeWarning, match='too old to hold the cavity kernels'):
+        assert native.kernels(1) is None
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert native.kernels(1) is None
+
+
 def test_invalid_native_inputs_are_exceptions(kernel):
     engine = kernel.frames()
     with pytest.raises(ValueError):

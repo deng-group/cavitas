@@ -63,7 +63,7 @@ thread and are spawned safely even after a native pool has run. Call a batch fro
 
 An installed `cavitas_native.geometry.CavityKernels` automatically accelerates the map's gradient and triangle
 calculations with Rust. The viewer's Find cavities search uses this same map; it needs no extra argument.
-An absent or older extension keeps the Python implementation. To compare against that oracle, start Python
+An absent or older extension keeps the Python implementation; an older one is named in a warning, once. To compare against that oracle, start Python
 with `CAVITAS_CAVITY_BACKEND=python`. This changes implementation only, not cavity policy or accuracy.
 
 Build the extension in a checkout with Python 3.12 and rustup (on Mac, activate the clone's `.venv`):

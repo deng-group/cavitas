@@ -1,8 +1,10 @@
-/** Accepted layer contract, user 2026-11-09; see spec/engine/layers.md. */
+/** The layer contract; see spec/engine/layers.md. */
 import { z } from "zod";
 import { AtomChannelSchema, ChartSchema, SettingsContributionSchema } from "./presentation";
 import { FieldSchema, PrimitiveSchema, SeriesPrimitiveSchema } from "./primitives";
-import { EngineApiSchema, IdSchema, NumberSchema, ResourceSchema } from "./values";
+import { attached, detached, type LayerInput } from "./arrays";
+import { migrate } from "./migrate";
+import { EngineApiSchema, IdSchema, NumberSchema, ResourceSchema, settable } from "./values";
 
 export const FramePayloadSchema = z.strictObject({
   primitives: z.array(PrimitiveSchema), atomChannels: z.array(AtomChannelSchema).optional(),
@@ -12,12 +14,14 @@ export const SeriesPayloadSchema = z.strictObject({
 });
 export const TimeSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("static"), data: FramePayloadSchema }),
-  z.strictObject({ mode: z.literal("perFrame"), frames: z.array(FramePayloadSchema.nullable()).min(1) }),
+  /** `frames` holds a payload a frame; `data` holds one, some of whose arrays have the run's frames as their first axis. */
+  z.strictObject({ mode: z.literal("perFrame"), frames: z.array(FramePayloadSchema.nullable()).min(1).optional(), data: FramePayloadSchema.optional() }),
   z.strictObject({ mode: z.literal("series"), frames: z.array(SeriesPayloadSchema.nullable()).min(1) }),
 ]);
+const span = settable(NumberSchema.min(0));
 export const WindowSchema = z.discriminatedUnion("mode", [
-  z.strictObject({ mode: z.literal("absolute"), start: NumberSchema.min(0), end: NumberSchema.min(0) }),
-  z.strictObject({ mode: z.literal("playhead"), before: NumberSchema.min(0).nullable(), after: NumberSchema.min(0).nullable() }),
+  z.strictObject({ mode: z.literal("absolute"), start: span, end: span }),
+  z.strictObject({ mode: z.literal("playhead"), before: span.nullable(), after: span.nullable() }),
 ]);
 
 export const LayerDescriptionSchema = z.strictObject({
@@ -25,18 +29,18 @@ export const LayerDescriptionSchema = z.strictObject({
   periodicity: z.enum(["cell", "unwrapped", "none"]),
   time: TimeSchema,
   window: WindowSchema.optional(),
-  visible: z.boolean().optional(),
+  visible: settable(z.boolean()).optional(),
   resources: z.record(IdSchema, ResourceSchema).optional(),
   charts: z.array(ChartSchema).optional(),
   settings: SettingsContributionSchema.optional(),
 });
 
-/** Shallow replacement of named top-level members; null deletes optional members. */
+/** What `update` takes: any members of a description, each put in place of the one there is; null takes an optional one away. */
 export const LayerPatchSchema = z.strictObject({
   engineApi: EngineApiSchema,
   periodicity: LayerDescriptionSchema.shape.periodicity.optional(),
   time: TimeSchema.optional(), window: WindowSchema.nullable().optional(),
-  visible: z.boolean().nullable().optional(), resources: LayerDescriptionSchema.shape.resources.unwrap().nullable().optional(),
+  visible: settable(z.boolean()).nullable().optional(), resources: LayerDescriptionSchema.shape.resources.unwrap().nullable().optional(),
   charts: z.array(ChartSchema).nullable().optional(), settings: SettingsContributionSchema.nullable().optional(),
 });
 
@@ -46,15 +50,25 @@ export const LayerOperationSchema = z.discriminatedUnion("operation", [
   z.strictObject({ operation: z.literal("remove"), id: IdSchema }),
 ]);
 
-export type LayerDescription = z.infer<typeof LayerDescriptionSchema>;
-export type LayerPatch = z.infer<typeof LayerPatchSchema>;
+/** A description as it is written: lists, and arrays as named resources. */
+export type WireDescription = z.infer<typeof LayerDescriptionSchema>;
+/** A description as it is given and held: a typed array may stand wherever a list may. */
+export type LayerDescription = LayerInput<WireDescription>;
+export type LayerPatch = LayerInput<z.infer<typeof LayerPatchSchema>>;
 export type LayerOperation = z.infer<typeof LayerOperationSchema>;
 
-/** Structural validation only; resource and run-dependent checks are listed in the review. */
-export function parseLayerDescription(value: unknown): LayerDescription {
-  const result = LayerDescriptionSchema.safeParse(value);
-  if (!result.success) throw new Error(`layers: expected a layer description\n${issueText(result.error.issues).join("\n")}`);
-  return result.data;
+/** Structural validation only; binding.ts checks what needs the run or the arrays. Arrays are lifted out before the schema looks, and put back. */
+function parse<T>(schema: z.ZodType, value: unknown, what: string): T {
+  const { skeleton, arrays } = detached(migrate(value)), result = schema.safeParse(skeleton, { reportInput: true });
+  if (!result.success) throw new Error(`layers: expected a layer ${what}\n${issueText(result.error.issues).join("\n")}`);
+  return attached(result.data, arrays) as T;
+}
+export const parseLayerDescription = (value: unknown): LayerDescription => parse(LayerDescriptionSchema, value, "description");
+export const parseLayerPatch = (value: unknown): LayerPatch => parse(LayerPatchSchema, value, "patch");
+/** An operation from the agent channel, its description or patch converted from an older engine's. */
+export function parseLayerOperation(value: any): LayerOperation {
+  const converted = value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, field]) => [key, key === "description" || key === "patch" ? migrate(field) : field])) : value;
+  return LayerOperationSchema.parse(converted);
 }
 
 function issueText(issues: z.ZodError["issues"], prefix: PropertyKey[] = []): string[] {
@@ -69,7 +83,8 @@ function issueText(issues: z.ZodError["issues"], prefix: PropertyKey[] = []): st
       const choices = alternatives(parts);
       if (choices.length) return [`${path}: expected ${choices.join(" | ")}`];
     }
-    return [`${path}: ${issue.message}${keys}`];
+    const { input } = issue as { input?: unknown }, got = keys || input === null || typeof input === "object" || input === undefined || issue.message.includes("received") ? "" : `, not ${JSON.stringify(input)}`;
+    return [`${path}: ${issue.message}${keys}${got}`];
   });
 }
 

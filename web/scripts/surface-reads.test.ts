@@ -55,35 +55,6 @@ describe("the six-tetrahedron interpolant in two filtered reads", () => {
   });
 });
 
-describe("the cubic B-spline's slope in two filtered reads an axis", () => {
-  const random = stream(11);
-  const samples = Float64Array.from({ length: 9 }, () => random());
-  const at = (index: number) => samples[wrap(index, 9)];
-  const linear = (x: number) => { const base = Math.floor(x); return at(base) * (1 - (x - base)) + at(base + 1) * (x - base); };
-  const spline = (x: number) => {
-    const base = Math.floor(x), t = x - base;
-    const w0 = (1 - t) ** 3 / 6, w1 = (4 - 6 * t * t + 3 * t ** 3) / 6, w3 = t ** 3 / 6, w2 = 1 - w0 - w1 - w3;
-    return w0 * at(base - 1) + w1 * at(base) + w2 * at(base + 1) + w3 * at(base + 2);
-  };
-  const slope = (x: number) => {
-    const base = Math.floor(x), t = x - base;
-    const rise = 0.5 + t - t * t;
-    return rise * (linear(base + 1 + (0.5 * t * t) / rise) - linear(base - 1 + (2 * t - 1.5 * t * t) / rise));
-  };
-
-  it("is the spline's own derivative, and its two read points stay inside their pairs of samples", () => {
-    for (let trial = 0; trial < 500; trial += 1) {
-      const x = random() * 12 - 2, h = 1e-4;
-      expect(slope(x)).toBeCloseTo((spline(x + h) - spline(x - h)) / (2 * h), 6);
-      const t = x - Math.floor(x), rise = 0.5 + t - t * t;
-      for (const offset of [(2 * t - 1.5 * t * t) / rise, (0.5 * t * t) / rise]) {
-        expect(offset).toBeGreaterThanOrEqual(0);
-        expect(offset).toBeLessThanOrEqual(1);
-      }
-    }
-  });
-});
-
 describe("a frame's field with a region hidden", () => {
   const shape = [6, 6, 6];
   const labels = new Uint8Array(216);

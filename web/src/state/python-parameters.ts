@@ -93,6 +93,8 @@ export const PANEL_CONTROLS = {
   save: panel("Export", "Save and download", "Writes a file through the browser; Python has save_structure and save_model."),
   "restore-defaults": panel("Scene", "Restore defaults", "Resets every setting; a call that names nothing opens at the defaults."),
   selection: panel("Selection", "Picking and finding atoms", "Picks and measures atoms on screen; Python reads them with view.selection."),
+  layers: panel("Layers", "Layers", "Shows or hides one layer; Python has view.layers."),
+  feature: panel("Features", "A feature's own controls", "Runs a feature's command or stands in what it draws on its page."),
   playback: panel("Scene", "Transition", "How a step between frames is drawn, set with transition and the playback settings."),
 } as const satisfies Record<string, PanelControl>;
 

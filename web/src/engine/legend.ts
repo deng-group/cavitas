@@ -1,4 +1,4 @@
-import { scaleColor, type SizeScale, type ColorWindow } from "./colormaps";
+import { scaleColor, type ColorScale, type ColorWindow } from "./colormaps";
 import type { LabelRun } from "../viewer/labels";
 import { ASCENT, DESCENT, MIDDLE, plain, titled, type Block, type Pen } from "../viewer/legend/blocks";
 export { swatches } from "../viewer/legend/swatches";
@@ -21,7 +21,7 @@ export interface ColorBarEntry {
   title: LabelRun[] | null;
 }
 export interface LegendTick { value: number; along: number; text: string }
-export function colorBar(entry: ColorBarEntry, scale: { scale: SizeScale; window: ColorWindow },
+export function colorBar(entry: ColorBarEntry, scale: { scale: ColorScale; window: ColorWindow },
   ticks: readonly LegendTick[], opacity: number, pen: Pen): Block {
   const { length, thickness, size } = entry;
   const reach = 0.3 * size;

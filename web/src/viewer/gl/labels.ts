@@ -25,7 +25,7 @@ import { readableInk } from "../../lib/color";
 import type { Tag } from "../fog";
 
 /**
- * The badges that name a cavity, drawn as one textured quad each.
+ * The badges that name a mark, drawn as one textured quad each.
  *
  * A label is text, and text in a WebGL scene is a picture of text: the words
  * are rasterised into a canvas once, the canvas becomes a texture, and the
@@ -35,16 +35,16 @@ import type { Tag } from "../fog";
  *
  * **A badge is a constant number of pixels, not a constant number of
  * angstroms.** A sprite in three is sized in world units, so left alone it
- * would grow as the scene is zoomed into until one cavity's name filled the
+ * would grow as the scene is zoomed into until one mark's name filled the
  * canvas. `layout` solves the size in world units that puts the badge at its
  * own type size on screen, for the camera about to draw it, which is one
  * multiply per badge per frame and is what makes the label read the same at
  * every zoom.
  *
- * The badge is a rounded square in the cavity's own colour, and the ink is
+ * The badge is a rounded square in the mark's own colour, and the ink is
  * whichever of white or near-black reads on that colour — which is what the
  * notebook renderer and the panel's own tag both do. White on every badge left
- * an amber or a lime cavity naming itself in text nobody could read.
+ * an amber or a lime mark naming itself in text nobody could read.
  */
 
 /** Where badges sit in the draw order: after the solids, before the markers. */
@@ -53,7 +53,7 @@ const BEFORE_MARKERS = 6;
 /** The type size a badge is set in, in pixels of the canvas it is drawn on. */
 const FONT_SIZE = 13;
 
-/** Compact padding keeps the name legible without covering its cavity. */
+/** Compact padding keeps the name legible without covering its mark. */
 const PADDING_X = 0.4;
 const PADDING_Y = 0.3;
 
@@ -95,7 +95,7 @@ function badgeImage(options: BadgeOptions): Painted {
     // faded with its background would be unreadable long before it was gone.
     painter.globalAlpha = Math.min(1, Math.max(0, options.opacity));
     painter.fillStyle = options.color;
-    // A small rounded corner, which is the panel's own cavity tag: enough to
+    // A small rounded corner, which is the panel's own tag: enough to
     // soften the plate, far short of the end caps a pill would put on it.
     round(painter, 0, 0, width, height, height * 0.22);
     painter.fill();
@@ -152,7 +152,7 @@ export interface LabelLayer {
 
 /**
  * The footprint of the piece of a region a badge names: points (Cartesian Å, in the same frame as the badge's point)
- * each reaching `radius`. Pieces of one cavity whose footprints touch on screen are one area and show one badge.
+ * each reaching `radius`. Pieces of one mark whose footprints touch on screen are one area and show one badge.
  */
 export interface BadgeArea {
   radius: number;
@@ -174,7 +174,7 @@ const BADGE_TEXELS = 3;
 const GUTTER = 2;
 
 interface Badge {
-  /** The handle's root, whose position the cavity is moved by. */
+  /** The handle's root, whose position the mark is moved by. */
   owner: Object3D;
   image: Painted;
   at: Vector3;
@@ -183,7 +183,7 @@ interface Badge {
   solid: boolean;
   /** Where its image sits in the atlas: u0, v0, u1, v1. */
   rect: [number, number, number, number];
-  /** Its cavity's lineage, where the rows name sites. */
+  /** Its mark's lineage, where the rows name sites. */
   site: number;
   /** How far towards the eye it stands off the point it names. */
   standOff: number;
@@ -193,7 +193,7 @@ interface Badge {
   center: Vector3;
   /** The footprint of the region piece it names, if it names one. */
   area?: { radius: number; points: Vector3[] };
-  /** Whether another badge of its cavity names the same area on screen from nearer, so this one is not drawn. */
+  /** Whether another badge of its mark names the same area on screen from nearer, so this one is not drawn. */
   merged: boolean;
 }
 
@@ -263,13 +263,13 @@ function badgeMaterial(inFront: boolean, solid: boolean): ShaderMaterial {
         vec4 sized = row(1);
         vec4 far = row(2);
         vec2 corner = QUAD[gl_VertexID % 6];
-        // Where it names: its cavity's lineage on the frames, or a fixed point.
+        // Where it names: its mark's lineage on the frames, or a fixed point.
         vec4 site = siteAt(placed.x);
         vec3 centre = site.xyz + placed.yzw;
         float present = presenceOf(site);
         if (easedPresence > 0.5) present = present * present * (3.0 - 2.0 * present);
         // Stood off its marker towards the eye, along the eye's own ray, so it
-        // is on the surface the camera sees and projects where its cavity does.
+        // is on the surface the camera sees and projects where its mark does.
         vec3 eye = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         vec3 away = eye - centre;
         centre += away * (far.z * 1.04 / max(length(away), 1e-4));
@@ -315,12 +315,12 @@ function badgeMaterial(inFront: boolean, solid: boolean): ShaderMaterial {
 }
 
 /**
- * Every cavity's badges, drawn from one texture in one draw per way of drawing
- * them, however many cavities there are.
+ * Every mark's badges, drawn from one texture in one draw per way of drawing
+ * them, however many marks there are.
  *
- * A badge was a sprite, and a sprite is a draw call: 512 cavities of a
+ * A badge was a sprite, and a sprite is a draw call: 512 marks of a
  * supercell were some fourteen hundred of them a frame. Here each badge is
- * rasterised once into an atlas and is a row: what it names (its cavity's
+ * rasterised once into an atlas and is a row: what it names (its mark's
  * lineage on the frames, or a fixed point), its size in pixels, its place in
  * the atlas, how far it stands off its marker and how solid it is. Where it
  * stands, how large it is on screen and how hazed are worked out on the card
@@ -357,7 +357,7 @@ export class BadgeBatch {
     }
   }
 
-  /** One cavity's badges, moved with it by its root's position; `site` is its lineage where the rows name sites. */
+  /** One mark's badges, moved with it by its root's position; `site` is its lineage where the rows name sites. */
   layer(site = 0): LabelLayer {
     const root = new Object3D();
     const tags: Tag[] = [];
@@ -438,9 +438,9 @@ export class BadgeBatch {
   }
 
   /**
-   * One badge for each area a cavity's region covers on screen. The pieces the cell box cuts a region into are
+   * One badge for each area a mark's region covers on screen. The pieces the cell box cuts a region into are
    * separate areas seen across the cut, and the same area seen along it: the faces' two pieces then lie one behind the
-   * other. Pieces of one cavity whose footprints touch in the view are joined, and only the nearest piece's badge of
+   * other. Pieces of one mark whose footprints touch in the view are joined, and only the nearest piece's badge of
    * each joined area is drawn. Asked again only when the camera turns or a badge comes or goes.
    */
   private mergeAreas(camera: Camera, rebuilt: boolean): void {
@@ -450,12 +450,12 @@ export class BadgeBatch {
     const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
     const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
     const toward = new Vector3().setFromMatrixColumn(camera.matrixWorld, 2).normalize();
-    const cavities = new Map<Object3D, Badge[]>();
+    const named = new Map<Object3D, Badge[]>();
     for (const badge of this.badges) {
       badge.merged = false;
-      if (badge.area) cavities.set(badge.owner, [...(cavities.get(badge.owner) ?? []), badge]);
+      if (badge.area) named.set(badge.owner, [...(named.get(badge.owner) ?? []), badge]);
     }
-    for (const pieces of cavities.values()) {
+    for (const pieces of named.values()) {
       if (pieces.length < 2) continue;
       const flat = pieces.map((badge) => badge.area!.points.map((point) => [point.dot(right), point.dot(up)]));
       const joined = pieces.map((_, at) => at);

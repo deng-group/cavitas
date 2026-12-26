@@ -6,7 +6,7 @@ import type { PlaybackScene } from "./playback";
 /**
  * What else is drawn on the frames from position textures of its own, bound
  * to the same frames as the atoms' so the same four weights draw it: the
- * followed cavities (`CavityBand.timeline`). `positions` holds `frames`, one
+ * followed marks (`MarkBand.timeline`). `positions` holds `frames`, one
  * texel a site; the pane and a split's page each write their own this way.
  */
 export function companionOf(positions: Positions, frames: Frames): Required<Pick<PlaybackScene, "bound" | "solved">> {
@@ -17,7 +17,7 @@ export function companionOf(positions: Positions, frames: Frames): Required<Pick
       positions.put(slot, frames.frame(frame), 0, presence(frame));
     },
     solved(slot, chosen, weights) {
-      // Presence blends too, so a cavity arriving across a solved step still
+      // Presence blends too, so a mark arriving across a solved step still
       // fades in: written by hand rather than through `solve`, which takes it
       // whole or not at all.
       const sites = frames.sites;

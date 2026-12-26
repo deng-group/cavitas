@@ -1,0 +1,79 @@
+# Publish the npm package cavitas through Trusted Publishing, so no token is kept. Runs on a published GitHub release, or by hand.
+# A version npm already has is left alone: a version cannot be published twice (spec/library/packages.md, "Publishing").
+name: publish-npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and check the package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: the release is named for the package's version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: test "$TAG" = "v$(node -p "require('./web/packages/cavitas/package.json').version")"
+
+      - name: build and pack
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm pack:packages
+
+      - name: check what the package holds and its types
+        working-directory: web
+        run: |
+          node scripts/package-inspect.mjs
+          node scripts/package-types.check.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cavitas-npm
+          path: web/artifacts/cavitas.tgz
+
+  publish:
+    name: publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cavitas-npm
+
+      - name: publish, unless npm has this version
+        run: |
+          version=$(tar -xzOf cavitas.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/cavitas/$version")
+          case "$status" in
+            200) echo "npm already has cavitas $version" ;;
+            404) npm publish ./cavitas.tgz --access public ;;
+            *) echo "npm answered $status when asked for cavitas $version"; exit 1 ;;
+          esac

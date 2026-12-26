@@ -30,6 +30,10 @@ thorough setting control becomes more important"), so they become a component of
 - **Remembering.** What is kept on a device (the rules in `settings/remember.ts`; the wiring to the scene stays in
   `state/persistence.ts`) is the component's, under the same rules.
 
+- **Settings from outside.** A feature or a layer declares its own under a namespace (`web/src/feature/settings.ts`).
+  They stand beside the component's, per viewer, only while what declared them does, are checked the same way at every
+  door, and are saved with their layer rather than on the device. The component's own schema does not change.
+
 ## What uses it
 
 - **studio** draws with the values and gives each a control in the panel; it never declares or validates one itself.

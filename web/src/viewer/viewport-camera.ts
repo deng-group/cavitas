@@ -87,7 +87,7 @@ export function cameraLogic(ctx: ViewportContext) {
       viewer.beforeDraw(() => {
         if (!ctx.pendingRef.current) return;
         ctx.pendingRef.current = false;
-        ctx.drawCavities();
+        ctx.drawMarks();
       });
     }
     viewer.invalidate();

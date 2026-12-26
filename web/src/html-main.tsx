@@ -15,6 +15,8 @@ import { automationFor, installAutomation } from "./lib/automation";
 import { installAgent } from "./lib/agent";
 import { installBridge } from "./lib/bridge";
 import { installPreview } from "./lib/preview";
+import { startPageFeatures } from "./feature/page-features";
+import { startFeatures } from "./feature/registry";
 import { installMemory } from "./state/persistence";
 import { watchScene } from "./state/playback";
 import { watchFramePoses } from "./state/frame-poses";
@@ -97,8 +99,10 @@ function boot(): void {
     // Last, so a pane of a split page starts from a viewer that is complete.
     installPane(runtime);
     installLinkGroup(runtime);
+    startFeatures(runtime);
     if (!paneBootstrap(runtime)) watchCover(runtime);
   }
+  if (!paneBootstrap(runtime)) startPageFeatures(runtime, split);
 }
 
 // A large scene's columns come beside the page (`document/pieces.ts`): nothing reads the scene until they are in, and

@@ -1,6 +1,6 @@
 ---
 name: cavitas
-description: Use cavitas, the viewer and geometry toolkit for periodic materials, from an agent - open crystal structures, MD runs and NEB bands from Python (notebook, script or cluster), in the web app or in the macOS app; set what the person sees by Python keyword; read the atoms they picked; find cavities; run geometric checks; export pictures, movies and offline pages. Use whenever the user works with a CIF, POSCAR, extended XYZ, XDATCAR, trajectory or NEB band and wants to see, compare, measure or photograph it, asks about cavities or pores in a framework, or has cavitas open.
+description: Use cavitas, the viewer and geometry toolkit for periodic materials, from an agent - open crystal structures, MD runs and NEB bands from Python (notebook, script or cluster), in the web app or in the macOS app; set what the person sees by Python keyword; read the atoms they picked; find cavities; run geometric checks; export pictures, movies and offline pages; write a feature that adds to the viewer. Use whenever the user works with a CIF, POSCAR, extended XYZ, XDATCAR, trajectory or NEB band and wants to see, compare, measure or photograph it, asks about cavities or pores in a framework, has cavitas open, or wants cavitas to show or do something it does not.
 ---
 
 # Using cavitas
@@ -30,7 +30,7 @@ Install: `pip install cavitas` (Python 3.11 or newer; the extra `md` adds XTC an
 ```python
 import cavitas
 
-view = cavitas.View("framework.cif")                      # any file pymatgen reads; cavities found on open
+view = cavitas.View("framework.cif")                      # any file pymatgen reads; cavities found on open. A file of many frames opens as the run
 print(view.summary)
 run = cavitas.View(cavitas.Trajectory.read("run.extxyz"), fps=12)   # extended XYZ, XDATCAR, ASE .traj; XTC/DCD with topology=
 band = cavitas.View(cavitas.Trajectory.read("band.extxyz"))         # an NEB band: energies, forces and stresses open a Properties tab
@@ -99,7 +99,18 @@ Every verb takes `--view ID` when more than one view is open. An atom crosses as
 
 ## The web app
 
-The viewer is a page. `view.serve()` and `cavitas show PATH` serve it on a loopback port (with the `ssh -L` line from a cluster); `view.export(...)` freezes it with its frames into files that need no server; `<cavitas-studio>` (`@cavitas/studio`) mounts it in your own page or React app. Every page carries `window.cavitas` (`setSettings`, `setCamera`, `setFrame`, `setPanel`, `capture`, `covering` and the rest; https://cavitas.app/docs/agent.md, "The page handle", lists every member), so a browser script can drive an exported page as you would a live view.
+The viewer is a page. `view.serve()` and `cavitas show PATH` serve it on a loopback port (with the `ssh -L` line from a cluster); `view.export(...)` freezes it with its frames into files that need no server; `<cavitas-studio>` (`cavitas`) mounts it in your own page or React app. Every page carries `window.cavitas` (`setSettings`, `setCamera`, `setFrame`, `setPanel`, `capture`, `covering` and the rest; https://cavitas.app/docs/agent.md, "The page handle", lists every member), so a browser script can drive an exported page as you would a live view.
+
+## Build a feature
+
+When what the person needs is not in cavitas, write it as a feature: one JavaScript file, with a Python module where there is something to compute. It draws on the scene, colours atoms, answers clicks, and has its own page with settings and plots. Read `build-a-feature.md` beside this file first, from the empty folder to the installed zip, and look names up in `feature-reference.md` beside it (also https://cavitas.app/docs/build-a-feature.md and https://cavitas.app/docs/feature-reference.md).
+
+```bash
+cavitas feature new "My Paths"            # a folder with a feature that runs as it is
+cavitas feature dev my-paths run.extxyz   # opens it, and starts it again whenever a file changes
+cavitas feature pack my-paths             # checks it and writes the zip
+cavitas install my-paths-0.1.0.zip        # a feature runs with the person's own rights: install only what they asked for
+```
 
 ## The macOS app
 
@@ -196,8 +207,8 @@ name or value refuses the whole call and names it. Never send a browser key such
 the keyword (`stick_radius`). What you set is remembered for that scene and travels to linked panes, as a change made
 in the panel would.
 
-A viewer's buttons fade out until the pointer is over the scene and fade back in when it returns (`chrome_on_hover`,
-on by default). Leave it on for the person; `cavitas set chrome_on_hover=false` keeps them shown, and
+A viewer's buttons stay shown (`chrome_on_hover`, off by default); `cavitas set chrome_on_hover=true` fades them out
+until the pointer is over the scene and back in when it returns, and
 `show_chrome=false` takes them away altogether, as for a picture.
 
 Pulling an outer edge of the cell box out repeats the cell that way, and pushing it in takes one back

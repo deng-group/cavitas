@@ -103,20 +103,20 @@ anchor into the drawn cell. Shared marker, label and mapping services are implem
 ## Where it lives
 
 - Public TypeScript fit: `web/src/engine/smoother.ts`, exported by
-  `web/src/index.ts` from `@cavitas/studio` as `smoother` and `SmootherOptions`.
-- Cavity-owned preprocessing: `web/src/viewer/cavity-smooth.ts`.
+  `web/src/index.ts` from `cavitas` as `smoother` and `SmootherOptions`.
+- Cavity-owned preprocessing: `web/src/features/cavity/smooth.ts`.
 - Tracked centre/radius and label fit preparation: `web/src/engine/marker-smoothing.ts`,
-  called and cached by the Cavity adapter in `web/src/state/cavity-track.ts`.
-  Drawing anchors: `web/src/state/cavity-label-anchor.ts`.
+  called and cached by the Cavity adapter in `web/src/features/cavity/track.ts`.
+  Drawing anchors: `labelAnchorOf` there.
   Prepared timeline: `web/src/engine/tracked-markers.ts`, adapted by
-  `web/src/viewer/cavity-band.ts`; setting invalidation:
-  `web/src/viewer/gl/cavity-layer.ts` and `web/src/viewer/viewport-state.ts`.
+  `web/src/viewer/mark-band.ts`; setting invalidation:
+  `web/src/viewer/gl/marker-layer.ts` and `web/src/viewer/viewport-state.ts`.
 - Current desktop fit and fractional re-placement:
-  `rust/cavitas-desktop/src/smooth_frames.rs`.
+  `rust/cavitas-scene/src/smooth_frames.rs`.
 - Current Motion damping bridge: `web/src/lib/cell-damping.ts`.
 - Shared fixture: `tests/data/smoother-vectors.json`; independent generator:
   `tests/data/generate_smoother_vectors.py`. Readers: `web/scripts/smoother.test.ts`
-  and the tests in `rust/cavitas-desktop/src/smooth_frames.rs`.
+  and the tests in `rust/cavitas-scene/src/smooth_frames.rs`.
 - Setting response, changing-cell anchors, caching and atom-access guards:
   `web/scripts/motion-damping.test.ts`. Real settings-to-timeline updates:
   `web/scripts/motion-damping.check.mjs` (five browsers, five mounts each).
@@ -133,4 +133,4 @@ anchor into the drawn cell. Shared marker, label and mapping services are implem
 - Required: review the intended change from fixed cavity penalties once.
   Fitting is absent from steady playback; atom frame cost does not increase.
 - Existing baselines: `web/scripts/cavity-band.test.ts` and the tests inside
-  `rust/cavitas-desktop/src/smooth_frames.rs`.
+  `rust/cavitas-scene/src/smooth_frames.rs`.

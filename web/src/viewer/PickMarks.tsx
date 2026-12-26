@@ -64,7 +64,7 @@ export function watchPicked(runtime: Runtime, laid: (position: number | undefine
  * their attributes after each draw (`watchPicked`), and React only renders
  * when the selection itself changes. They are in the background's outline
  * colour with a halo of the background, as the panel's style keeps colour for
- * cavities. They are never in an exported picture: `capturePng` draws only the
+ * marks. They are never in an exported picture: `capturePng` draws only the
  * canvas and the axes.
  */
 export function PickMarks() {

@@ -1265,6 +1265,13 @@
       "type": "boolean",
       "python": "ambient_occlusion"
     },
+    "adaptiveResolution": {
+      "default": false,
+      "scope": "live",
+      "place": "machine",
+      "type": "boolean",
+      "python": "adaptive_resolution"
+    },
     "fog": {
       "default": 1,
       "scope": "live",
@@ -1468,7 +1475,7 @@
       "python": "show_chrome"
     },
     "chromeOnHover": {
-      "default": true,
+      "default": false,
       "scope": "figure",
       "place": "machine",
       "type": "boolean",

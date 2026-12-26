@@ -132,6 +132,14 @@ def _prepare(
     if guest_indices:
         scene_options["guest_indices"] = tuple(guest_indices)
 
+    if kind != "structure" and isinstance(target, (str, Path)):
+        from .studio.run_files import run_in
+
+        run = run_in(target)
+        if run is not None:
+            scene_options.setdefault("title", Path(target).name)
+            target = run
+
     decided = kind or _dispatch(target, query)
     if decided == "frames":
         viewer, summary = _frames(
@@ -267,13 +275,15 @@ def _structure(target: Any, *, cavities: Any, guest: str | None, options: dict[s
         source = target
         # Searched only when the call leaves the cavities to it: handed a list (`cavities=()` included), the search's
         # answer was thrown away, after a search that at a million sites ran for minutes.
-        loaded = load_structure(target, guest=guest, cavities=cavities is None or cavities is True)
+        loaded = load_structure(target, guest=guest, cavities=cavities if cavities is None else cavities is True)
         options.setdefault("title", Path(target).name)
         guest_indices = loaded.guest_indices
         if cavities is None or cavities is True:
             cavities = loaded.analysis
         target = loaded.structure
 
+    if cavities is None and getattr(target, "residues", None) is not None:
+        cavities = ()
     if cavities is True:
         cavities = None
     if cavities is False:

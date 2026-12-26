@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Strip } from "../panels/Strip";
 import { Notices } from "../ui/Notice";
-import { adaptiveChrome } from "../lib/color";
+import { adaptiveChrome, hostedChrome } from "../lib/color";
 import { frameCount, frameIndex, playable, travelFrames } from "../state/frame-list";
 import { railIsDragged } from "../state/playhead";
 import { beginSeek, endSeek, seekTo, seeking as handHolds } from "../state/seek";
@@ -10,6 +10,7 @@ import { currentMotion, playheadAt, setMotion, syncMotion } from "../sync/split"
 import { useScene } from "../state/store";
 import { motionWanted } from "../viewer/blend";
 import { sceneFrames, usePlayback } from "../state/playback";
+import { layersWait, layerWait, type Waiting } from "../state/layer-wait";
 import { waitsFor } from "../state/playback-buffer";
 import { useSelection } from "../state/selection";
 import { followFullscreen, immersiveClasses, useImmersive } from "../state/immersive";
@@ -64,7 +65,7 @@ export function Shell() {
     root.dataset.split = "";
     root.dataset.chromeAppearance = chrome.appearance;
     root.style.colorScheme = chrome.appearance;
-    for (const [name, value] of Object.entries(chrome.variables)) root.style.setProperty(name, value);
+    for (const [name, value] of Object.entries(hostedChrome(chrome))) root.style.setProperty(name, value);
     root.style.setProperty("--color-canvas", background);
   }, [chrome, background]);
 
@@ -210,21 +211,24 @@ function useInsets(
 }
 
 /**
- * Whether any pane playing a fetched run waits for its frames with the page's
- * playhead at `index` heading to `next` (`state/playback-buffer.ts`), on that
- * pane's own frames: a page held waits until every pane may resume.
+ * What any pane waits for with the page's playhead at `index` heading to `next`: a fetched run's frames
+ * (`state/playback-buffer.ts`) or a layer's (`state/layer-wait.ts`), on that pane's own frames: a page held waits
+ * until every pane may resume.
  */
-function panesWait(index: number, next: number | null, way: number, fps: number, held: boolean): boolean {
-  return madePaneScenes().some((pane) => {
-    const stream = pane ? sceneFrames(pane)?.stream : null;
-    if (!pane || !stream) return false;
-    const at = paneAt(pane);
-    const place = placeOnPlayhead(at, stream.count, index);
+function panesWait(index: number, next: number | null, way: number, fps: number, held: boolean): Waiting {
+  const waits = madePaneScenes().map((pane): Waiting => {
+    const frames = pane ? sceneFrames(pane) : null;
+    if (!pane || !frames) return null;
+    const at = paneAt(pane), { stream } = frames;
+    const place = placeOnPlayhead(at, frames.count, index);
     const from = "frame" in place ? place.frame : place.from;
-    const ahead = next === null ? null : placeOnPlayhead(at, stream.count, next);
+    const ahead = next === null ? null : placeOnPlayhead(at, frames.count, next);
     const to = "from" in place ? place.to : ahead === null ? null : "frame" in ahead ? ahead.frame : ahead.to;
-    return waitsFor(stream, from, to === from ? null : to, way, fps, held);
+    const heading = to === from ? null : to;
+    if (stream && waitsFor(stream, from, heading, way, fps, held)) return "frames";
+    return layersWait(layerWait(pane), from, heading, held) ? "layers" : null;
   });
+  return waits.find((waiting) => waiting === "frames") ?? waits.find(Boolean) ?? null;
 }
 
 /** How many frames the playhead may move on from `index` before a pane waits, looking no further than `reach`. */
@@ -307,11 +311,10 @@ function useSharedClock(): void {
         reading = readClock(clock, time);
       };
       const held = clock.fps === 0;
-      const waiting = reading.playing && panesWait(reading.index, reading.next, reading.direction, state.fps, held);
-      if (waiting !== held) {
-        restart(0, waiting);
-        for (const pane of [runtime(), ...madePaneScenes()]) if (pane) usePlayback.of(pane).getState().hold(waiting);
-      } else if (!held && reading.playing) {
+      const waiting = reading.playing ? panesWait(reading.index, reading.next, reading.direction, state.fps, held) : null;
+      if (waiting || held) for (const pane of [runtime(), ...madePaneScenes()]) if (pane) usePlayback.of(pane).getState().hold(waiting);
+      if (Boolean(waiting) !== held) restart(0, Boolean(waiting));
+      else if (!held && reading.playing) {
         // Every pane reads the clock on its own animation frame, which may be several frames on from the last,
         // so it is told beforehand where to stand: on the first frame ahead whose way on has not arrived.
         const reach = Math.ceil(clock.fps) + 2;
@@ -348,7 +351,7 @@ function useSharedClock(): void {
     return () => {
       window.cancelAnimationFrame(handle);
       retime();
-      for (const pane of [runtime(), ...madePaneScenes()]) if (pane) usePlayback.of(pane).getState().hold(false);
+      for (const pane of [runtime(), ...madePaneScenes()]) if (pane) usePlayback.of(pane).getState().hold(null);
       // Stopped here, the playhead rests where it stood. Stopped by the other
       // window, that window has already said where.
       const now = currentMotion();

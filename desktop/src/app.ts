@@ -1,9 +1,11 @@
-import { mountWorkspace, type SceneDocument, type WorkspaceHandle, type WorkspaceHost } from "@cavitas/studio";
-import { staticSource } from "@cavitas/core";
-import "@cavitas/studio/viewer.css";
+import { mountWorkspace, type SceneDocument, type WorkspaceHandle, type WorkspaceHost } from "cavitas";
+import { staticSource } from "cavitas/core";
+import "cavitas/viewer.css";
 import { tauri, invoke, choose, isMac, isFirstWindow } from "./bridge";
 import { startAgent, startCloudApp, lastAction } from "./agent";
 import { diagnostics } from "./diagnostics";
+import { isFeature, startFeatures } from "./features";
+import { compute } from "./feature-host";
 import { cloudView, openedPaths as paths } from "./link";
 import { notice, sheet } from "./notice";
 import "./styles.css";
@@ -94,22 +96,8 @@ const host: WorkspaceHost = {
   requestOpen() { void openChosen(); },
   recent: () => invoke<string[]>("recent_files"),
   forgetRecent: (path) => invoke<string[]>("forget_recent", { path }),
-  // Find cavities runs in a Python of the Mac's own (`rust/cavitas-desktop/src/cavity_search.rs`).
-  async searchCavities(_id, request) {
-    try {
-      return await invoke<{ ok: boolean; error?: string; fields?: Partial<SceneDocument> }>("search_cavities", { ...request });
-    } catch (error) {
-      return { ok: false, error: String(error) };
-    }
-  },
-  // Following them through the run's frames, in that same resident search.
-  async followCavities(_id, request) {
-    try {
-      return await invoke<Awaited<ReturnType<NonNullable<WorkspaceHost["followCavities"]>>>>("follow_cavities", { ...request });
-    } catch (error) {
-      return { ok: false, error: String(error) };
-    }
-  },
+  // What a feature asks its Python for, Find cavities among it, runs in a Python of the Mac's own.
+  compute,
   // The system's own alert, the default answer first and cancel last (`spec/desktop/workspace.md`).
   async ask({ message, detail, choices }) {
     const [yes, no = "Cancel", cancel = "Cancel"] = choices;
@@ -162,8 +150,14 @@ const fail = (error: unknown) => {
 };
 workspace.on("error", fail);
 
+const installFeature = startFeatures(workspace);
+
 async function openAll(list: string[], at?: Parameters<WorkspaceHandle["open"]>[1]) {
   for (const path of list) {
+    if (isFeature(path)) {
+      await installFeature(path);
+      continue;
+    }
     // A notebook's view the app already shows is brought forward, not opened twice.
     const shown = workspace.state().tabs.find((tab) => tab.id === `linked:${path}`);
     if (shown) workspace.focus(shown.pane);
@@ -272,10 +266,12 @@ const MENU: Record<string, () => unknown> = {
 };
 void tauri.event.listen<string>("menu", ({ payload }) => { void Promise.resolve(MENU[payload]?.()).catch(fail); });
 
-// Finder's drop: on a group's edge it splits, in its middle it joins that group (`spec/desktop/workspace.md`).
+// Finder's drop: a feature's zip is installed; a structure on a group's edge it splits, in its middle it joins that group (`spec/desktop/workspace.md`).
 void tauri.event.listen<{ paths: string[]; position: { x: number; y: number } }>("tauri://drag-drop", ({ payload }) => {
   const scale = window.devicePixelRatio || 1;
-  void workspace.drop(payload.paths, { x: payload.position.x / scale, y: payload.position.y / scale }).catch(fail);
+  for (const path of payload.paths.filter(isFeature)) void installFeature(path);
+  const paths = payload.paths.filter((path) => !isFeature(path));
+  if (paths.length) void workspace.drop(paths, { x: payload.position.x / scale, y: payload.position.y / scale }).catch(fail);
 });
 
 // Paths the system asked the app to open, at launch and afterwards.

@@ -82,6 +82,7 @@ export function panelState(runtime: Runtime = onlyRuntime()): PanelState {
   };
 }
 
+/** Where Python answers, relative to the page: `state` where it takes the page's reports, and its folder alone where the page is only looked at. */
 function returnUrl(): string | null {
   const value = htmlBoot("__CAVITAS_RETURN__");
   return typeof value === "string" && value ? value : null;
@@ -96,7 +97,7 @@ function publish(runtime: Runtime = onlyRuntime()): void {
     window.parent.postMessage({ cavitas: "state", state }, "*");
   }
   const target = returnUrl();
-  if (!target) return;
+  if (!target || !new URL(target, window.location.href).pathname.endsWith("/state")) return;
   void fetch(target, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

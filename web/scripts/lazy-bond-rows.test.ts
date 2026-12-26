@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DataTexture } from "three";
 import { cylinderMaterial } from "../src/viewer/gl/imposters";
-import { BOND_TEXELS, bondMesh } from "../src/viewer/gl/instances";
+import { BOND_TEXELS, bondMesh, bondTexels, dropRows } from "../src/viewer/gl/instances";
+import { preparationOf } from "../src/viewer/gl/prepared-rows";
 import type { BondRow } from "../src/viewer/rows";
 
 /**
@@ -37,5 +38,13 @@ describe("a bond group's row texture", () => {
     const empty = new Float32Array(0);
     (texture.image as { data: Float32Array }).data = empty;
     expect((texture.image as { data: Float32Array }).data).toBe(empty);
+  });
+
+  it("keeps no copy of them once the card holds them, and makes them again for a mesh built later", () => {
+    const rows = bonds(), texture = textureOf(rows), data = texture.image.data as Float32Array;
+    dropRows(texture);
+    expect(texture.image.data).toHaveLength(0);
+    expect(preparationOf(rows).texels).toBeUndefined();
+    expect(bondTexels(rows)).toEqual(data);
   });
 });

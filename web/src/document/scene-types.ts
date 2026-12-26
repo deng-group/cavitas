@@ -3,7 +3,7 @@ import type { CellIndex, Repeat, LatticeDocument, SiteDocument, SiteTable, BondD
 import type { ArrowSpec } from "../viewer/arrows";
 import type { LabelSpec } from "../viewer/labels";
 import type { AtomTextSpec } from "../viewer/atom-text";
-import type { CavityTextSpec } from "../viewer/cavity-text";
+import type { ElementTextSpec } from "../engine/labels";
 import type { ArrowLegendDocument } from "../viewer/arrow-legend";
 import type { LegendDocument } from "../viewer/legend/legend";
 
@@ -13,6 +13,8 @@ export type MarkFields = Partial<Pick<SceneDocument, "arrows" | "arrowLegend" | 
 export interface SceneDocument {
   /** Public engine layers, preserved in all scene carriers. */
   layers?: Record<string, import("../engine/layers/schema").LayerDescription>;
+  /** Where the page asks its kernel for the arrays its layers name. */
+  layerSource?: { token: string; urls: string[] };
   source?: SourceDocument;
   launch?: LaunchDocument;
   /** The atoms picked when the page opens, from a frame card. */
@@ -41,6 +43,10 @@ export interface SceneDocument {
   lattice: LatticeDocument;
   /** Read through `sitesOf` (`document/sites.ts`). */
   sites: SiteDocument[] | SiteTable;
+  /** The chains and residues of a protein or a nucleic acid. Read through `residuesOf` (`document/residues.ts`). */
+  residues?: import("./residues").ResiduesDocument;
+  /** What the settings of features stand at where that is not their default, by namespace and name; Python's `feature_settings`. */
+  featureSettings?: Record<string, Record<string, unknown>>;
   mixedSites?: Record<string, { symbol: string; fraction: number }[]>;
   guestIndices: number[];
   /**
@@ -101,8 +107,8 @@ export interface SceneDocument {
   text?: LabelSpec[];
   /** Text printed on atoms, Python's `atom_text=`; see `viewer/atom-text.ts`. */
   atomText?: AtomTextSpec[];
-  /** Text printed on cavity markers, Python's `cavity_text=`; see `viewer/cavity-text.ts`. */
-  cavityText?: CavityTextSpec[];
+  /** Text printed on cavity markers, Python's `cavity_text=`: each cavity's label and what is printed on it, pairwise. */
+  cavityText?: (Omit<ElementTextSpec, "ids"> & { labels: string[] })[];
   /** One structure's coordinate frames, when the scene is a sequence. */
   frames?: FramesDocument;
   contacts?: ContactDocument;

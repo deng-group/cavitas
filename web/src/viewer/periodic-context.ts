@@ -12,7 +12,6 @@ import { timeOpening } from "../lib/open-timing";
 import { appendStick, compactSticks } from "./compact-sticks";
 import { holdGroupOwners } from "./group-owner";
 
-
 /**
  * Every scene is drawn through the lattice box, the stored cell included: a
  * single structure is given a context of one frame, so it is placed by the same
@@ -53,7 +52,7 @@ export function contextualDocument(document: SceneDocument): SceneDocument {
 }
 
 /** What the box draws, less what the cut plane hides: by `cutAt`, the frame on screen, when the document is another frame. */
-export function contextEntries(document: SceneDocument, settings: Settings, cells: Cell[], frames?: readonly Vec3[][], cutAt?: SitePoints, compact = false): Entry[] {
+export function contextEntries(document: SceneDocument, settings: Settings, cells: Cell[], frames?: Iterable<readonly Vec3[]>, cutAt?: SitePoints, compact = false): Entry[] {
   const context = document.periodicContext;
   if (!context) return [];
   const entries = boxEntries(document, settings, cells, frames, compact);
@@ -76,7 +75,7 @@ export function contextEntries(document: SceneDocument, settings: Settings, cell
  * - the rest of every guest molecule an added atom belongs to, in its image, so
  *   no guest is drawn in part.
  */
-function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], frames?: readonly Vec3[][], compact = false): Entry[] {
+function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], frames?: Iterable<readonly Vec3[]>, compact = false): Entry[] {
   const context = document.periodicContext!;
   const entries: Entry[] = [];
   const placed = placements(sitesOf(document).length, (place) => entries[place].image!);
@@ -93,8 +92,9 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
     return known;
   };
   const add = (site: number, at: readonly number[], cell?: Cell) => {
-    if (placed.find(site, at) >= 0) return;
-    const shared = image(at[0], at[1], at[2]);
+    if (placed.find(site, at) < 0) seat(site, image(at[0], at[1], at[2]), cell);
+  };
+  const seat = (site: number, shared: CellIndex, cell?: Cell) => {
     const offset = offsetOf(shared);
     entries.push(!cell ? { site, offset, image: shared, completion: true }
       : cell.central ? { site, offset, image: shared, central: true } : { site, offset, image: shared });
@@ -102,13 +102,17 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
   };
   const shifted = (from: readonly number[], step: readonly number[]) =>
     image(from[0] + step[0], from[1] + step[1], from[2] + step[2]);
+  // Drawn by `travelling.ts`, where each frame has them.
+  const travels = settings.showPeriodicContext && context.travels ? new Set(context.travels.flat()) : null;
   for (const cell of cells) {
     const images = new Map<CellIndex, CellIndex>();
     forEachSite(document, (site) => {
+      if (travels?.has(site)) return;
       const home = homes[site];
       let at = images.get(home);
       if (!at) images.set(home, at = shifted(cell.index, home));
-      add(site, at, cell);
+      // One image a site and cell, so none is there already.
+      seat(site, at, cell);
     });
   }
   if (!settings.showPeriodicContext) return entries;
@@ -124,7 +128,9 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
   if (frames) {
     for (const coordinates of frames) {
       const placed = homesAt(document, settings, coordinates);
-      for (const cell of cells) forEachSite(document, (site) => add(site, shifted(cell.index, placed[site]), cell));
+      // A site still in its first image is there already, in every cell.
+      const elsewhere = homes.map((home, site) => (placed[site] === home ? -1 : site)).filter((site) => site >= 0);
+      for (const cell of cells) for (const site of elsewhere) add(site, shifted(cell.index, placed[site]), cell);
     }
   }
   // A run whose frames are not all at hand -- one document per member, or a
@@ -139,7 +145,7 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
     const envelope = envelopeOf(context);
     const origin = cellOrigin(settings);
     forEachSite(document, (site) => {
-      if (excluded.has(site)) return;
+      if (excluded.has(site) || travels?.has(site)) return;
       const low = envelope.fractionalLow(site), high = envelope.fractionalHigh(site);
       // A trajectory envelope strictly inside its primary window cannot expose another image. Those primary
       // copies were seeded above, for every drawn cell. Faces, padding and tolerance-shifted atoms still use
@@ -169,7 +175,7 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
         far[0] = entry.image![0] + sign * hop[0];
         far[1] = entry.image![1] + sign * hop[1];
         far[2] = entry.image![2] + sign * hop[2];
-        if (placed.find(site, far) >= 0 || excluded.has(site) ||
+        if (placed.find(site, far) >= 0 || excluded.has(site) || travels?.has(site) ||
           !drawable(bonds.start(bond), bonds.end(bond), hop)) continue;
         add(site, far);
       }
@@ -180,44 +186,42 @@ function boxEntries(document: SceneDocument, settings: Settings, cells: Cell[], 
 }
 
 /**
- * Drawn atoms found by site and image: `add` numbers each from 0, `imageOf` says where each stands, and `find` gives the latest number added for a site at an image. An open-addressed table in typed arrays keyed by the site and the image's three indices: one probe whatever the scene's shape, a million sites in a few images or a small cell repeated thousands of times (a walk along a site's own atoms cost the square of its images there), and nothing is made per atom.
+ * Drawn atoms found by site and image: `add` numbers each from 0, `imageOf` says where each stands, and `find` gives the
+ * latest number added for a site at an image. Each site has as many buckets as it has atoms on average, side by side, and
+ * a bucket is a list through typed arrays: a bond's far atom is looked up beside its near one, and nothing is held a place.
  */
-function placements(_sites: number, imageOf: (place: number) => readonly number[]) {
-  let size = 1 << 12;
-  let keys = new Int32Array(4 * size);
-  let values = new Int32Array(size).fill(-1);
+function placements(sites: number, imageOf: (place: number) => readonly number[]) {
+  let perSite = 1;
+  let latest = new Int32Array(sites).fill(-1);
+  let earlier = new Int32Array(Math.max(1024, sites));
+  // The site and the image's three indices, four to a place.
+  let keys = new Int32Array(4 * earlier.length);
   let count = 0;
-  const slot = (site: number, x: number, y: number, z: number) => {
-    let h = Math.imul(site, 0x9e3779b1) ^ Math.imul(x, 0x85ebca77) ^ Math.imul(y, 0xc2b2ae3d) ^ Math.imul(z, 0x27d4eb2f);
-    h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
-    return h & (size - 1);
+  const bucket = (site: number, x: number, y: number, z: number) => site * perSite + ((x + 31 * y + 961 * z) & (perSite - 1));
+  const link = (place: number) => {
+    const at = bucket(keys[4 * place], keys[4 * place + 1], keys[4 * place + 2], keys[4 * place + 3]);
+    earlier[place] = latest[at];
+    latest[at] = place;
   };
-  const put = (site: number, x: number, y: number, z: number, place: number) => {
-    for (let s = slot(site, x, y, z); ; s = (s + 1) & (size - 1)) {
-      if (values[s] < 0 || (keys[4 * s] === site && keys[4 * s + 1] === x && keys[4 * s + 2] === y && keys[4 * s + 3] === z)) {
-        keys[4 * s] = site; keys[4 * s + 1] = x; keys[4 * s + 2] = y; keys[4 * s + 3] = z; values[s] = place;
-        return;
-      }
-    }
-  };
+  const wider = (values: Int32Array) => { const more = new Int32Array(2 * values.length); more.set(values); return more; };
   return {
     add(site: number): void {
       const place = count++;
-      if (2 * count > size) {
-        const oldKeys = keys, oldValues = values;
-        size *= 2; keys = new Int32Array(4 * size); values = new Int32Array(size).fill(-1);
-        for (let s = 0; s < oldValues.length; s++) if (oldValues[s] >= 0) put(oldKeys[4 * s], oldKeys[4 * s + 1], oldKeys[4 * s + 2], oldKeys[4 * s + 3], oldValues[s]);
-      }
+      if (place === earlier.length) { earlier = wider(earlier); keys = wider(keys); }
       const at = imageOf(place);
-      put(site, at[0], at[1], at[2], place);
+      keys[4 * place] = site; keys[4 * place + 1] = at[0]; keys[4 * place + 2] = at[1]; keys[4 * place + 3] = at[2];
+      if (count <= sites * perSite) return link(place);
+      perSite *= 2;
+      latest = new Int32Array(sites * perSite).fill(-1);
+      for (let known = 0; known < count; known += 1) link(known);
     },
     /** The number `add` gave this site at this image, or -1. */
     find(site: number, at: readonly number[]): number {
       const x = at[0], y = at[1], z = at[2];
-      for (let s = slot(site, x, y, z); ; s = (s + 1) & (size - 1)) {
-        if (values[s] < 0) return -1;
-        if (keys[4 * s] === site && keys[4 * s + 1] === x && keys[4 * s + 2] === y && keys[4 * s + 3] === z) return values[s];
+      for (let place = latest[bucket(site, x, y, z)]; place >= 0; place = earlier[place]) {
+        if (keys[4 * place + 1] === x && keys[4 * place + 2] === y && keys[4 * place + 3] === z) return place;
       }
+      return -1;
     },
   };
 }
@@ -312,7 +316,7 @@ function ordered(entries: Entry[], track: (site: number) => number): Entry[] {
 }
 
 /** The fractional box the drawn cells fill, from the window's corner. */
-function drawnBlock(cells: Cell[], settings: Settings): { lower: number[]; upper: number[] } {
+export function drawnBlock(cells: Cell[], settings: Settings): { lower: number[]; upper: number[] } {
   const origin = cellOrigin(settings);
   return {
     lower: [0, 1, 2].map(axis => Math.min(...cells.map(c => c.index[axis])) + origin[axis]),
@@ -320,7 +324,7 @@ function drawnBlock(cells: Cell[], settings: Settings): { lower: number[]; upper
   };
 }
 
-export function contextGroups(document: SceneDocument, settings: Settings, cells: Cell[], frames?: readonly Vec3[][], cutAt?: SitePoints, compact = false): DrawnGroup[] {
+export function contextGroups(document: SceneDocument, settings: Settings, cells: Cell[], frames?: Iterable<readonly Vec3[]>, cutAt?: SitePoints, compact = false): DrawnGroup[] {
   const entries = timeOpening(document, "entries", () => contextEntries(document, settings, cells, frames, cutAt, compact));
   return timeOpening(document, "group_bonds", () => groupedEntries(document, entries, compact, compact));
 }

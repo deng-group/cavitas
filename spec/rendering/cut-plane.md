@@ -93,6 +93,7 @@
     removes the cut.
   - `view.cut` reads the plane the page holds, a drag included, or `None`.
 - **The density layer** is cut too: dots, surface and contour fragments past the plane are dropped on the card, exactly at the plane; what is left is not renormalised (`rendering/volume-data.md`). *(2026-10-29)*
+- **A layer's shapes** are cut solids: the plane closes each with a flat face, lit as one (`engine/layers.md`, "Pieces").
 
 ## Never
 

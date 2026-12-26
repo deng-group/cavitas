@@ -117,8 +117,8 @@
     when it is opened.
 - **A new tab is a browser's new tab.** *(user, 2026-11-04: "when a new tab is opened, this page should still show
   instead of directly show the file selection tab")* ⌘T, File → New Tab and the strip's + add a New Tab at the end
-  of the strip, joined to the start page under it (the empty window's Open… and recent files, on a lighter sheet of
-  the glass) over the groups. Choosing a file there opens it as a tab and the New Tab goes; choosing a tab, or its
+  of the strip, joined to the start page under it (the empty window's Open… and recent files, those opened since the
+  window did among them, on a lighter sheet of the glass) over the groups. Choosing a file there opens it as a tab and the New Tab goes; choosing a tab, or its
   close, or ⌘W leaves it. The file dialog is Open… (⌘O) only.
 - **A file opens at once** *(user, 2026-11-05: "right now opening a big file is slow. so this is what I want: in the
   "new" page, when selected a file, e.g., from recent files, it jumps to that page immediately with a loading spinner

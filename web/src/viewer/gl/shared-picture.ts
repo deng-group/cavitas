@@ -1,11 +1,12 @@
-import { Color, SRGBColorSpace, WebGLRenderTarget, type Scene, type Camera, type WebGLRenderer } from "three";
+import { Color, type Camera, type Scene, type WebGLRenderer, type WebGLRenderTarget } from "three";
+import { displayTarget } from "./target-copy";
 
 /**
  * One exact picture of a pane that draws into its page's canvas, as PNG.
  *
  * Drawn into a multisampled target the size the pane draws at and read back,
  * because the page's canvas holds every pane and is not this pane's to read.
- * The target is taken for a display's, as `gl/refine.ts` explains, so three's
+ * The target is taken for a display's, as `gl/target-copy.ts` explains, so three's
  * own materials are encoded the way they are on screen.
  */
 export function snapshotOf(
@@ -33,14 +34,8 @@ export function snapshotOf(
   }
 }
 
-/** A multisampled target a pane's picture is drawn into, taken for a display's as `gl/refine.ts` explains. */
-export function captureTarget(size: { width: number; height: number }): WebGLRenderTarget {
-  const target = new WebGLRenderTarget(size.width, size.height, { samples: 4, stencilBuffer: true, depthBuffer: true });
-  target.texture.colorSpace = SRGBColorSpace;
-  target.texture.internalFormat = "RGBA8";
-  (target as WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
-  return target;
-}
+/** The target a pane's picture is drawn into. */
+export const captureTarget = (size: { width: number; height: number }): WebGLRenderTarget => displayTarget(size.width, size.height, 4);
 
 /** The target's pixels as a canvas: rows the right way up, and colour straight where the ground is clear. */
 export function pictureOf(webgl: WebGLRenderer, target: WebGLRenderTarget, ground: { alpha: number }, size: { width: number; height: number }): HTMLCanvasElement {

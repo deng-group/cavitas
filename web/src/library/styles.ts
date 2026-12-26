@@ -17,6 +17,9 @@ export function registerProperties(doc: Document, css: string): void {
   doc.head.append(style);
 }
 
+/** The host's font (`--cavitas-font`), where it names one, over the stylesheet's; it stands after the rules a viewer's own style sets on `:host`. */
+export const HOST_FONT = "\n:host{--font-host:var(--cavitas-font,var(--font-sans));font-family:var(--font-host)} :is([data-cavitas-root],.ws){--font-sans:var(--font-host)}";
+
 export function applyShadowStyles(root: ShadowRoot, css: string): () => void {
   const doc = root.ownerDocument;
   registerProperties(doc, css);

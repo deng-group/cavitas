@@ -20,8 +20,12 @@ export const OUTLINE_SHADE = 0.3;
 /** How far towards white the channels' solid is lightened where the block cuts it open. */
 export const SECTION_LIGHTEN = 0.12;
 
-const DISTANCES = "0.32, 0.8, 1.6, 2.72, 4.0";
-const WEIGHTS = "0.2857, 0.2429, 0.2, 0.1571, 0.1143";
+/** How far out each point is asked, and what its answer weighs. */
+export const OCCLUSION_STEPS: readonly (readonly [number, number])[] = [[0.32, 0.2857], [0.8, 0.2429], [1.6, 0.2], [2.72, 0.1571], [OCCLUSION_REACH, 0.1143]];
+const DISTANCES = OCCLUSION_STEPS.map(([distance]) => distance.toFixed(2)).join(", ");
+const WEIGHTS = OCCLUSION_STEPS.map(([, weight]) => weight.toFixed(4)).join(", ");
+/** How far either side of its level a field goes from solid to open, for the enclosure. */
+export const SOLID_SPREAD = 0.12;
 
 export const OCCLUSION_GLSL = /* glsl */ `
 float surfaceOcclusion(vec3 f, vec3 point, vec3 normal, mat3 toFractional) {
@@ -37,18 +41,16 @@ float surfaceOcclusion(vec3 f, vec3 point, vec3 normal, mat3 toFractional) {
 }
 `;
 
-export const OCCLUSION_WGSL = /* wgsl */ `
-fn surfaceOcclusion(f: vec3f, point: vec3f, normal: vec3f, toFractional: mat3x3f) -> f32 {
-  var distances = array<f32, 5>(${DISTANCES});
-  var weights = array<f32, 5>(${WEIGHTS});
-  var sum = 0.0;
-  for (var at = 0; at < 5; at++) {
-    let along = normal * distances[at];
-    let g = f + toFractional * along;
-    if (!surfaceOpen(g, point + along)) { sum += weights[at] * surfaceSolid(g); }
-  }
-  return clamp(sum, 0.0, 1.0);
-}
+/**
+ * The same where the page has worked the enclosure out for the endless crystal (`field-walls.ts`), from `room`, how far the outward normal runs before it leaves what is drawn: no read at all.
+ *
+ * Along the normal the open side comes first and the wall opposite after it, so what the points past the end would have added is the last of the sum. The points' weights from a distance out add up to about one less the root of its share of the reach.
+ */
+export const HELD_ENCLOSURE_GLSL = /* glsl */ `
+float heldEnclosure(float whole, float room) { return max(0.0, whole - max(0.0, 1.0 - sqrt(max(room, 0.0) / ${(1.1 * OCCLUSION_REACH).toFixed(1)}))); }
+`;
+export const HELD_ENCLOSURE_WGSL = /* wgsl */ `
+fn heldEnclosure(whole: f32, room: f32) -> f32 { return max(0.0, whole - max(0.0, 1.0 - sqrt(max(room, 0.0) / ${(1.1 * OCCLUSION_REACH).toFixed(1)}))); }
 `;
 
 /** The curvature, in turns of the normal per scene unit (1/ångström), from which a wall counts as creased: a rim tighter than a radius of about 0.7 ångström. */
@@ -56,49 +58,47 @@ export const CREASE_CURVATURE = 1.4;
 /** The crease stencil's step, in march steps (half grid spacings): one grid spacing, on the smooth read below. */
 export const CREASE_REACH = 2;
 
+/** The share of a crease's curvature from which a wall's own, told from cheap reads that are spread over a grid spacing either side, is looked at closer: the spread flattens a rim. */
+const CREASE_HINT = 0.7;
+
 /**
  * A crease line: how strongly a line is drawn at a wall point, 0 to 1, where the wall turns sharply, as at the rim of an opening.
  *
- * The field's second difference along a direction in the wall's tangent plane is that direction's curvature times the field's slope. Four directions give the tangent plane's curvature tensor (nine reads), whose larger principal curvature and its direction follow in closed form; two second differences either side along that direction (four reads) place the crest by a parabola. The line is drawn within `halfWidth` device pixels of the crest, with a soft last pixel, wherever the crest's curvature passes `CREASE_CURVATURE`. Thirteen field reads at a hit, made in two loops, none along the march, and no buffer of its own. Only the nearest wall is lined: lines on a wall seen through another crowd the picture.
+ * The field's second derivative along a direction in the wall's tangent plane is that direction's curvature times the field's slope. A few cheap reads give the plane's whole tensor (`creaseTensor`, the program's), whose larger principal curvature and its direction follow in closed form, and most walls are seen there to be too flat for a line and stop. Only then is the smooth field read, at five points across the crease a stencil step apart, whose second differences here and either side place the crest by a parabola. The line is drawn within `halfWidth` device pixels of the crest, with a soft last pixel, wherever the crest's curvature passes `CREASE_CURVATURE`. Only the nearest wall is lined: lines on a wall seen through another crowd the picture.
  *
- * A program supplies `surfaceField(g)`, the field at the fractional point `g`. `reach` is the stencil's step and `slope` the field's gradient length, both in scene units; `pixelWorld` is the scene length one device pixel spans at the hit.
+ * A program supplies `surfaceField(g)`, the smooth field at the fractional point `g`, and `creaseTensor(g, e1, e2, reach)`, its second derivatives there along the scene directions e1 and e2 and across the two, each a scene unit. `reach` is the stencil's step and `slope` the field's gradient length, both in scene units; `pixelWorld` is the scene length one device pixel spans at the hit.
  */
 export const CREASE_GLSL = /* glsl */ `
-float surfaceCrease(vec3 f, vec3 normal, vec3 dir, mat3 toFractional, float reach, float slope, float pixelWorld, float halfWidth) {
-  vec3 e1 = cross(normal, dir);
-  float turned = dot(e1, e1);
-  e1 = turned < 1e-6 ? normalize(cross(normal, abs(normal.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))) : e1 * inversesqrt(turned);
+// One direction in the wall's tangent plane, the way it leans from the ray.
+vec3 creaseTangent(vec3 normal, vec3 dir) {
+  vec3 e = cross(normal, dir);
+  float turned = dot(e, e);
+  return turned < 1e-6 ? normalize(cross(normal, abs(normal.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))) : e * inversesqrt(turned);
+}
+float surfaceCrease(vec3 f, vec3 normal, float slope, vec3 dir, mat3 toFractional, float reach, float pixelWorld, float halfWidth) {
+  vec3 e1 = creaseTangent(normal, dir);
   vec3 e2 = cross(normal, e1);
-  vec3 a = toFractional * (e1 * reach);
-  vec3 b = toFractional * (e2 * reach);
-  vec3 p = 0.70710678 * (a + b);
-  vec3 q = 0.70710678 * (a - b);
-  // The centre and the four directions' two ends, read in one loop: a compiler that expands every read in place keeps one copy of the field.
-  vec3 ends[9] = vec3[9](vec3(0.0), a, -a, b, -b, p, -p, q, -q);
-  float read[9];
-  for (int at = 0; at < 9; at++) read[at] = surfaceField(f + ends[at]);
-  float centre = read[0];
-  float h11 = read[1] + read[2] - 2.0 * centre;
-  float h22 = read[3] + read[4] - 2.0 * centre;
-  float h12 = 0.5 * (read[5] + read[6] - read[7] - read[8]);
-  float mean = 0.5 * (h11 + h22);
-  float principal = mean + (mean < 0.0 ? -1.0 : 1.0) * sqrt(0.25 * (h11 - h22) * (h11 - h22) + h12 * h12);
-  vec2 along = abs(principal - h22) > abs(principal - h11) ? vec2(principal - h22, h12) : vec2(h12, principal - h11);
+  // The larger principal bend of the tangent plane's tensor and, in the plane's two directions, the way it runs.
+  vec3 h = creaseTensor(f, e1, e2, reach);
+  float mean = 0.5 * (h.x + h.y);
+  float most = mean + (mean < 0.0 ? -1.0 : 1.0) * sqrt(0.25 * (h.x - h.y) * (h.x - h.y) + h.z * h.z);
+  if (abs(most) < ${(CREASE_HINT * CREASE_CURVATURE).toFixed(3)} * slope) return 0.0;
+  vec2 along = abs(most - h.y) > abs(most - h.x) ? vec2(most - h.y, h.z) : vec2(h.z, most - h.x);
   along = dot(along, along) < 1e-12 ? vec2(1.0, 0.0) : normalize(along);
   vec3 across = along.x * e1 + along.y * e2;
   vec3 c = toFractional * (across * reach);
-  float steps[4] = float[4](-2.0, -1.0, 1.0, 2.0);
-  float line[4];
-  for (int at = 0; at < 4; at++) line[at] = surfaceField(f + steps[at] * c);
-  float way = principal < 0.0 ? -1.0 : 1.0;
-  float here = way * (line[1] + line[2] - 2.0 * centre);
-  float before = way * (line[0] + centre - 2.0 * line[1]);
-  float after = way * (centre + line[3] - 2.0 * line[2]);
-  float bend = before - 2.0 * here + after;
-  if (here <= 0.0 || bend > -0.15 * here) return 0.0;
-  float offset = 0.5 * (before - after) / bend;
+  // The second differences here, a step before and a step after.
+  vec3 bends = vec3(0.0);
+  for (int at = -2; at <= 2; at++) {
+    vec3 away = abs(vec3(float(at)) - vec3(0.0, -1.0, 1.0));
+    bends += surfaceField(f + float(at) * c) * (vec3(equal(away, vec3(1.0))) - 2.0 * vec3(equal(away, vec3(0.0))));
+  }
+  bends *= most < 0.0 ? -1.0 : 1.0;
+  float bend = bends.y - 2.0 * bends.x + bends.z;
+  if (bends.x <= 0.0 || bend > -0.15 * bends.x) return 0.0;
+  float offset = 0.5 * (bends.y - bends.z) / bend;
   if (abs(offset) > 1.0) return 0.0;
-  float curvature = (here - 0.25 * (before - after) * offset) / max(reach * reach * slope, 1e-9);
+  float curvature = (bends.x - 0.25 * (bends.y - bends.z) * offset) / max(reach * reach * slope, 1e-9);
   float seen = sqrt(max(1.0 - dot(across, dir) * dot(across, dir), 0.16));
   float pixels = abs(offset) * reach * seen / max(pixelWorld, 1e-9);
   return smoothstep(${CREASE_CURVATURE.toFixed(2)}, ${(1.4 * CREASE_CURVATURE).toFixed(2)}, curvature) * (1.0 - smoothstep(halfWidth - 0.5, halfWidth + 0.5, pixels));
@@ -106,44 +106,36 @@ float surfaceCrease(vec3 f, vec3 normal, vec3 dir, mat3 toFractional, float reac
 `;
 
 export const CREASE_WGSL = /* wgsl */ `
-fn surfaceCrease(f: vec3f, normal: vec3f, dir: vec3f, toFractional: mat3x3f, reach: f32, slope: f32, pixelWorld: f32, halfWidth: f32) -> f32 {
-  var e1 = cross(normal, dir);
-  let turned = dot(e1, e1);
-  if (turned < 1e-6) { e1 = normalize(cross(normal, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(normal.x) < 0.9))); }
-  else { e1 = e1 * inverseSqrt(turned); }
+fn creaseTangent(normal: vec3f, dir: vec3f) -> vec3f {
+  let e = cross(normal, dir);
+  let turned = dot(e, e);
+  if (turned < 1e-6) { return normalize(cross(normal, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(normal.x) < 0.9))); }
+  return e * inverseSqrt(turned);
+}
+fn surfaceCrease(f: vec3f, normal: vec3f, slope: f32, dir: vec3f, toFractional: mat3x3f, reach: f32, pixelWorld: f32, halfWidth: f32) -> f32 {
+  let e1 = creaseTangent(normal, dir);
   let e2 = cross(normal, e1);
-  let a = toFractional * (e1 * reach);
-  let b = toFractional * (e2 * reach);
-  let p = 0.70710678 * (a + b);
-  let q = 0.70710678 * (a - b);
-  // The centre and the four directions' two ends, read in one loop: a compiler that expands every read in place keeps one copy of the field.
-  var ends = array<vec3f, 9>(vec3f(0.0), a, -a, b, -b, p, -p, q, -q);
-  var read: array<f32, 9>;
-  // Seven reads: the centre, both tangent axes, and one diagonal, whose second difference is the mean of the axes' plus the mixed term; so the whole tangent tensor is known, and a wall whose larger curvature is under four fifths of a crease's carries no line, saddles included.
-  for (var at = 0; at < 7; at++) { read[at] = surfaceField(f + ends[at]); }
-  let centre = read[0];
-  let h11 = read[1] + read[2] - 2.0 * centre;
-  let h22 = read[3] + read[4] - 2.0 * centre;
-  let h12 = (read[5] + read[6] - 2.0 * centre) - 0.5 * (h11 + h22);
-  if (0.5 * abs(h11 + h22) + sqrt(0.25 * (h11 - h22) * (h11 - h22) + h12 * h12) < ${(0.8 * CREASE_CURVATURE).toFixed(3)} * reach * reach * slope) { return 0.0; }
-  let mean = 0.5 * (h11 + h22);
-  let principal = mean + select(1.0, -1.0, mean < 0.0) * sqrt(0.25 * (h11 - h22) * (h11 - h22) + h12 * h12);
-  var along = select(vec2f(h12, principal - h11), vec2f(principal - h22, h12), abs(principal - h22) > abs(principal - h11));
+  // The larger principal bend of the tangent plane's tensor and, in the plane's two directions, the way it runs.
+  let h = creaseTensor(f, e1, e2, reach);
+  let mean = 0.5 * (h.x + h.y);
+  let most = mean + select(1.0, -1.0, mean < 0.0) * sqrt(0.25 * (h.x - h.y) * (h.x - h.y) + h.z * h.z);
+  if (abs(most) < ${(CREASE_HINT * CREASE_CURVATURE).toFixed(3)} * slope) { return 0.0; }
+  var along = select(vec2f(h.z, most - h.x), vec2f(most - h.y, h.z), abs(most - h.y) > abs(most - h.x));
   if (dot(along, along) < 1e-12) { along = vec2f(1.0, 0.0); } else { along = normalize(along); }
   let across = along.x * e1 + along.y * e2;
   let c = toFractional * (across * reach);
-  var steps = array<f32, 4>(-2.0, -1.0, 1.0, 2.0);
-  var line: array<f32, 4>;
-  for (var at = 0; at < 4; at++) { line[at] = surfaceField(f + steps[at] * c); }
-  let way = select(1.0, -1.0, principal < 0.0);
-  let here = way * (line[1] + line[2] - 2.0 * centre);
-  let before = way * (line[0] + centre - 2.0 * line[1]);
-  let after = way * (centre + line[3] - 2.0 * line[2]);
-  let bend = before - 2.0 * here + after;
-  if (here <= 0.0 || bend > -0.15 * here) { return 0.0; }
-  let offset = 0.5 * (before - after) / bend;
+  // The second differences here, a step before and a step after.
+  var bends = vec3f(0.0);
+  for (var at = -2; at <= 2; at++) {
+    let away = abs(vec3f(f32(at)) - vec3f(0.0, -1.0, 1.0));
+    bends += surfaceField(f + f32(at) * c) * (select(vec3f(0.0), vec3f(1.0), away == vec3f(1.0)) - select(vec3f(0.0), vec3f(2.0), away == vec3f(0.0)));
+  }
+  bends *= select(1.0, -1.0, most < 0.0);
+  let bend = bends.y - 2.0 * bends.x + bends.z;
+  if (bends.x <= 0.0 || bend > -0.15 * bends.x) { return 0.0; }
+  let offset = 0.5 * (bends.y - bends.z) / bend;
   if (abs(offset) > 1.0) { return 0.0; }
-  let curvature = (here - 0.25 * (before - after) * offset) / max(reach * reach * slope, 1e-9);
+  let curvature = (bends.x - 0.25 * (bends.y - bends.z) * offset) / max(reach * reach * slope, 1e-9);
   let seen = sqrt(max(1.0 - dot(across, dir) * dot(across, dir), 0.16));
   let pixels = abs(offset) * reach * seen / max(pixelWorld, 1e-9);
   return smoothstep(${CREASE_CURVATURE.toFixed(2)}, ${(1.4 * CREASE_CURVATURE).toFixed(2)}, curvature) * (1.0 - smoothstep(halfWidth - 0.5, halfWidth + 0.5, pixels));
@@ -153,7 +145,7 @@ fn surfaceCrease(f: vec3f, normal: vec3f, dir: vec3f, toFractional: mat3x3f, rea
 /**
  * A smooth read of a periodic field texture for shading: the cubic B-spline through its samples, whose value, slope and curvature are all continuous, where the march's own interpolant is flat pieces with a kink at every grid cell.
  *
- * Eight filtered reads weigh the sixty-four samples around the point (Sigg and Hadwiger, "Fast third-order texture filtering", GPU Gems 2, 2005, chapter 20). The texture repeats, so a read across a cell face is the neighbouring cell's. `at` is the point in the texture's own axis order, from 0 to 1 across the cell, and `size` its samples along each axis. Shading only: the march and the surface it finds are unchanged. The crease line reads it; the normal reads its slope (`cubicSlope`, below).
+ * Eight filtered reads weigh the sixty-four samples around the point (Sigg and Hadwiger, "Fast third-order texture filtering", GPU Gems 2, 2005, chapter 20). The texture repeats, so a read across a cell face is the neighbouring cell's. `at` is the point in the texture's own axis order, from 0 to 1 across the cell, and `size` its samples along each axis. Shading only: the crease line reads it, and the march and the surface it finds do not.
  */
 export const CUBIC_GLSL = /* glsl */ `
 float cubicRead(sampler3D volume, vec3 at, vec3 size, vec4 channels) {
@@ -202,80 +194,5 @@ fn cubicRead(volume: texture_3d<f32>, filtering: sampler, at: vec3f, size: vec3f
     sum += weight.x * weight.y * weight.z * dot(textureSampleLevel(volume, filtering, select(near, far, upper), 0.0), channels);
   }
   return sum;
-}
-`;
-
-/**
- * The slope of the same cubic B-spline, exactly, for the shading normal: per texture axis, the change per sample along it of the texture's channels weighed by `channels` (the played step's four frames by their weights; one frame's inside-ness alone). The smooth read takes `channels` the same way.
- *
- * The spline's derivative weighs the four samples along an axis by two negative weights, then two positive ones, of equal sums; so the pairing that reads the value in two filtered reads an axis reads the derivative in two as well, and the slope along one axis is eight reads, twenty-four for the three (Sigg and Hadwiger, as above, section 20.3 on derivative filters). Central differences of the smooth read took forty-eight and were the slope of a field blurred a second time. The reads sit in one loop, so a compiler that expands each in place keeps one copy, and each is weighed down to one number as it is read: a read kept as four channels held twelve sums through the loop, and on one card the whole program then ran slower than with the forty-eight reads.
- */
-export const CUBIC_SLOPE_GLSL = /* glsl */ `
-vec3 cubicSlope(sampler3D volume, vec3 at, vec3 size, vec4 channels) {
-  vec3 x = at * size - 0.5;
-  vec3 base = floor(x);
-  vec3 t = x - base;
-  vec3 t2 = t * t;
-  vec3 t3 = t2 * t;
-  vec3 w0 = (1.0 - 3.0 * t + 3.0 * t2 - t3) / 6.0;
-  vec3 w1 = (4.0 - 6.0 * t2 + 3.0 * t3) / 6.0;
-  vec3 w3 = t3 / 6.0;
-  vec3 high = 1.0 - w0 - w1;
-  vec3 low = w0 + w1;
-  vec3 near = (base - 0.5 + w1 / low) / size;
-  vec3 far = (base + 1.5 + w3 / high) / size;
-  // The derivative's weights: the first two sum to -rise and the last two to rise, never zero.
-  vec3 rise = 0.5 + t - t2;
-  vec3 lowSpot = (base - 0.5 + (2.0 * t - 1.5 * t2) / rise) / size;
-  vec3 highSpot = (base + 1.5 + 0.5 * t2 / rise) / size;
-  // One loop over the eight corners, three reads each: along its own axis a read takes the derivative's pair in place of the value's. Each read is weighed down to one number at once, so the loop carries three sums.
-  vec3 slope = vec3(0.0);
-  for (int corner = 0; corner < 8; corner++) {
-    vec3 upper = vec3(float(corner & 1), float((corner >> 1) & 1), float((corner >> 2) & 1));
-    vec3 weight = mix(low, high, upper);
-    vec3 spot = mix(near, far, upper);
-    vec3 steep = (2.0 * upper - 1.0) * rise;
-    vec3 steepSpot = mix(lowSpot, highSpot, upper);
-    slope += vec3(
-      steep.x * weight.y * weight.z * dot(textureLod(volume, vec3(steepSpot.x, spot.y, spot.z), 0.0), channels),
-      weight.x * steep.y * weight.z * dot(textureLod(volume, vec3(spot.x, steepSpot.y, spot.z), 0.0), channels),
-      weight.x * weight.y * steep.z * dot(textureLod(volume, vec3(spot.x, spot.y, steepSpot.z), 0.0), channels));
-  }
-  return slope;
-}
-`;
-
-export const CUBIC_SLOPE_WGSL = /* wgsl */ `
-fn cubicSlope(volume: texture_3d<f32>, filtering: sampler, at: vec3f, size: vec3f, channels: vec4f) -> vec3f {
-  let x = at * size - 0.5;
-  let base = floor(x);
-  let t = x - base;
-  let t2 = t * t;
-  let t3 = t2 * t;
-  let w0 = (1.0 - 3.0 * t + 3.0 * t2 - t3) / 6.0;
-  let w1 = (4.0 - 6.0 * t2 + 3.0 * t3) / 6.0;
-  let w3 = t3 / 6.0;
-  let high = 1.0 - w0 - w1;
-  let low = w0 + w1;
-  let near = (base - 0.5 + w1 / low) / size;
-  let far = (base + 1.5 + w3 / high) / size;
-  // The derivative's weights: the first two sum to -rise and the last two to rise, never zero.
-  let rise = 0.5 + t - t2;
-  let lowSpot = (base - 0.5 + (2.0 * t - 1.5 * t2) / rise) / size;
-  let highSpot = (base + 1.5 + 0.5 * t2 / rise) / size;
-  // One loop over the eight corners, three reads each: along its own axis a read takes the derivative's pair in place of the value's. Each read is weighed down to one number at once, so the loop carries three sums.
-  var slope = vec3f(0.0);
-  for (var corner = 0; corner < 8; corner++) {
-    let upper = vec3<bool>((corner & 1) != 0, (corner & 2) != 0, (corner & 4) != 0);
-    let weight = select(low, high, upper);
-    let spot = select(near, far, upper);
-    let steep = select(-rise, rise, upper);
-    let steepSpot = select(lowSpot, highSpot, upper);
-    slope += vec3f(
-      steep.x * weight.y * weight.z * dot(textureSampleLevel(volume, filtering, vec3f(steepSpot.x, spot.y, spot.z), 0.0), channels),
-      weight.x * steep.y * weight.z * dot(textureSampleLevel(volume, filtering, vec3f(spot.x, steepSpot.y, spot.z), 0.0), channels),
-      weight.x * weight.y * steep.z * dot(textureSampleLevel(volume, filtering, vec3f(spot.x, spot.y, steepSpot.z), 0.0), channels));
-  }
-  return slope;
 }
 `;

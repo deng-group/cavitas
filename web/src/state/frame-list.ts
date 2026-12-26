@@ -14,9 +14,10 @@
  * `step` moves it -- and each resolves to the playhead inside a document or to
  * the member cursor across documents without the caller knowing which.
  */
+import { layerWait } from "./layer-wait";
 import { sceneFrames, usePlayback } from "./playback";
 import { onlyRuntime, useRuntime, type Runtime } from "./runtime";
-import { hasSelection, selectionOf, useSelection } from "./selection";
+import { hasSelection, memberNamed, selectionOf, useSelection } from "./selection";
 import { showMember } from "./member";
 import { publishPlayhead, travel } from "./playhead";
 
@@ -64,6 +65,9 @@ export function setFrame(index: number, runtime: Runtime = onlyRuntime()): void 
   // without the cursor leaves the list pointing at the frame before.
   useSelection.of(runtime).getState().setCursor(wanted);
   showMember(wanted, runtime);
+  // Playing and a hand on the rail say themselves where the head stands between two members.
+  const { playing, seeking } = usePlayback.of(runtime).getState();
+  if (!playing && !seeking) publishPlayhead(wanted, runtime);
 }
 
 /**
@@ -92,8 +96,12 @@ export function advanceFrames(steps: number, runtime: Runtime = onlyRuntime()): 
   if (framesInScene(runtime)) return usePlayback.of(runtime).getState().advance(steps);
   const count = frameCount(runtime);
   if (count < 2) return 0;
-  const at = useSelection.of(runtime).getState().cursor;
-  setFrame((((at + steps) % count) + count) % count, runtime);
+  const { cursor: at, loading } = useSelection.of(runtime).getState();
+  // A frame still on its way is waited for: asked past it, a run slower to arrive than to play would never show one.
+  if (loading !== null) return 0;
+  const to = (((at + steps) % count) + count) % count;
+  if (!layerWait(runtime).has(to, false)) return 0;
+  setFrame(to, runtime);
   return steps;
 }
 
@@ -131,7 +139,22 @@ export function usePlayhead(): { index: number; count: number } {
 }
 
 /**
- * Whether one row is the frame on screen, without subscribing every row to the
+ * Whether the list's rows are members the playhead does not walk: a set whose members are runs of their own, where the
+ * playhead, its arrows and its rail move inside the member that is open and a row opens a member.
+ */
+export function rowsAreMembers(runtime: Runtime = onlyRuntime()): boolean {
+  return framesInScene(runtime) && hasSelection(runtime) && memberNamed(0, runtime) !== null;
+}
+
+/** Put row `index` of the list on screen: the member it names, or the frame. */
+export function openRow(index: number, runtime: Runtime = onlyRuntime()): void {
+  if (!rowsAreMembers(runtime)) return setFrame(index, runtime);
+  useSelection.of(runtime).getState().setCursor(index);
+  showMember(index, runtime);
+}
+
+/**
+ * Whether one row is the frame on screen, or the member that is open, without subscribing every row to the
  * numeric cursor. The boolean selectors change for only the row being left and
  * the row being entered; a long open list therefore does not re-render every
  * member on every playback tick just to discover that almost all stayed false.
@@ -140,7 +163,7 @@ export function useFrameSelected(index: number): boolean {
   const runtime = useRuntime();
   const inside = usePlayback((state) => state.index === index);
   const cursor = useSelection((state) => state.cursor === index);
-  return framesInScene(runtime) ? inside : cursor;
+  return framesInScene(runtime) && !rowsAreMembers(runtime) ? inside : cursor;
 }
 
 /**

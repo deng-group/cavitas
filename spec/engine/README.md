@@ -10,7 +10,7 @@
 
 ## Behaviour
 
-The engine lives under `web/src/engine/` and is exported by `@cavitas/studio`.
+The engine lives under `web/src/engine/` and is exported by `cavitas`.
 Cavity ships built in and is always present. It uses the public API that an
 outside feature uses. Runtime, renderer objects and private stores stay private.
 
@@ -35,6 +35,16 @@ a cavity module. This includes type imports, re-exports and dynamic imports.
 CI treats the rule as an error. The same dependency rule is added to
 `tests/test_component_boundaries.py`; its present Python checks remain.
 The new check must inspect the JavaScript boundary, not merely Python imports.
+
+**Features are kept apart the same way, on both sides.** No file outside
+`web/src/features/` imports a feature cavitas comes with, but
+`web/src/features/index.ts`, which names them. Such a feature imports its own
+files, packages, `web/src/feature/public.ts`, which outside features get from
+`cavitas`, and `web/src/feature/ui.ts`, which is `api.ui`: its private
+imports are none. Outside the features no code
+names cavities, except where it reads the names a saved scene, Python and an
+agent use; the lint lists those files with how many of their lines do, and the
+numbers may fall and never rise.
 
 The boundary is about dependencies, not filenames alone. A generic name must
 not hide an import of cavity search, tracking policy or settings.
@@ -67,7 +77,7 @@ checks for moving otherwise unchanged machinery.
 
 Accepted. The shared smoother, chronological correspondence service, tracked
 marker timelines and retained placement, element text planner, colour maps and
-legend bars and categorical keys now live in the engine and are exported by `@cavitas/studio`.
+legend bars and categorical keys now live in the engine and are exported by `cavitas`.
 Cavity supplies its scientific policy, document conversion and presentation
 choices through those same services. The extraction preserves the original picture in its own commit. A separate
 change crossfades every parent and child at splits and merges, using fresh
@@ -75,7 +85,7 @@ identities independently of visible names.
 
 The public exports in this step are preparation and drawing services. They do
 not freeze the deferred serializable layer payload, patches, resource encoding,
-windows or channel precedence, and do not add `handle.layers` yet. Workers and
+windows or channel precedence; `handle.layers` came with the layer contract (`layers.md`). Workers and
 extensions remain later work. Field surfaces keep the WebGPU march and the
 WebGL fallback. Plain CPU references in TypeScript and numpy define the common
 six-tetrahedron export geometry with shared independent vectors. Density now uses
@@ -100,16 +110,15 @@ component suite. Neither check's cavity-module definition is narrowed.
   `marker-follower.ts`, `marker-transitions.ts`, `marker-copies.ts`, `marker-arrival.ts`,
   `marker-smoothing.ts`, `marker-types.ts`, `labels.ts`, `colormaps.ts` and
   `legend.ts`. The smoother remains in `smoother.ts`.
-- Feature adapters: `web/src/viewer/cavity-band.ts`, `gl/cavity-layer.ts`,
-  `cavity-text.ts`, `cavity-paint.ts`, `legend/cavities.ts` and
-  `web/src/state/cavity-track.ts`. Python search, overlap and event persistence
+- What a feature draws through: `scene-layers.ts` and `mark-moves.ts` beside them,
+  `web/src/viewer/mark-band.ts`, `marks.ts`, `mark-text.ts`, `region-volume.ts`,
+  and `gl/marker-layer.ts` under `web/src/viewer/`. Python search, overlap and event persistence
   remain in `cavitas/studio/cavity_track.py` and `cavitas/cavity/tracking.py`.
 - Public exports: `web/src/index.ts`, `web/src/library/types.ts` and
   `web/scripts/build-packages.mjs`.
 - Feature-owned code: `cavitas/cavity/`,
-  `cavitas/studio/document_cavities.py`, `web/src/state/cavities.ts`,
-  `web/src/settings/schema-cavities.ts`, and the Cavity panels under
-  `web/src/panels/`.
+  `cavitas/studio/document_cavities.py`, and `web/src/features/cavity/`. Its
+  settings stay in the viewer's schema, `web/src/settings/schema-cavities.ts`.
 - Target: `web/src/engine/`. Boundary checks extend
   `tests/test_component_boundaries.py` and the web lint/CI entry points.
 - Boundary lint: `web/scripts/engine-boundary.mjs` (`pnpm lint:engine`) and
@@ -121,6 +130,9 @@ component suite. Neither check's cavity-module definition is narrowed.
   modules from an engine fixture; accept the reverse feature-to-engine edge.
   Enforced by `web/scripts/engine-boundary.mjs` and
   `tests/test_component_boundaries.py::test_the_engine_never_imports_a_cavity_module`.
+- Required: a feature's import of anything private, an import of a feature from
+  elsewhere, and a new line outside the features that names cavities are refused
+  by `web/scripts/engine-boundary.mjs`.
 - Required: unchanged fixed-scene captures after extraction; no added frame
   cost on the million-atom path, including when no feature layer is active.
 - Existing baselines: `web/scripts/gpu-parity.mjs`,

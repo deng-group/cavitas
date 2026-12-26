@@ -42,16 +42,16 @@ export const wantsWebGpu = (): boolean => askedBackend() === "webgpu" || (askedB
 /**
  * Whether WebGL's canvas is multisampled. Not where WebGPU will draw the frames (`navigator.gpu` there, not a pane of a
  * page's canvas): WebGL then lays frames and draws only a fallback or an export, and its 4x canvas held about 100 MB of
- * the card at 2160 x 1290 (`spec/rendering/md60.md`, 2026-11-29). `window.__CAVITAS_WEBGL_MSAA__ = true` keeps it.
+ * the card at 2160 x 1290 (`spec/rendering/md60.md`, 2026-11-29); what WebGL does draw is multisampled in a target (`gl/target-copy.ts`). `window.__CAVITAS_WEBGL_MSAA__ = true` keeps it.
  */
 export const webGlMultisampled = (onPage: boolean): boolean =>
   htmlBoot("__CAVITAS_WEBGL_MSAA__") === true || onPage || !wantsWebGpu() || !browserGpu();
 
 /**
- * Why a lone viewer cannot draw a points scene (`viewer/points/`), or null where it can: under `auto` such a scene
+ * Why a viewer cannot draw a points scene (`viewer/points/`), or null where it can: under `auto` such a scene
  * alone asks for a WebGPU device.
  */
 export const pointsRefusalOf = (onPage: boolean): string | null =>
-  onPage ? "a split pane on its page's canvas"
+  onPage ? "a viewer on a canvas its page shares"
     : askedBackend() === "webgl" ? "__CAVITAS_RENDERER__ is webgl"
       : !browserGpu() ? "no WebGPU in this browser" : null;

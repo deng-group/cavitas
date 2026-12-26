@@ -297,3 +297,42 @@ export function mix(color: string, toward: string, amount: number): string {
 
 /** What a tag that is not being drawn is filled with, dark enough to carry white. */
 export const TAG_ABSENT = "#767676";
+
+const soft = (property: string, share: number, into: string) => `color-mix(in srgb, var(${property}) ${share}%, ${into})`;
+
+/**
+ * The chrome's variables as they are written on a viewer: each token a host may set through one of its five properties
+ * (`--cavitas-ink`, `--cavitas-panel`, `--cavitas-line`, `--cavitas-font`, `--cavitas-radius`) reads that property
+ * first and falls back to the value worked out from the background. A token softer than its property is mixed from it
+ * in a variable of its own, which holds nothing while the property is unset, so the fallback stands there too.
+ */
+export function hostedChrome({ variables, appearance }: AdaptiveChrome): Record<string, string> {
+  const derived: Record<string, string> = variables;
+  const written: Record<string, string> = { ...variables };
+  const over = (token: string, property: string, share?: number, into = "transparent") => {
+    let source = property;
+    if (share !== undefined) {
+      source = token.replace(/^--(color-)?/, "--host-");
+      written[source] = soft(property, share, into);
+    }
+    written[token] = `var(${source}, ${derived[token]})`;
+  };
+  for (const token of ["--color-ink", "--color-ink-strong", "--color-ink-strong-hover", "--color-focus"]) over(token, "--cavitas-ink");
+  over("--color-ink-muted", "--cavitas-ink", 78);
+  over("--color-ink-faint", "--cavitas-ink", 68);
+  for (const token of ["--color-surface", "--panel-fill", "--glass-fill"]) over(token, "--cavitas-panel");
+  over("--color-raised", "--cavitas-panel", appearance === "dark" ? 88 : 28, "#ffffff");
+  over("--color-ash", "--cavitas-panel", appearance === "dark" ? 88 : 94, "var(--color-ink)");
+  over("--color-sunken", "--cavitas-panel", appearance === "dark" ? 93 : 94, "var(--color-ink)");
+  over("--color-line", "--cavitas-line");
+  over("--color-line-soft", "--cavitas-line", 60);
+  for (const token of ["--color-line-strong", "--glass-edge"]) over(token, "--cavitas-line");
+  for (const [size, px] of Object.entries({ xl: 24, lg: 12, md: 8, sm: 6, xs: 4 })) written[`--radius-${size}`] = `calc(var(--cavitas-radius, 24px) * ${px / 24})`;
+  return written;
+}
+
+/**
+ * The colour a mark or a region is drawn in: a colour given or picked by hand goes through the scene's one Colour control,
+ * as the atoms' do, or a greyed scene would keep its marks in full colour.
+ */
+export const drawnColor = (color: string, { saturation }: { saturation: number }): string => muted(color, saturation);

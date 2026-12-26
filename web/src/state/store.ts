@@ -1,3 +1,4 @@
+import { drawnByFeature } from "../lib/feature-id";
 import type { Opening, PanelPlace, SceneState } from "./store-types";
 export type { Opening, TabKey, PanelPlace, SceneState } from "./store-types";
 import { createStore } from "zustand/vanilla";
@@ -22,16 +23,21 @@ import { timeOpening } from "../lib/open-timing";
  * address for every notebook, so what that address remembers is whatever a
  * page last left there, and a white notebook opened a dark window.
  */
+/** Settings of features that this browser remembers, which nobody asked for by name in this scene. */
+export const recalledSettings = new WeakSet<object>();
+
 const openingOf = paneSlot((runtime): Opening => {
   // A run opens on its member, and the view's layers, described across the whole run, come with it.
   const member = openingMember(runtime), scene = readDocument(runtime);
-  const wire = !member ? scene : member.layers || !scene.layers ? member : { ...member, layers: scene.layers };
+  const wire = !member ? scene : member.layers || !scene.layers ? member : { ...member, layers: scene.layers, layerSource: scene.layerSource };
   const document = timeOpening(wire, "decode", () => decodeDocument(wire));
   const pane = paneBootstrap(runtime);
   const transient = bootValue(runtime, "__CAVITAS_LIBRARY__") || pane?.linked;
   const sceneKey = transient ? "" : timeOpening(document, "identity", () => sceneIdentity(document));
   const remembered = transient ? NOTHING_REMEMBERED : recallFor(sceneKey);
-  if (!document.layers && remembered.snapshot?.layers) document.layers = structuredClone(remembered.snapshot.layers);
+  const layers = Object.entries(remembered.snapshot?.layers ?? {}).filter(([id]) => !drawnByFeature(id));
+  if (!document.layers && layers.length) document.layers = structuredClone(Object.fromEntries(layers));
+  if (!document.featureSettings && remembered.snapshot?.featureSettings) recalledSettings.add(document.featureSettings = remembered.snapshot.featureSettings);
   const linked = pane ? (pane.linked ? paneOpening(pane.index)?.scene : undefined) : (bootValue(runtime, "__CAVITAS_LIBRARY__") ? undefined : viewerOpening()?.scene);
   return { document, sceneKey, remembered, camera: openingFrame(remembered.snapshot?.camera, runtime), linked };
 });
@@ -43,7 +49,7 @@ export function sceneKeyOf(runtime: Runtime = onlyRuntime()): string {
 
 /** Every place the panel can stand: its home screen, a tile on it, or a page under Settings. */
 export const PANEL_PLACES: readonly PanelPlace[] = ["home", "cavities", "structure", "selection", "summary", "properties", "scene", "interaction", "export", "cache", "cloud",
-  "settings", "preferences", "widgets"];
+  "settings", "preferences", "features", "widgets"];
 
 /**
  * Where the panel opens: the place the scene names (`View(panel_place=...)`), else the one it was last left at, else
@@ -327,7 +333,8 @@ export const useScene = paneStore((runtime) => {
   setDocument: (arriving) =>
     set((state) => {
       const decoded = decodeDocument(arriving);
-      const next = decoded.layers || !state.document.layers ? decoded : { ...decoded, layers: state.document.layers };
+      const { layers = state.document.layers, featureSettings = state.document.featureSettings } = decoded;
+      const next = layers === decoded.layers && featureSettings === decoded.featureSettings ? decoded : { ...decoded, ...(layers && { layers }), ...(featureSettings && { featureSettings }) };
       return {
         document: regroup(next, documentRung(next)).document,
         base: next,
@@ -339,12 +346,6 @@ export const useScene = paneStore((runtime) => {
         focus: null,
         title: next.title || state.title,
       };
-    }),
-  adoptTrack: (track) =>
-    set((state) => {
-      const withTrack = (scene: SceneDocument): SceneDocument =>
-        scene.frames ? { ...scene, frames: { ...scene.frames, cavityTrack: track ?? undefined } } : scene;
-      return { document: withTrack(state.document), base: withTrack(state.base) };
     }),
   // The cavities are the ones already found; only the partition over them moves,
   // and with it every name. What is filed under a name moves with it rather than
@@ -381,14 +382,6 @@ export const useScene = paneStore((runtime) => {
         [label]: { ...state.cavityOverrides[label], ...values },
       },
     })),
-  setOverrides: (labels, values) =>
-    set((state) => {
-      const cavityOverrides = { ...state.cavityOverrides };
-      for (const label of labels) {
-        cavityOverrides[label] = { ...cavityOverrides[label], ...values };
-      }
-      return { cavityOverrides };
-    }),
   clearOverride: (label) =>
     set((state) => {
       const { [label]: _dropped, ...rest } = state.cavityOverrides;
@@ -414,7 +407,7 @@ export const useScene = paneStore((runtime) => {
         framePoses: withPose(state.framePoses, label, null, Object.keys(state.framePoses).map(Number)),
       };
     }),
-  openCavity: (label) => set((state) => ({ ...leftBox(state), focus: label, cutPage: false })),
+  openItem: (label) => set((state) => ({ ...leftBox(state), focus: label, cutPage: false })),
   openBox: () => set({ boxPage: true, cutPage: false, focus: null, tab: "structure" }),
   leaveBox: () => set(leftBox),
   editWidgets: (strip) => set((state) => state.widgetEdit ? {} : {
@@ -435,7 +428,7 @@ export const useScene = paneStore((runtime) => {
     };
   }),
   leaveCut: () => set({ cutPage: false, cutDraft: null }),
-  leaveCavity: () => set({ focus: null }),
+  closeItem: () => set({ focus: null }),
   setFileName: (name) => set({ fileName: name }),
   resetSettings: () =>
     set((state) => ({

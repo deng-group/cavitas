@@ -1,5 +1,6 @@
 import { Color, WebGLRenderer, type WebGLRenderTarget, type Camera, type Object3D, type Scene } from "three";
 import { captureTarget, pictureOf, snapshotOf } from "./shared-picture";
+import { stitched, tileViewport } from "./tiles";
 import { bandGlassFor } from "./band-glass";
 export { snapshotOf } from "./shared-picture";
 import { budgetFor, quadPrice, type Budget } from "./budget";
@@ -116,12 +117,16 @@ export interface SharedPane {
   refine(quads: number): void;
   /** Whatever was being refined is out of date. */
   cancelRefine(): void;
-  /** The pane as it stands, drawn exactly and read back, as PNG. */
   /**
-   * `drawExact`, when given, is the pane's own exact draw: it renders into the picture's target rather than the
-   * page's canvas, so the picture costs one draw, not that draw and another into the target.
+   * The pane as it stands, drawn exactly and read back. `drawExact`, when given, is the pane's own exact draw: it
+   * renders into the picture's target rather than the page's canvas, so the picture costs one draw, not two.
    */
   snapshot(ground: Ground, drawExact?: () => void): Promise<HTMLCanvasElement>;
+  /**
+   * The pane at `across` by `down` pixels, whatever its rectangle: `drawExact` once a tile of at most `tileSize` a side,
+   * into a target of its own, so neither the page's canvas nor the pane's element changes size.
+   */
+  tiledPicture(ground: Ground, across: number, down: number, tileSize: number, drawExact: () => void): HTMLCanvasElement;
   /**
    * The pane's camera moved; a notebook pane tells its page, which places the
    * pane's copy from it. Given as a way to read it, since reading the band
@@ -309,8 +314,23 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
       };
       let refineQuads = 1;
       let refineGround: Ground = { color: "#000000", alpha: 0 };
-      /** The picture's target while its one exact draw is made. */
+      /** The picture's target while its exact draws are made. */
       let capturing: WebGLRenderTarget | null = null;
+      /** `work` with the pane's draws going into a target of `extent` pixels, the page's canvas and clear colour left as they were. */
+      const captured = <T>(extent: { width: number; height: number }, work: (target: WebGLRenderTarget) => T): T => {
+        const target = captureTarget(extent);
+        const clearColor = renderer.getClearColor(new Color());
+        const clearAlpha = renderer.getClearAlpha();
+        capturing = target;
+        try {
+          return work(target);
+        } finally {
+          capturing = null;
+          renderer.setRenderTarget(null);
+          renderer.setClearColor(clearColor, clearAlpha);
+          target.dispose();
+        }
+      };
       const refiner = refinerFor(renderer, source.scene, source.camera, source.details, () => refineQuads, {
         size, ground: () => refineGround,
         present: (copied, onto) => shared.render(copied, onto, { color: "#000000", alpha: 0 }),
@@ -322,7 +342,7 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
         above: () => (capturing ? 0 : Math.max(0, Math.min(entry.rect?.above ?? 0, top))),
         render(scene, camera, ground, above = 0) {
           if (capturing) {
-            // The picture's one exact draw: into its own target, whole, nothing presented and no budget spent.
+            // A picture's exact draw: into its own target, whole, nothing presented and no budget spent.
             renderer.setRenderTarget(capturing);
             renderer.setClearColor(ground.color, ground.alpha);
             renderer.clear(true, true, true);
@@ -390,19 +410,19 @@ export function sharedCanvasFor(host: HTMLElement, presented = false): SharedCan
         },
         snapshot(ground, drawExact) {
           if (!drawExact) return Promise.resolve(snapshotOf(renderer, source.scene, source.camera(), ground, size()));
-          const target = captureTarget(size());
-          const clearColor = renderer.getClearColor(new Color());
-          const clearAlpha = renderer.getClearAlpha();
-          capturing = target;
-          try {
+          return Promise.resolve(captured(size(), (target) => {
             drawExact();
-            return Promise.resolve(pictureOf(renderer, target, ground, size()));
-          } finally {
-            capturing = null;
-            renderer.setRenderTarget(null);
-            renderer.setClearColor(clearColor, clearAlpha);
-            target.dispose();
-          }
+            return pictureOf(renderer, target, ground, size());
+          }));
+        },
+        tiledPicture(ground, across, down, tileSize, drawExact) {
+          if (renderer.getContext().isContextLost()) throw new Error("a tiled still needs a live WebGL context");
+          return captured({ width: Math.min(tileSize, across), height: Math.min(tileSize, down) }, (target) =>
+            stitched(across, down, tileSize, (tile, painter) => {
+              target.viewport.set(...tileViewport(tile, across, down));
+              drawExact();
+              painter.drawImage(pictureOf(renderer, target, ground, tile), tile.left, tile.top);
+            }));
         },
         dispose() {
           const rect = entry.rect;

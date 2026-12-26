@@ -1,14 +1,14 @@
 /**
- * The structure stays where its opening fit put it.
+ * The structure stands centred beside whatever surfaces are open, and the camera stays where the opening fit put it.
  *
  * The canvas is full-bleed and the panel and the list float over it, so the
  * middle of the picture is not the middle of the canvas: it is the middle of
  * the band between whatever surfaces are standing on it. A scene is fitted to
- * that band once, when it is built. After that the surfaces are overlays: they
- * can open and close without rewriting the camera under them.
+ * that band once, when it is built. After that a surface opening or closing
+ * moves the picture, not the camera (`spec/rendering/beside-panel.md`).
  *
- * This checks both halves: the opening fit respects the open panel, and later
- * panel toggles leave the drawn pixels and the camera's own numbers alone.
+ * This checks both halves: the picture is centred on the band with the panel
+ * open, closed and open again, and the camera's own numbers never move.
  *
  * Usage: node scripts/framing.test.mjs [page.html]
  */
@@ -89,30 +89,19 @@ const centred = async (what) => {
 };
 
 await centred("a scene opens centred on the band beside the panel");
-const openingPosition = await drawn();
-
 await home(page);
 await page.locator('nav[aria-label="Panel sections"] button:has-text("Scene")').click();
 await page.waitForTimeout(200);
 const before = await camera();
 
-const stayed = async (what) => {
-  const at = await drawn();
-  check(
-    what,
-    at !== null && openingPosition !== null && Math.abs(at - openingPosition) < TOLERANCE,
-    `drawn ${at?.toFixed(0)} against opening ${openingPosition?.toFixed(0)}`,
-  );
-};
-
-// `p` is the panel. It floats over the picture rather than laying it out again.
+// `p` is the panel.
 await page.keyboard.press("p");
 await page.waitForTimeout(700);
-await stayed("closing the panel leaves the picture where it opened");
+await centred("closing the panel centres the picture on what it leaves");
 
 await page.keyboard.press("p");
 await page.waitForTimeout(700);
-await stayed("opening the panel again leaves the picture where it opened");
+await centred("opening the panel again centres the picture beside it");
 
 check(
   "and the camera's own numbers did not move",

@@ -32,7 +32,9 @@ case, and is why it can be on by default.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import numpy as np
@@ -210,5 +212,26 @@ def check_perceived_bonds(
         + " "
         + remedy
     )
-    warnings.warn(message, BondingWarning, stacklevel=3)
+    held = _held.get()
+    if held is None:
+        warnings.warn(message, BondingWarning, stacklevel=3)
+    else:
+        held.append(message)
     return message
+
+
+_held: ContextVar[list[str] | None] = ContextVar("held", default=None)
+
+
+@contextmanager
+def once_for(count: int) -> Iterator[None]:
+    """Say what is found in the ``count`` structures drawn meanwhile once, by the first it is found in."""
+    held: list[str] = []
+    token = _held.set(held)
+    try:
+        yield
+    finally:
+        _held.reset(token)
+        if held:
+            more = f" The same goes for {len(held) - 1} more of the {count} structures, in numbers of their own." if len(held) > 1 else ""
+            warnings.warn(held[0] + more, BondingWarning, stacklevel=4)

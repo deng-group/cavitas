@@ -99,7 +99,7 @@
   last did; Settings has an off switch. An agent never changes a saved setting it did not send.
 - **The manual is built in.** A skill, `cavitas`, ships in the app: the workflow written by hand and every
   method listed from the schema. `cavitas manual` prints it; `cavitas skill install` puts it where Claude
-  Code or other agents read skills; Help → Agent Manual opens it in a tab. A test fails when a method is not in
+  Code or other agents read skills, with `build-a-feature.md` and `feature-reference.md` from `docs/` beside it; Help → Agent Manual opens it in a tab. A test fails when a method is not in
   the manual.
 
 ## Never

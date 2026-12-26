@@ -6,9 +6,10 @@
  */
 
 import { check } from "./harness";
-import { colorBar, defaultTitle, tickTexts, ticksOf, type CavityLegendEntry } from "../src/viewer/legend/cavities";
+import { tickTexts } from "../src/engine/legend";
+import { colorBar, defaultTitle, ticksOf, type CavityLegendEntry } from "../src/features/cavity/legend";
 import { boxed, stack, wrap, wrapWidths, type Block, type Pen } from "../src/viewer/legend/blocks";
-import type { PaintScale } from "../src/viewer/cavity-paint";
+import type { PaintScale } from "../src/features/cavity/paint";
 
 const pen: Pen = {
   ink: "#1f1e1c",

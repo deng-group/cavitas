@@ -193,6 +193,7 @@ class LinkSession:
         on_item: Callable[[bytes], dict[str, Any]] | None = None,
         on_search: Callable[[bytes], dict[str, Any]] | None = None,
         on_agent: Callable[[bytes], dict[str, Any]] | None = None,
+        on_compute: Callable[[bytes], dict[str, Any]] | None = None,
         on_device: Callable[[bytes], dict[str, Any]] | None = None,
         data: Callable[[], dict[str, Any] | None] | None = None,
     ) -> None:
@@ -212,6 +213,7 @@ class LinkSession:
             "item": on_item,
             "search": on_search,
             "agent": on_agent,
+            "compute": on_compute,
             "device": on_device,
         }
         self._hub: "LinkHub | None" = None

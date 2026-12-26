@@ -6,7 +6,7 @@ export interface RegionFrame {
   colors: (string | null)[];
   /** Per region number (from 1), its opacity; a hidden region is null in `colors`. */
   opacities?: number[];
-  /** Per region number (from 1), the cavity it is, so a region on one frame of a step and not the other fades. */
+  /** Per region number (from 1), the mark it is, so a region on one frame of a step and not the other fades. */
   labels?: (string | null)[];
 }
 
@@ -25,7 +25,7 @@ export interface RegionVolume {
   outline?: RegionOutline | null;
   /**
    * The regions turned inside out, in this colour: the cell is drawn solid wherever no drawn region is, so each region
-   * is an empty channel through it (the cavities' "channels" mode). Undefined draws the regions themselves.
+   * is an empty channel through it (the marks' "channels" mode). Undefined draws the regions themselves.
    */
   inverse?: { color: string; opacity: number };
   /** Two frames mixed straight, without the curve's smoothing through time, so a step lands exactly on the second. */

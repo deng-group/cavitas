@@ -54,7 +54,7 @@ open ../rust/target/release/bundle/macos/cavitas.app
 - **The View menu** has the same choices.
 - **The window can be small.** It shrinks to 360×280 points, enough to keep it beside another app. Below 640 points wide, a pane's panel opens over the whole pane rather than beside the picture. Under 480×360 the window shows only the picture: the buttons hide and the tabs go blank, and the keys still work (⌘T new tab, ⌘W close, ⌘1–9 or ⌃Tab to change tab).
 - **Move to New Window** (the tab's menu, or the Window menu) moves a tab to a window of its own, at its camera, settings and frame. The file is not read again.
-- **Find cavities on a run** searches the frame on screen, then every other frame in the background, all at once on every core, in the same Python, and links each cavity from frame to frame: the spheres and regions then move smoothly while the run plays, a split divides and a closing fades over one step, and the loading ring says `Cavities: k of n frames searched`. A frame not searched yet holds the last searched frame's cavities. The run opens with periodic context on, a run whose cell changes included; a single structure has none.
+- **Find cavities on a run** searches the frame on screen, then every other frame in the background, all at once on every core, in the same Python, and links each cavity from frame to frame: the spheres and regions then move smoothly while the run plays, a split divides and a closing fades over one step, and the loading ring says `Cavities: k of n frames searched`. A frame not searched yet shows the last searched frame's cavities, moved with the atoms around them (they stand still in a run whose cell changes). The run opens with periodic context on, a run whose cell changes included; a single structure has none.
 - **A run whose cell changes** (an NPT run, say) is a scene per frame, and it plays from the left panel like any other run: each frame is read from the session as the playhead reaches it, and the atoms slide from one frame to the next. `cavitas set --pane p0 --frame 2` steps it the same way. Find cavities searches the frame on screen and then follows the run as above, each frame in its own cell, so its spheres and regions move smoothly from frame to frame.
 
 ## Notebook views open in the app
@@ -119,13 +119,8 @@ echo ~/venvs/cavitas/bin/python > ~/.config/cavitas/python   # your Python with 
 ```
 
 The app starts that Python as it launches and keeps it running with the search loaded, so Find cavities answers
-without waiting for Python to start. The same search from a terminal, which prints the fields the app lays over its
-scene:
-
-```bash
-python -m cavitas.studio.app_search tests/data/Al_0co2_empty.cif   # {"ok":true,"fields":{"cavities":[...8 entries]...}}
-echo '{"path": "tests/data/Al_0co2_empty.cif"}' | python -m cavitas.studio.app_search --serve   # {"ready":true}, then the same line
-```
+without waiting for Python to start. The app hands it the coordinates;
+closing the tab stops a search that is still running.
 
 A small framework takes a few seconds; a large one (tens of thousands of atoms and more) takes minutes, on one core.
 Following a run's cavities through its frames, and **Auto search**'s tracks, stay with a notebook session.

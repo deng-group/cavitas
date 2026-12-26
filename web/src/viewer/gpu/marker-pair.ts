@@ -1,5 +1,5 @@
 /**
- * A repeated cavity marker's hairline border and its fill drawn as one quad (`spec/rendering/webgpu.md`, "Marker
+ * A repeated mark marker's hairline border and its fill drawn as one quad (`spec/rendering/webgpu.md`, "Marker
  * pairs"). A large repeat draws its markers' borders as one mesh and their fills as another, each a quad a marker at
  * the marker's centre plane; the border is a line at the silhouette, so most of its quad shades nothing. Here a pair of
  * those meshes, whose rows place the same markers in the same order, is drawn once at the fill's place in the order:

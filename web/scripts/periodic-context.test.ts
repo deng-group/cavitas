@@ -132,7 +132,7 @@ describe("fixed periodic context", () => {
     const d = document();
     const { groups } = drawnGroups(d, settings);
     expect(groups.reduce((n, g) => n + bondRows(g, d, settings).length, 0)).toBe(2);
-    const shapes = contextPrimitives(d, settings, d.sites.map(s => s.cartesian), {});
+    const shapes = contextPrimitives(d, settings, d.sites.map(s => s.cartesian), []);
     expect(shapes.filter(s => !s.end)).toHaveLength(4);
   });
   it("consumes Python correspondence for forward and reverse translation over 1.5 Å", () => {

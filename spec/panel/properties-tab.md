@@ -41,6 +41,8 @@ it is the one exception.
   and `frms` (RMS of the atomic force norms) before they reach the page.
 - Series offered: energy, fmax, frms, pressure — only those present.
   Energy is plotted from the first frame's by default (`propertyRelative`).
+- The line above every plot names its y axis and unit, for a layer's chart as
+  for these series (`panels/Quantity.tsx`).
 - The curve is Fritsch–Carlson monotone unless slopes are given; it never shows
   a barrier or dip no frame measured. It is always the spline: there is no
   Smooth toggle *(user, 2026-09-30: "hide this button and make it default

@@ -133,10 +133,10 @@ export function retire(layer: { dispose(): void } | null): void {
   requestAnimationFrame(() => requestAnimationFrame(() => layer.dispose()));
 }
 export const placedAt = new WeakMap<SceneDocument, { frame: number; document: SceneDocument }>();
-/** Whether a moved box crops a sequence frame by frame: periodic context off. With it on, the whole run is laid out once (`sequenceFrames`). */
+/** Whether a moved box crops a sequence frame by frame: periodic context off. With it on, the whole run is laid out once (`sequenceFrames`); a chain is never cropped (`siteHomes`). */
 export function cropsEachFrame(settings: Settings, runtime: Runtime): boolean {
   const frames = sceneFrames(runtime);
-  return !settings.showPeriodicContext && Boolean(frames && frames.count > 1);
+  return !settings.showPeriodicContext && !useScene.of(runtime).getState().document.residues && Boolean(frames && frames.count > 1);
 }
 /**
  * The document a moved box places its atoms by: with periodic context off, a
@@ -154,7 +154,6 @@ export function placedDocument(document: SceneDocument, settings: Settings, runt
   placedAt.set(document, { frame, document: placed });
   return placed;
 }
-export const framesOfRun = new WeakMap<SceneDocument, Vec3[][]>();
 /**
  * How many coordinates periodic context reads to lay a run out whole. Past it
  * the run is drawn from its reference crop alone: every frame of the scale
@@ -165,15 +164,19 @@ export const LAYOUT_BUDGET = 20_000_000;
 /**
  * Every frame's coordinates, for periodic context to lay a moved box's run out
  * once: each frame cropped, and every image any frame shows drawn throughout.
+ * One frame is read at a time, into the same points, and none is kept. A
+ * fetched run has none here: it is laid out from the box its kernel says each
+ * atom travels in.
  */
-export function sequenceFrames(document: SceneDocument, settings: Settings, runtime: Runtime): Vec3[][] | undefined {
+export function sequenceFrames(settings: Settings, runtime: Runtime): Iterable<readonly Vec3[]> | undefined {
   const frames = sceneFrames(runtime);
-  if (!settings.showPeriodicContext || !frames || frames.count < 2 || frames.count * frames.sites > LAYOUT_BUDGET) return undefined;
-  const known = framesOfRun.get(document);
-  if (known) return known;
-  const all = Array.from({ length: frames.count }, (_, index) => frameCoordinates(index, undefined, runtime));
-  framesOfRun.set(document, all);
-  return all;
+  if (!settings.showPeriodicContext || !frames || frames.stream || frames.count < 2 || frames.count * frames.sites > LAYOUT_BUDGET) return undefined;
+  return {
+    *[Symbol.iterator]() {
+      let points: Vec3[] | undefined;
+      for (let index = 0; index < frames.count; index += 1) yield (points = frameCoordinates(index, points, runtime));
+    },
+  };
 }
 export function deferred<T>(initial: T): { current: T; defer(work: () => T): void } {
   let value = initial;

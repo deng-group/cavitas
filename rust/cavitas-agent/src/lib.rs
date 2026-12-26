@@ -24,6 +24,22 @@ pub mod cli;
 /// The manual an agent reads, built into the app and printed by `cavitas manual` (skill/SKILL.md).
 pub const MANUAL: &str = include_str!("../../../skill/SKILL.md");
 
+/// The skill `cavitas` as an agent's folder holds it: the manual, and the pages it sends to for writing a feature.
+const SKILL: [(&str, &str); 3] = [
+    ("SKILL.md", MANUAL),
+    ("build-a-feature.md", include_str!("../../../docs/build-a-feature.md")),
+    ("feature-reference.md", include_str!("../../../docs/feature-reference.md")),
+];
+
+/// Write the skill into `folder`, made where there is none, and answer where its manual stands.
+pub fn write_skill(folder: &Path) -> io::Result<PathBuf> {
+    std::fs::create_dir_all(folder)?;
+    for (name, text) in SKILL {
+        std::fs::write(folder.join(name), text)?;
+    }
+    Ok(folder.join("SKILL.md"))
+}
+
 /// Every message the app answers. A test fails when the manual leaves one out.
 pub const METHODS: &[&str] = &[
     "app.state", "app.present", "tab.open", "tab.close", "tab.focus", "group.split", "group.set", "app.capture",

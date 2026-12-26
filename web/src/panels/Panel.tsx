@@ -1,45 +1,30 @@
 import { SettingsSearch, SettingsSearchGlyph, SettingsMatches } from "./settings/SettingsSearch";
 import { rootElement, useRuntime } from "../state/runtime";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, LayoutGrid, Cloud, Boxes, ChartSpline, Circle, Download, Eye, HardDrive, House, Link2, Mouse, MousePointerClick, PanelRight, Settings2, SlidersHorizontal, Table2, Unlink2, X } from "lucide-react";
-import { useScene, type TabKey } from "../state/store";
+import { ArrowLeft, LayoutGrid, Cloud, HardDrive, House, Link2, Mouse, PanelRight, Puzzle, SlidersHorizontal, Unlink2, X } from "lucide-react";
+import { useScene, type PanelPlace } from "../state/store";
 import { IconButton } from "../ui/controls";
 import { Appearing } from "../ui/Appearing";
 import { Resizer } from "./Resizer";
+import { usePanelTiles, type Tile } from "./tiles";
 import { inPane } from "../shell/protocol";
 import { mark } from "../lib/timeline";
-import { CavityTab } from "./tabs/CavityTab";
-import { StructureTab } from "./tabs/StructureTab";
-import { SceneTab } from "./tabs/SceneTab";
-import { ExportTab } from "./tabs/ExportTab";
-import { PropertiesTab } from "./tabs/PropertiesTab";
-import { SelectionTab } from "./tabs/SelectionTab";
-import { SummaryTab } from "./tabs/SummaryTab";
 import { CacheTab } from "./tabs/CacheTab";
 import { CloudTab } from "./tabs/CloudTab";
 import { useCloudProvider } from "../state/cloud";
+import { useInstalled } from "../feature/installed";
+import { FeaturesTab } from "./tabs/FeaturesTab";
 import { InteractionTab } from "./tabs/InteractionTab";
 import { PreferencesTab } from "./tabs/PreferencesTab";
 import { WidgetsTab } from "./tabs/WidgetsTab";
 import { WidgetDock } from "./widgets/WidgetDock";
 import { SettingsTab, type SettingsPage } from "./tabs/SettingsTab";
-import { CavityEyeButton, CavityPage, CavityPageHeading } from "./CavityPage";
+import { useFeatures } from "../feature/registry";
 import { BoxPage, BoxPageHeading } from "./BoxPage";
 import { CutPage, CutPageHeading } from "./CutPage";
 import { BufferingBadge } from "./Buffering";
 import { EffectsBadge } from "./Effects";
 import { FrameCardButton } from "./FrameCardButton";
-
-const TABS = [
-  { key: "cavities", title: "Cavities", icon: Circle, Panel: CavityTab },
-  { key: "structure", title: "Structure", icon: Boxes, Panel: StructureTab },
-  { key: "selection", title: "Selection", icon: MousePointerClick, Panel: SelectionTab },
-  { key: "summary", title: "Summary", icon: Table2, Panel: SummaryTab },
-  { key: "properties", title: "Properties", icon: ChartSpline, Panel: PropertiesTab },
-  { key: "scene", title: "Scene", icon: Eye, Panel: SceneTab },
-  { key: "export", title: "Export", icon: Download, Panel: ExportTab },
-  { key: "settings", title: "Settings", icon: Settings2, Panel: null },
-] as const satisfies readonly { key: TabKey; title: string; icon: unknown; Panel: unknown }[];
 
 /** The pages under Settings: about the device and the panel, not the picture. Each goes back to Settings. */
 const SETTINGS_PAGES = [
@@ -47,6 +32,7 @@ const SETTINGS_PAGES = [
   { key: "interaction", title: "Interaction", about: "What a scroll, a drag and a key do", icon: Mouse, Panel: InteractionTab },
   { key: "cache", title: "Cache", about: "Frames kept on this device", icon: HardDrive, Panel: CacheTab },
   { key: "cloud", title: "Cloud", about: "Servers linked to this window and their jobs", icon: Cloud, Panel: CloudTab },
+  { key: "features", title: "Features", about: "Installed features: on, off, remove", icon: Puzzle, Panel: FeaturesTab },
   { key: "widgets", title: "Widgets", about: "Settings kept on the scene, and their sets", icon: LayoutGrid, Panel: WidgetsTab },
 ] as const satisfies readonly (SettingsPage & { Panel: unknown })[];
 
@@ -66,7 +52,7 @@ const SETTINGS_PAGES = [
  * word beside it on one line, so nothing has to be guessed from an unlabelled
  * icon, and nothing stands along the foot. Once inside, every
  * level is the same header over its own body: the level's name, then Home and
- * the panel's button at the trailing edge; a cavity's page adds the way back to
+ * the panel's button at the trailing edge; a thing's own page adds the way back to
  * its list at the leading edge. Leaving is always done from the top.
  *
  * Collapsing moves the pane off-screen on the compositor — transform only, with
@@ -83,7 +69,10 @@ export function Panel() {
   const searchGlyph = useRef<HTMLButtonElement>(null);
   const settings = useScene((state) => state.settings);
   const patch = useScene((state) => state.patch);
-  const tab = useScene((state) => state.tab);
+  const tiles = usePanelTiles();
+  const asked = useScene((state) => state.tab);
+  // The page of a feature or a layer that has gone is home again.
+  const tab = (asked === "layers" || asked.startsWith("feature:")) && !tiles.pages.some((each) => each.key === asked) ? "home" : asked;
   const setTab = useScene((state) => state.setTab);
   const paneRef = useRef<HTMLDivElement>(null);
 
@@ -91,18 +80,20 @@ export function Panel() {
   useEffect(() => mark("panel"), []);
   // The Cloud app is the host's: a window that can link provides it; a notebook or a browser page has none.
   const cloud = useCloudProvider();
-  const pages = SETTINGS_PAGES.filter((entry) => entry.key !== "cloud" || cloud !== null);
-  const tabs = TABS;
+  // And a page with nothing behind it has no features to install or remove.
+  const manages = useInstalled((state) => state.provider?.manages ?? false);
+  const pages = SETTINGS_PAGES.filter(({ key }) => (key !== "cloud" || cloud !== null) && (key !== "features" || manages));
   const page = pages.find((entry) => entry.key === tab);
   const active: { title: string; Panel: (() => ReactNode) | null } | undefined =
-    page ?? TABS.find((entry) => entry.key === tab);
-  // A page for a cavity the scene no longer has — a search dropped it, a member
+    page ?? tiles.pages.find((entry) => entry.key === tab);
+  // A page for a thing the scene no longer has — a search dropped it, a member
   // was swapped in — is no page at all, and the tab it was opened from shows.
-  const focused = useScene((state) =>
-    state.focus === null ? undefined : state.document.cavities.find((cavity) => cavity.label === state.focus),
-  );
+  const features = useFeatures((state) => state.features);
+  const name = useScene((state) => state.focus);
+  const holder = useScene((state) => features.find(({ page }) => state.focus !== null && page?.item?.holds(state.focus, state)));
+  const focused = name === null ? undefined : holder?.page?.item;
 
-  // Where the list was scrolled to when a cavity's page was opened from it, so
+  // Where the list was scrolled to when a thing's page was opened from it, so
   // coming back lands on the row just left rather than at the top. Recorded
   // only while the list is showing: the page's own scroll is its own.
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -139,6 +130,9 @@ export function Panel() {
         className={`panel-frame ${open && settings.showChrome ? "panel-frame-open" : ""}`}
         aria-hidden={!open}
       >
+        {open && settings.showChrome && (
+          <Resizer width={settings.panelWidth} onWidth={(panelWidth) => patch({ panelWidth })} target={paneRef} />
+        )}
         <div
           ref={paneRef}
           className="panel-pane glass"
@@ -148,27 +142,21 @@ export function Panel() {
             visibility: open && settings.showChrome ? "visible" : "hidden",
           }}
         >
-          <Resizer
-            width={settings.panelWidth}
-            onWidth={(panelWidth) => patch({ panelWidth })}
-            target={paneRef}
-          />
-
           {/* The scene's caption belongs on the plot, the way a figure title
               does, so it is not repeated here: this line names the level the
               panel is on, and home, where every section is named by its own
               tile, has none. */}
           <PanelHeader
             leading={
-              boxPage ? <BoxPageHeading /> : cutPage ? <CutPageHeading /> : focused ? <CavityPageHeading cavity={focused} />
+              boxPage ? <BoxPageHeading /> : cutPage ? <CutPageHeading /> : focused ? <focused.Heading name={name!} />
                 : page ? <SettingsPageHeading title={page.title} onBack={() => setTab("settings")} />
                 : <PanelTitle title={active?.title ?? ""} />
             }
             appearing={
               <>
-                {focused && (
+                {focused?.Actions && (
                   <Appearing>
-                    <CavityEyeButton cavity={focused} />
+                    <focused.Actions name={name!} />
                   </Appearing>
                 )}
                 {open && <BufferingBadge floating={false} />}
@@ -201,19 +189,19 @@ export function Panel() {
                 laying two panels of different heights over one another. Nothing
                 is animated: the panel appears and disappears with the keypress,
                 and a section arrives the moment its tab is pressed. */}
-            <div key={boxPage ? "box" : cutPage ? "cut" : focused ? `cavity:${focused.label}` : tab} className="min-w-0">
+            <div key={boxPage ? "box" : cutPage ? "cut" : focused ? `item:${name}` : tab} className="min-w-0">
               {query.trim() && !onPage ? <SettingsMatches query={query} /> : boxPage ? (
                 <div data-python="box"><BoxPage /></div>
               ) : cutPage ? (
                 <div data-python="cut"><CutPage /></div>
               ) : focused ? (
-                <div data-python="cavity-overrides"><CavityPage cavity={focused} /></div>
+                <focused.Page name={name!} />
               ) : tab === "settings" ? (
                 <SettingsTab pages={pages} onOpen={setTab} />
               ) : active?.Panel ? (
                 <active.Panel />
               ) : (
-                <Home tabs={tabs} onOpen={setTab} />
+                <Home tiles={tiles.home} onOpen={setTab} />
               )}
             </div>
           </div>
@@ -330,6 +318,7 @@ function useCornerClearance(open: boolean): void {
       const drop = over ? Math.ceil(row.bottom + CLEARANCE - ground.top - PANEL_INSET_PX) : 0;
       if (drop === said) return;
       said = drop;
+      root.toggleAttribute("data-corner-dropped", drop > 0);
       if (drop) root.style.setProperty("--corner-drop", `${drop}px`);
       else root.style.removeProperty("--corner-drop");
     };
@@ -342,6 +331,7 @@ function useCornerClearance(open: boolean): void {
     if (extras) watch.observe(extras);
     return () => {
       watch.disconnect();
+      root.removeAttribute("data-corner-dropped");
       root.style.removeProperty("--corner-drop");
     };
   }, [runtime, open]);
@@ -430,10 +420,10 @@ function PanelHeader({
 }
 
 /** The panel's sections as a home screen of tiles, each one the way in. */
-function Home({ tabs, onOpen }: { tabs: readonly (typeof TABS)[number][]; onOpen(tab: TabKey): void }) {
+function Home({ tiles, onOpen }: { tiles: readonly Tile[]; onOpen(tab: PanelPlace): void }) {
   return (
     <nav aria-label="Panel sections" className="home-grid">
-      {tabs.map((entry) => (
+      {tiles.map((entry) => (
         <button key={entry.key} type="button" onClick={() => onOpen(entry.key)} className="home-tile">
           <span className="home-icon" aria-hidden>
             <entry.icon size={18} strokeWidth={1.75} />

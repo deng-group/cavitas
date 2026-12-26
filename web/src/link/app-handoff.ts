@@ -73,6 +73,7 @@ export function handOff(link: string, wait = APP_WAIT_MS): Promise<void> {
     let timer = 0;
     const done = () => {
       clearTimeout(timer);
+      window.removeEventListener("load", offer);
       window.removeEventListener("blur", taken);
       document.removeEventListener("visibilitychange", hidden);
       card.remove();
@@ -93,7 +94,12 @@ export function handOff(link: string, wait = APP_WAIT_MS): Promise<void> {
       history.replaceState(history.state, "", url);
       done();
     });
-    timer = window.setTimeout(done, wait);
-    location.href = link;
+    // Going to another program's address ends a load still under way: neither load event fires, and the page's first requests are dropped.
+    const offer = () => {
+      timer = window.setTimeout(done, wait);
+      location.href = link;
+    };
+    if (document.readyState === "complete") offer();
+    else window.addEventListener("load", offer, { once: true });
   });
 }

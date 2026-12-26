@@ -5,6 +5,7 @@
  * light and a dark theme, with screenshots at device scale 2.
  *
  * Self-contained, like `lib-mount.test.mjs`: it writes its entry, builds it with Vite and serves it from loopback.
+ * Usage: node scripts/workspace.test.mjs [light|dark]   (both, one after the other, without one)
  * `SHOTS=<dir>` puts the screenshots there (default: a temporary folder, printed).
  */
 import { build } from "vite";
@@ -69,7 +70,7 @@ writeFileSync(join(work, "entry.ts"), `
   const docs = await (await fetch('./docs.json')).json();
   const theme = new URLSearchParams(location.search).get('theme') ?? 'light';
   const host = {
-    opened: [] as string[], closed: [] as string[], requested: 0, asked: [] as unknown[], answer: 2, seeks: [] as number[],
+    opened: [] as string[], closed: [] as string[], requested: 0, titled: '', asked: [] as unknown[], answer: 2, seeks: [] as number[],
     // A read held open by the test, as a large file's is: the tab and its sheet show while it waits.
     gate: null as null | Promise<void>, release: () => {},
     async open(path: string) {
@@ -79,7 +80,7 @@ writeFileSync(join(work, "entry.ts"), `
       if (!file) throw new Error('no such file ' + path);
       // A run whose cell changes hands over a scene a frame, as the app's session does.
       const run = file.frames ? { count: file.frames.length, scene: async (frame: number) => { host.seeks.push(frame); return structuredClone(file.frames[frame]); } } : undefined;
-      return { id: 'session:' + path, title: file.title, scene: structuredClone(file.scene), run };
+      return { id: 'session:' + path, title: file.title, scene: { ...structuredClone(file.scene), ...(host.titled ? { title: host.titled } : {}) }, run };
     },
     close(id: string) { host.closed.push(id); },
     requestOpen() { host.requested += 1; },
@@ -121,7 +122,7 @@ try {
   const url = `http://127.0.0.1:${server.address().port}/`;
   browser = await chromium.launch(gpuLaunch());
 
-  for (const theme of ["light", "dark"]) {
+  for (const theme of process.argv[2] ? [process.argv[2]] : ["light", "dark"]) {
     console.log(`-- ${theme}`);
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: theme });
     const errors = [];
@@ -132,6 +133,16 @@ try {
     const shot = (name) => page.screenshot({ path: join(shots, `${theme}-${name}.png`) });
     const state = () => page.evaluate(() => window.handle.state());
     const settle = async () => page.waitForTimeout(450);
+    /** The window at a size, its panes laid out in it: observers hear of a new size a drawn frame later, seconds in software under load. */
+    const resize = async (width, height) => {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => {
+        const shell = document.querySelector("#ws").shadowRoot.querySelector(".shell")?.getBoundingClientRect();
+        const panes = [...document.querySelector("#ws").shadowRoot.querySelectorAll(".shell-pane")].map((pane) => pane.getBoundingClientRect()).filter((box) => box.width);
+        return !panes.length || (panes.every((box) => box.right <= innerWidth + 0.5) && Math.max(...panes.map((box) => box.right)) >= shell.right - 0.5);
+      }, null, { timeout: 15_000 }).catch(() => undefined);
+      await settle();
+    };
     const tab = (pane) => page.locator(`#ws .ws-tab[data-pane="${pane}"]`);
     const paneBox = (pane) => page.locator(`#ws .shell-pane[data-pane="${pane.slice(1)}"]`).boundingBox();
 
@@ -371,7 +382,7 @@ try {
     check("a file opened again opens as a lone tab after the one showing", now.strip[1].tabs.join() === d, JSON.stringify(now.strip));
     const before0 = await page.locator("#ws .ws-stack[data-split]").boundingBox();
     await dragTo(d, { x: before0.x + 4, y: before0.y + before0.height / 2 });
-    await page.waitForTimeout(350);
+    await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector("#ws").shadowRoot.querySelector(".ws-stack[data-split]")).transform).m41 > 100, null, { timeout: 5_000 }).catch(() => {});
     const live = await page.evaluate((one) => {
       const root = document.querySelector("#ws").shadowRoot;
       const shift = (element) => new DOMMatrix(getComputedStyle(element).transform).m41;
@@ -603,8 +614,7 @@ try {
     await shot("groups");
 
     // The window's least size, 360×280 (`spec/desktop/app.md`, "The window shrinks small"): nothing spills past it.
-    await page.setViewportSize({ width: 360, height: 280 });
-    await settle();
+    await resize(360, 280);
     const small = await page.evaluate(() => {
       const root = document.querySelector("#ws").shadowRoot;
       const inside = (element) => { const box = element.getBoundingClientRect(); return box.left >= -0.5 && box.right <= 360.5 && box.top >= -0.5 && box.bottom <= 280.5; };
@@ -630,8 +640,7 @@ try {
     check("too small, the window hides its buttons and its tabs show nothing", small.buttons === 0 && small.words === 0,
       JSON.stringify({ buttons: small.buttons, words: small.words }));
     await shot("small");
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await settle();
+    await resize(1280, 800);
     const grown = await page.evaluate(() => {
       const root = document.querySelector("#ws").shadowRoot;
       const seen = (element) => element.getBoundingClientRect().width > 0;
@@ -792,8 +801,11 @@ try {
         many.plusLeft > 0 && many.plusRight <= many.width - 44, JSON.stringify(many));
       const endsAt = (left) => page.evaluate(async (scroll) => {
         const row = document.querySelector("#ws").shadowRoot.querySelector(".ws-tabs");
+        // The fade follows the row's scroll event, which a page drawing twelve tabs in software sends frames later.
+        const scrolled = new Promise((done) => { row.addEventListener("scroll", done, { once: true }); setTimeout(done, 5000); });
         row.scrollLeft = scroll === "end" ? row.scrollWidth : 0;
-        await new Promise((done) => setTimeout(done, 150));
+        await scrolled;
+        await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 50)));
         return { before: row.hasAttribute("data-before"), after: row.hasAttribute("data-after") };
       }, left);
       const atEnd = await endsAt("end");
@@ -804,6 +816,8 @@ try {
       for (const record of (await state()).tabs) await page.evaluate((one) => window.handle.close(one), record.pane);
       await settle();
       // Two lone tabs of one run, the second dragged into a split beside the first: each pane frames its run centred.
+      // Titled at length, so that a narrow pane has to cut its caption.
+      await page.evaluate(() => { window.host.titled = "Nudged elastic band of a turning formate"; });
       const left = await page.evaluate((path) => window.handle.open(path), NEB);
       const right = await page.evaluate((path) => window.handle.open(path), NEB);
       await page.waitForTimeout(1200);
@@ -815,8 +829,7 @@ try {
       await page.waitForTimeout(1500);
       await shot("split-from-lone");
       // A narrow pane's caption stays on the pane's foot, across the row and over the triad, inside the pane, on one line cut with "…".
-      await page.setViewportSize({ width: 420, height: 800 });
-      await page.waitForTimeout(800);
+      await resize(420, 800);
       const captions = await page.evaluate(() => [...document.querySelector("#ws").shadowRoot.querySelectorAll(".shell-pane[data-pane]")]
         .map((pane) => ({ pane: pane.getBoundingClientRect(), title: pane.querySelector(".scene-title"), triad: pane.querySelector(".scene-gizmo") }))
         .filter(({ title }) => title && title.getBoundingClientRect().width > 0)
@@ -831,7 +844,7 @@ try {
           };
         }));
       check("a narrow pane's caption stays on the foot, over the triad, on one line that ends in an ellipsis when cut",
-        captions.length === 2 && captions.every((caption) => caption.foot && caption.over && caption.inside && caption.ellipsis), JSON.stringify(captions));
+        captions.length === 2 && captions.every((caption) => caption.foot && caption.over && caption.inside && !caption.whole && caption.ellipsis), JSON.stringify(captions));
       await shot("narrow-captions");
       await page.setViewportSize({ width: 1280, height: 800 });
       await settle();

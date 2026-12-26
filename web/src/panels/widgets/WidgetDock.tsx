@@ -1,17 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRuntime } from "../../state/runtime";
-import { writeSetting } from "../../state/settings-write";
 import { useScene } from "../../state/store";
 import { useSelection } from "../../state/selection";
-import { SETTINGS_REGISTRY, type SettingDefinition } from "../../settings/registry";
-import type { Settings } from "../../settings/schema";
 import { activeSet } from "../../settings/widget-sets";
-import { SettingRow } from "../settings/SettingRow";
-import { capsuleWidth, WidgetCapsule } from "./WidgetCapsule";
+import { capsuleWidth, WidgetCapsule, WidgetRow } from "./WidgetCapsule";
+import { useWidgetSettings, type WidgetSetting } from "./widget-settings";
 import { useWidgetEditing } from "./editing";
 import { useSceneGrid } from "./useSceneGrid";
 import { cellBox, placeWidgets } from "./widget-grid";
-import { drawnWidgets, widgetForm } from "./widget-form";
 import { WidgetEditor } from "./WidgetEditor";
 
 const CARD_WIDTH = 300;
@@ -23,18 +18,15 @@ const CARD_WIDTH = 300;
  * widget does. While editing, the editor stands in the dock's place.
  */
 export function WidgetDock({ onFind }: { onFind(label: string): void }) {
-  const runtime = useRuntime();
   const settings = useScene((state) => state.settings);
   const { editing, start } = useWidgetEditing();
   const set = activeSet(settings.widgets);
-  const widgets = useMemo(() => {
-    const drawn = drawnWidgets(set.widgets.map((widget) => widget.key));
-    return set.widgets.filter((widget) => drawn.includes(widget.key as keyof Settings));
-  }, [set]);
+  const known = useWidgetSettings();
+  const widgets = useMemo(() => known.drawn(set.widgets), [set, known]);
   const layer = useRef<HTMLDivElement>(null);
   const stripOpen = useSelection((state) => state.open);
   const scene = useSceneGrid(layer, !editing && widgets.length > 0 && settings.showChrome, `${settings.panelOpen} ${settings.panelWidth} ${stripOpen}`);
-  const [card, setCard] = useState<{ key: keyof Settings; left: number; top: number; above: boolean } | null>(null);
+  const [card, setCard] = useState<{ key: string; left: number; top: number; above: boolean } | null>(null);
 
   useEffect(() => {
     if (!card) return;
@@ -58,13 +50,12 @@ export function WidgetDock({ onFind }: { onFind(label: string): void }) {
   if (editing) return <WidgetEditor />;
   if (!widgets.length) return null;
   const family = layer.current ? getComputedStyle(layer.current).fontFamily : "sans-serif";
-  const widths = widgets.map((widget) => capsuleWidth(widget.key as keyof Settings, settings[widget.key as keyof Settings], family));
+  const widths = widgets.map((widget) => capsuleWidth(known.find(widget.key)!, family));
+  const carded = card && known.find(card.key);
   const layout = scene ? placeWidgets(scene.grid, scene.blocked, widgets, widths, scene.height) : null;
 
-  const press = (key: keyof Settings, button: HTMLButtonElement) => {
-    const form = widgetForm(key);
-    const definition: SettingDefinition = SETTINGS_REGISTRY[key];
-    if (form === "toggle") { writeSetting(runtime, key, !settings[key]); return; }
+  const press = ({ key, form, definition, value }: WidgetSetting, button: HTMLButtonElement) => {
+    if (form === "toggle") { known.write(key, !value); return; }
     if (form === "link") { onFind(definition.label); return; }
     if (card?.key === key) { setCard(null); return; }
     const at = button.getBoundingClientRect();
@@ -80,11 +71,11 @@ export function WidgetDock({ onFind }: { onFind(label: string): void }) {
       data-shown={layout?.placed.map((entry) => entry.key).join(" ")} data-folded={layout?.folded.join(" ")}>
       {layout?.placed.map(({ key, cell }) => {
         const box = cellBox(scene!.grid, cell);
-        const settingKey = key as keyof Settings;
+        const setting = known.find(key)!;
         return (
-          <WidgetCapsule key={key} settingKey={settingKey} value={settings[settingKey]} open={card?.key === key}
+          <WidgetCapsule key={key} setting={setting} open={card?.key === key}
             style={{ left: box.left, top: box.top, width: box.right - box.left }} className="widget-placed"
-            onPress={(button) => press(settingKey, button)}
+            onPress={(button) => press(setting, button)}
             onContextMenu={(event) => { event.preventDefault(); start(); }} />
         );
       })}
@@ -95,10 +86,10 @@ export function WidgetDock({ onFind }: { onFind(label: string): void }) {
           +{layout.folded.length}
         </button>
       )}
-      {card && (
-        <div role="dialog" aria-label={SETTINGS_REGISTRY[card.key].label} className="widget-card" data-above={card.above || undefined}
+      {carded && card && (
+        <div role="dialog" aria-label={carded.definition.label} className="widget-card" data-above={card.above || undefined}
           style={{ left: card.left, top: card.top, width: Math.min(CARD_WIDTH, window.innerWidth - 16) }}>
-          <SettingRow settingKey={card.key} />
+          <WidgetRow setting={carded} />
         </div>
       )}
     </div>

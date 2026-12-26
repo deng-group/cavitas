@@ -12,6 +12,7 @@ import { useScene } from "./store";
 import { hasSelection, useSelection } from "./selection";
 import { cellDamping } from "../lib/cell-damping";
 import { hostsMembers, showMember } from "./member";
+import { layersWait, layerWait, type Waiting } from "./layer-wait";
 import { waitsFor, waitsOnStore } from "./playback-buffer";
 import { recordWait } from "../lib/probe";
 import { advancePlayback, nextPlaybackFrame, startPlayback } from "./playback-mode";
@@ -394,7 +395,11 @@ function clampFps(fps: number): number {
   return Math.max(FPS_RANGE.min, Math.min(FPS_RANGE.max, Number(fps) || FPS_RANGE.min));
 }
 
+/** Milliseconds a playing run waits for a layer's frame before the spinner says so. */
+const SAID_AFTER = 300;
+
 export const usePlayback = paneStore((runtime) => {
+  let heldSince: number | null = null;
   const count = () => sequenceOf(runtime).frames?.count ?? 1;
   const opened = useScene.of(runtime).getState().document.frames;
   return createStore<PlaybackState>((set, get) => ({
@@ -413,15 +418,16 @@ export const usePlayback = paneStore((runtime) => {
   advance: (steps) => {
     const stream = sequenceOf(runtime).frames?.stream;
     const state = get();
-    if (!stream) {
-      set(advancePlayback(state.index, state.direction, state.mode, count(), steps));
+    const { has } = layerWait(runtime), landing = advancePlayback(state.index, state.direction, state.mode, count(), steps);
+    if (!stream && has(landing.index, false)) {
+      set(landing);
       return steps;
     }
     let reached = { index: state.index, direction: state.direction, playing: state.playing };
     let taken = 0;
     while (taken < steps && reached.playing) {
       const next = advancePlayback(reached.index, reached.direction, state.mode, count(), 1);
-      if (!stream.exact(next.index)) break;
+      if ((stream && !stream.exact(next.index)) || !has(next.index, false)) break;
       reached = next;
       taken += 1;
     }
@@ -443,14 +449,19 @@ export const usePlayback = paneStore((runtime) => {
     const state = get();
     const next = nextPlaybackFrame(state.index, state.direction, state.mode, count());
     stream?.loop(state.mode === "loop");
-    const waiting = Boolean(stream && state.playing) && waitsFor(stream!, state.index, next, state.direction, state.fps, state.buffering);
+    const waiting: Waiting = !state.playing ? null : stream && waitsFor(stream, state.index, next, state.direction, state.fps, state.buffering) ? "frames"
+      : layersWait(layerWait(runtime), state.index, next, state.buffering) ? "layers" : null;
     get().hold(waiting);
-    return waiting;
+    return waiting !== null;
   },
-  hold: (buffering) => {
-    const state = get();
+  hold: (waiting) => {
+    const state = get(), buffering = waiting !== null;
     const stream = sequenceOf(runtime).frames?.stream;
-    const fromStore = buffering && Boolean(stream) && waitsOnStore(stream!, state.index, state.direction, state.fps);
+    if (!buffering) heldSince = null;
+    else heldSince ??= performance.now();
+    // A layer's frame is often a moment away: a wait for nothing else is said once it has lasted, so the spinner does not blink.
+    const brief = waiting === "layers" && performance.now() - heldSince! < SAID_AFTER;
+    const fromStore = buffering && (brief || (Boolean(stream) && waitsOnStore(stream!, state.index, state.direction, state.fps)));
     if (buffering === state.buffering && fromStore === state.fromStore) return;
     const spinning = (on: boolean, quiet: boolean) => on && !quiet;
     if (spinning(buffering, fromStore) !== spinning(state.buffering, state.fromStore)) recordWait(spinning(buffering, fromStore));
@@ -461,7 +472,7 @@ export const usePlayback = paneStore((runtime) => {
     set({ fps: clampFps(fps) }),
   setSeeking: (seeking) => {
     // A hand on the rail is never held back, and the clock it stops waits for nothing.
-    if (seeking) get().hold(false);
+    if (seeking) get().hold(null);
     set({ seeking });
   },
   setPlaying: (playing) =>

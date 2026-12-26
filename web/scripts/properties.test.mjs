@@ -195,7 +195,8 @@ const near = (a, b, tolerance = 0.75) => Math.abs(a[0] - b[0]) <= tolerance && M
 }
 
 {
-  const split = await open("split", 1400);
+  // Wide enough that each pane's panel is a card, the same width in both (`spec/panel/card-or-cover.md`).
+  const split = await open("split", 1900);
   let panes = [];
   for (let attempt = 0; attempt < 100 && panes.length < 2; attempt += 1) {
     await split.waitForTimeout(100);
@@ -231,7 +232,7 @@ const near = (a, b, tolerance = 0.75) => Math.abs(a[0] - b[0]) <= tolerance && M
 // In a notebook each pane's plot is its own, as on a served page: its marker
 // is drawn by the pane, and a hand on it moves the page's playhead.
 {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+  const page = await browser.newPage({ viewport: { width: 1900, height: 800 } });
   page.on("pageerror", (error) => errors.push(`notebook: ${error}`));
   await page.goto(url("notebook"));
   let shell = null;
@@ -281,11 +282,11 @@ const near = (a, b, tolerance = 0.75) => Math.abs(a[0] - b[0]) <= tolerance && M
   await panes[0].evaluate(() => window.cavitas.setPanel(false));
   await page.waitForTimeout(600);
   const stray = await panes[0].evaluate(() => {
-    const marker = document.querySelector('.property-plot circle[r="4.5"]');
-    if (!marker) return false;
-    const box = marker.getBoundingClientRect();
+    const plot = document.querySelector(".property-plot");
+    if (!plot) return false;
+    const box = plot.querySelector('circle[r="4.5"]').getBoundingClientRect();
     const seen = window.document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    return Boolean(seen?.closest(".property-plot"));
+    return plot.contains(seen) || [plot, ...plot.querySelectorAll("*")].some((part) => getComputedStyle(part).visibility !== "hidden");
   });
   check("a pane whose panel is closed shows nothing of its plot, over itself or the pane beside it", !stray);
   await page.close();

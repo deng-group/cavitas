@@ -808,6 +808,36 @@ Freeze a saved scene for offline viewing.
 | `SCENE` | Saved .cavitas.json scene |
 | `DESTINATION` | New folder, or .html for a small inline scene |
 
+#### `cavitas install`
+
+```text
+cavitas install zip
+```
+
+Install the feature in a zip, for the app and for notebooks. An installed feature can do anything you can do on this computer.
+
+| Argument | What it does |
+| --- | --- |
+| `ZIP` | The feature's zip |
+
+#### `cavitas feature`
+
+```text
+cavitas feature {list,on,off,remove,new,dev,pack} ...
+```
+
+The installed features, and writing one.
+
+| Argument | What it does |
+| --- | --- |
+| `VERB` | One of the rows below |
+| `list [--json]` | The features installed here: id, version, on or off, name |
+| `on ID`, `off ID` | Turn a feature on or off, for every viewer opened from now on |
+| `remove ID` | Remove a feature, its Python included |
+| `new NAME` | Write a feature that runs as it is, in a folder of its name |
+| `dev FOLDER [STRUCTURE] [--port PORT]` | Serve a page that runs the feature in a folder, on an example run or a file of yours, and starts it again whenever a file of it changes |
+| `pack FOLDER` | Check the feature in a folder as an installer would and write its zip |
+
 #### `cavitas embed`
 
 ```text
@@ -884,9 +914,9 @@ and `start()`; each pane's handle is the scene handle below. The members defined
 | `setFrame(index)` | Put the playhead on a frame, counted from zero. |
 | `setPhase(from, to, phase)` | Park the picture `phase` (0 to 1) of the way from frame `from` to frame `to`, and say whether it could be. The playhead itself is not moved, and no in-between is written to a file; for recorders and tests that need a repeatable in-between. |
 | `setMember(index)` | Put the cursor on a member of the set, counted from zero. |
-| `setPanel(open, place?)` | Show or hide the settings panel, and, given a place, put it there as a tap on its tile would: `setPanel(true, "properties")`. A place is one of `PANEL_PLACES` (`state/store.ts`): "home", a tile ("cavities", "structure", "selection", "summary", "properties", "scene", "export", "settings") or a page under Settings ("preferences", "interaction", "cache", "cloud", "widgets"). |
+| `setPanel(open, place?)` | Show or hide the settings panel, and, given a place, put it there as a tap on its tile would: `setPanel(true, "properties")`. A place is one of `PANEL_PLACES` (`state/store.ts`): "home", a tile ("cavities", "structure", "selection", "summary", "properties", "scene", "export", "settings") or a page under Settings ("preferences", "interaction", "cache", "cloud", "features", "widgets"). |
 | `settings()` | The panel's settings as they stand. |
-| `setSettings(patch)` | Move settings the way the panel's own controls do, so they travel as a hand's would. |
+| `setSettings(patch)` | Move settings the way the panel's own controls do, so they travel as a hand's would. One of a feature is named `<id>.<name>`, such as `org.example.drift.radius`, or by its Python keyword. A name there is none of moves nothing and throws, naming it. |
 | `camera()` | The camera as the Scene app's fields read it: angles in degrees, offset in ångström, zoom against the opening framing. |
 | `setCamera(camera)` | Move the camera as those fields do; a linked split moves its other panes with it. Partial: what is left out stays. |
 | `setList(open)` | Show or hide the list of members. |
@@ -896,8 +926,8 @@ and `start()`; each pane's handle is the scene handle below. The members defined
 | `setChrome(visible)` | Take everything that is not the picture off the canvas (panel, buttons), or put it back; the camera is re-fitted, since the opening framing centres the structure beside an open panel. |
 | `caption(index)` | The frame's own caption, as Python wrote it. |
 | `capture(options?)` | The picture the Export tab writes, as a PNG data URL, instead of downloading it. `options`: `scale`, `transparent`, `crop`, `margin` (CSS px), `room` (CSS px an uncropped still gains either side), `density` (device px per CSS px), `fill`, `tileSize` and `part` (`"all"`, `"scene"` without the axis display, or `"axes"` alone); each left out is what the Image fold is set to. Empty before the scene is drawn; a fetched frame's preview is waited out, and refused after two minutes. |
-| `settled()` | Resolves once the picture has stopped changing: the scene built and framed, its programs compiled, the last draw at full detail and of a fetched frame's own coordinates, and no draw for 4 frames and 200 ms. Wait on it before a capture. A picture that never rests (playback, spin) resolves after 10 s. |
-| `ready()` | Resolves once the scene is built and framed on a context the GPU has not taken away, its programs compiled and the page's face loaded: all a still needs from a page that opened with its controls already off (`panelOpen`, `showPanelToggle` and `showChrome` false), whose opening framing is the picture's own. |
+| `settled()` | Resolves once the picture has stopped changing: the scene built and framed, its programs compiled, the last draw at full detail, of a fetched frame's own coordinates and with its density whole, and no draw for 4 frames and 200 ms. Wait on it before a capture. A picture that never rests (playback, spin) resolves after 10 s. |
+| `ready()` | Resolves once the scene is built and framed on a context the GPU has not taken away, its programs compiled, the page's face loaded and its features started (ten seconds at most): all a still needs from a page that opened with its controls already off (`panelOpen`, `showPanelToggle` and `showChrome` false), whose opening framing is the picture's own. |
 | `opening()` | How long each stage of opening this scene took, in milliseconds, by stage name. |
 | `renderer()` | The viewer object itself, for a driver that measures rather than drives (`web/src/viewer/gl/viewer.ts`); null before the scene is built. |
 | `primitives()` | How many of the scene's twinned meshes the last frame drew as points, atom quads, stick triangles and stick quads, and the bond policy the page booted with (`viewer/gl/primitives.ts`). Null before the first frame. |
@@ -907,6 +937,7 @@ and `start()`; each pane's handle is the scene handle below. The members defined
 | `webGpuBytes()` | The bytes the WebGPU drawer holds on the card, by what they hold (rows, positions, shapes, culling, targets); null where WebGPU has drawn nothing. |
 | `testDevice(options?)` | Measure this machine on generated scenes, as `cavitas device test` does, and return the profile; nothing is kept (`spec/rendering/device-profile.md`). |
 | `points()` | Every atom the scene is drawing, in world coordinates; empty before the scene is built. |
+| `hit(x, y)` | The atom, the layer's piece or the level surface drawn at a point of the canvas, in CSS pixels from its top left (`viewer/hit.ts`), as a promise; null over neither. |
 | `outlineFragments()` | Molecules of a part with `edge_copies="one"` drawn with no whole copy, whose every piece therefore keeps the edge. |
 | `cellBox()` | The lattice box as the camera stands, in CSS pixels of the canvas: the bounds of its projected corners, the same at any density and with nothing drawn. Null before the scene is framed. |
 | `setMarks(marks)` | Lay arrows, legends and text over the scene's own for every picture from now on, in the document's own fields (`arrows`, `arrowLegend`, `legend`, `text`, `atomText`, `cavityText`), which Python's `cavitas.stills` writes. A picture inks them and the live canvas shows their text; the scene is not rebuilt. |

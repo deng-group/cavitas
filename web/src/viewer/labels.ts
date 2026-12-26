@@ -71,8 +71,8 @@ export interface LabelSpec {
   leader: boolean;
   /** The box's centre, [right, up] angstrom in the camera's plane from the group's centre, or null to choose. */
   at: [number, number] | null;
-  /** Text moved off a cavity's centre (`cavity-text.ts`): the cavity it names; it takes the look of text on atoms and always a leader. */
-  cavity?: { label: string; copy: boolean };
+  /** Text moved off a mark's centre (`mark-text.ts`): the mark it names; it takes the look of text on atoms and always a leader. */
+  mark?: { label: string; copy: boolean };
   /** Text beside a shape placed by hand (`placed-shapes.ts`): its place in `document.shapes`. */
   shape?: number;
   /** The border's colour round the glyphs: absent for the kind's own (the picture's ground; white on cavities), null for none. */
@@ -98,7 +98,7 @@ export const PRINTED = { weight: 600, halo: 0.16, ground: "#ffffff" };
 
 /** How far a label's halo reaches beyond its glyphs, in em: none when its border is turned off. */
 export const haloOf = (spec: LabelSpec): number =>
-  spec.halo === null ? 0 : spec.haloWidth ? spec.haloWidth / spec.size : spec.cavity || spec.shape !== undefined ? PRINTED.halo : LABEL_HALO;
+  spec.halo === null ? 0 : spec.haloWidth ? spec.haloWidth / spec.size : spec.mark || spec.shape !== undefined ? PRINTED.halo : LABEL_HALO;
 
 /** A label's text measured, in CSS pixels. */
 export interface Measured {
@@ -414,7 +414,7 @@ function options(spec: LabelSpec, measured: Measured, own: Disc[], ownSticks: re
     }
     const preference = k === 0 ? 0 : k === DIRECTIONS / 2 ? 0.0025 : k === DIRECTIONS / 4 ? 0.005 : k === (3 * DIRECTIONS) / 4 ? 0.0075 : 0.01;
     const beside = placeAt(high);
-    if (!spec.cavity && !spec.callout) found.push({ box: beside, leader: null, place: "beside", heading, base: preference, slot: { direction: k, reach: -1 } });
+    if (!spec.mark && !spec.callout) found.push({ box: beside, leader: null, place: "beside", heading, base: preference, slot: { direction: k, reach: -1 } });
     if (!spec.leader && !spec.callout) continue;
     for (const [reach, em] of FURTHER.entries()) {
       const box = placeAt(high + em * spec.size);

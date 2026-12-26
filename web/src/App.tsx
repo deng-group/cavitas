@@ -1,21 +1,21 @@
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useScene } from "./state/store";
-import { libraryRuntime, rootElement, useRuntime, viewWidth } from "./state/runtime";
+import { libraryRuntime, rootElement, useRuntime, viewHeight, viewWidth } from "./state/runtime";
 import { Panel } from "./panels/Panel";
 import { Strip } from "./panels/Strip";
 import { TitleField } from "./panels/TitleField";
 import { Notices } from "./ui/Notice";
 import { Viewport } from "./viewer/Viewport";
 import { useViewerHandle } from "./viewer/handle";
-import { useAutoCavities } from "./state/cavities";
+import { startBuiltIn } from "./features";
 import { flushMemory } from "./state/memory";
 
-import { frameIndex, playable, setFrame, togglePlay } from "./state/frame-list";
+import { frameIndex, framesInScene, playable, setFrame, togglePlay } from "./state/frame-list";
 import { hasSelection, useSelection } from "./state/selection";
-import { roomForSurfaces } from "./state/defaults";
-import { adaptiveChrome } from "./lib/color";
+import { adaptiveChrome, hostedChrome } from "./lib/color";
 import { followFullscreen, immersiveClasses, useImmersive } from "./state/immersive";
 import { isCovering } from "./viewer/cover";
+import { roomBeside } from "./viewer/cover-rule";
 import { inPane, paneBootstrap } from "./shell/protocol";
 import { useShell } from "./shell/store";
 import { settleCut } from "./viewer/cut-turn";
@@ -46,9 +46,8 @@ export function App() {
   const immersive = useImmersive((state) => immersiveClasses(state));
   // A split's panes answer to their page's own quiet mode, which brings every pane's controls back together.
   const hoverChrome = useScene((state) => state.settings.chromeOnHover && state.settings.showChrome) && !inPane(runtime);
-  // Mounted here rather than on the cavity tab: a scene is searched as it opens
-  // whether or not anybody is looking at the tab that would say so.
-  useAutoCavities();
+  // Before the first picture, which their layers are part of.
+  useState(() => startBuiltIn(runtime));
 
   useEffect(() => {
     window.addEventListener("pagehide", flushMemory);
@@ -74,7 +73,7 @@ export function App() {
     // The canvas colour too: whatever shows behind the scene for a frame, while
     // the drawing buffer catches up with a host that just grew, is the scene's
     // own background rather than the theme's white.
-    for (const [name, value] of Object.entries({ ...chrome.variables, "--color-canvas": ground })) {
+    for (const [name, value] of Object.entries({ ...hostedChrome(chrome), "--color-canvas": ground })) {
       previous.set(name, root.style.getPropertyValue(name));
       root.style.setProperty(name, value);
     }
@@ -87,46 +86,36 @@ export function App() {
         else root.style.removeProperty(name);
       }
     };
-  }, [chrome.appearance, chrome.variables, ground]);
+  }, [chrome, ground]);
 
-  // A window dragged narrower than the surfaces that are open have room for
-  // gives the scene back rather than leaving the picture under a pane. They
-  // close together, because below that width each of them is the whole window
-  // and a viewer showing its controls and none of what they are for is the
-  // failure `roomForSurfaces` exists to prevent. They are not reopened on the
-  // way back out: widening the window must not undo a close somebody chose.
+  // A viewer narrowed past the point where an open surface floats beside the structure (`roomBeside`) gives the scene
+  // back rather than leaving the picture under a pane. A surface a hand opened as the whole viewer stays, and nothing
+  // is reopened on the way back out: widening the viewer must not undo a close somebody chose. Only the width is
+  // watched: a phone hiding its address bar changes the height on every scroll.
   useEffect(() => {
-    let was = viewWidth(runtime);
+    const root = rootElement(runtime);
+    let was = 0;
     const onResize = () => {
-      const width = viewWidth(runtime);
-      // The width is what the surfaces cost room in, and it is read rather than
-      // the event trusted: a phone hiding its address bar raises a resize on
-      // every scroll, and a panel somebody had just opened must not close
-      // under their thumb.
-      if (width === was) return;
+      const width = viewWidth(runtime) - (Number.parseFloat(root.style.getPropertyValue("--shell-edge")) || 0);
+      const before = was;
+      if (width <= 0 || width === before) return;
       was = width;
       const state = useScene.of(runtime).getState();
-      // The surfaces that are actually standing on the picture, which is not
-      // the same as the flags: a page carrying one structure draws no list
-      // however its flag was left, and chrome turned off for a capture draws
-      // neither. Counting a surface that is not there would close the one that
-      // is at a width that had room for it.
+      // The surfaces standing on the picture, which is not the same as the flags: a page carrying one structure draws
+      // no list however its flag was left, and chrome turned off for a capture draws neither.
       if (!state.settings.showChrome) return;
-      const panel = state.settings.panelOpen;
-      const list = hasSelection(runtime) && useSelection.of(runtime).getState().open;
-      const open = (panel ? 1 : 0) + (list ? 1 : 0);
-      if (!open || roomForSurfaces(open, runtime)) return;
-      if (panel) state.patch({ panelOpen: false });
-      if (list) useSelection.of(runtime).getState().setOpen(false);
+      const strip = useSelection.of(runtime).getState();
+      const list = strip.open && (hasSelection(runtime) || framesInScene(runtime));
+      const room = (across: number) => roomBeside(across, viewHeight(runtime), state.settings.panelWidth, list ? strip.width : 0);
+      const had = room(before);
+      const has = room(width);
+      const covered = had.list && !has.list;
+      if (state.settings.panelOpen && (covered || (had.panel && !has.panel))) state.patch({ panelOpen: false });
+      if (list && covered) strip.setOpen(false);
     };
-    // A pane is resized by its divider, which the window never hears.
-    const paneResize = inPane(runtime) ? new ResizeObserver(onResize) : null;
-    paneResize?.observe(rootElement(runtime));
-    window.addEventListener("resize", onResize);
-    return () => {
-      paneResize?.disconnect();
-      window.removeEventListener("resize", onResize);
-    };
+    const observer = new ResizeObserver(onResize);
+    observer.observe(root);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -211,7 +200,7 @@ export function App() {
           break;
         case "Escape": {
           // In a pane the full-screen mode is the page's, and so is leaving it;
-          // a pane with no cavity page open to leave lets the page have Escape,
+          // a pane with no page open to leave lets the page have Escape,
           // which is what a maximized pane is waiting for.
           if (pane && (useImmersive.of(runtime).getState().active || (state.focus === null && !state.boxPage && !state.cutPage))) return;
           if (useImmersive.of(runtime).getState().active) useImmersive.of(runtime).getState().toggle();
@@ -223,7 +212,7 @@ export function App() {
             settleCut(runtime);
             state.leaveCut();
           }
-          else state.leaveCavity();
+          else state.closeItem();
           break;
         }
         default:

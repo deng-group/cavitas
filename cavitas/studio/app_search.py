@@ -1,85 +1,106 @@
-"""Find cavities for the Mac app: one structure file in, the scene's cavity fields out, as one line of JSON.
+"""The app's cavity commands: find a frame's cavities, and follow them through the run (``spec/engine/workers.md``).
 
-The app draws scenes its own Rust reads and builds, with no Python behind its panes. Find cavities is the one thing it
-cannot do itself, so it runs this module in a Python of the Mac's own (user, 2026-11-06: "I mean the search cavity
-button u need to ahve", choosing the Mac's Python)::
+The app draws scenes its own Rust reads and builds, with no Python behind its panes. The cavities are the one thing it
+cannot find itself, so it runs this module in a Python of the machine's own (user, 2026-11-06: "I mean the search cavity
+button u need to ahve", choosing the Mac's Python), as a feature's Python is run (:mod:`cavitas.feature_worker`), and hands it the
+run's coordinates.
 
-    python -m cavitas.studio.app_search PATH [--frame N] [--min-radius R] [--min-separation S] [--accuracy low]
-    python -m cavitas.studio.app_search --serve
+``search`` looks exactly as a notebook's Find cavities does (:func:`cavitas.studio.scene_search.search_cavities`), builds the
+scene a notebook would draw (:func:`build_scene_document`), and answers only the fields the search decides, which the app
+lays over the scene it already has. The process stays, with everything imported (user, 2026-11-06: "cavity feature should be
+default imported in background in the app (thus alwaays hot loaded)").
 
-It searches exactly as a notebook's Find cavities does (:func:`cavitas.studio.scene_search.search_cavities`), builds
-the scene a notebook would draw (:func:`build_scene_document`), and prints only the fields the search decides, which the
-app lays over the scene it already has: ``{"ok": true, "fields": {...}, "ms": {...}}``, or ``{"ok": false, "error": ...}``.
-
-``--serve`` is the app's resident search (user, 2026-11-06: "cavity feature should be default imported in background in
-the app (thus alwaays hot loaded)"): it imports everything once, prints ``{"ready": true}``, then answers one line of
-JSON for each request line it reads (``{"path": ..., "frame": 0, "min_radius": ..., "min_separation": ...,
-"accuracy": "low"}``) until its input closes.
-
-It also follows a run's cavities through its frames for the app, as a notebook's session does (user, 2026-11-06: "in
-between md playing frames, it uses spline to smoothly go through frames, with smart connection of different frame
-cavities"): a request with ``"follow": [start, end]`` searches those frames and keeps them, one with ``"cachedTrack":
-end`` links the frames already kept for a preview, and one with ``"track": true`` links every frame into the scene's
-``cavityTrack`` (:func:`cavitas.studio.cavity_track.track_document`). Each names the frame the cavities on screen were
-found on as ``"frame"``, and the same settings, so the reference is that search and its cavities keep their names.
+``follow`` and ``link`` follow a run's cavities through its frames, as a notebook's session does (user, 2026-11-06: "in between md
+playing frames, it uses spline to smoothly go through frames, with smart connection of different frame cavities"): the first
+searches frames and keeps them, the second links them into the scene's ``cavityTrack``
+(:func:`cavitas.studio.cavity_track.track_document`), or those kept so far for a preview. Each names the frame the cavities on
+screen were found on, and the same settings, so the reference is that search and its cavities keep their names.
 """
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
-from pathlib import Path
+import threading
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from time import perf_counter
 from typing import Any
+
+from ..cavity.engine.stopping import stoppable
+from ..feature import Cancelled, Job, Run, command
 
 #: What a cavity search decides in a scene document; everything else the app's own reader already built.
 FIELDS = ("cavities", "cavityRegions", "regionGrid", "search", "grouping")
 
-
-def _structure(path: Path, frame: int) -> Any:
-    """Frame ``frame`` of ``path`` as a pymatgen structure, read the way the viewer reads it."""
-    if frame <= 0:
-        from ..files import _read_structure
-
-        return _read_structure(path, False)
-    from ase.io import read
-    from pymatgen.io.ase import AseAtomsAdaptor
-
-    return AseAtomsAdaptor.get_structure(read(str(path), index=frame))
+#: Held while what this module keeps between requests is looked up and made, so two requests about one run make it once.
+_keeping = threading.Lock()
 
 
-#: Each run's bond plan, by file and modification time: every pair of sites any of its frames bonds (`bond_plan`).
-_plans: dict[tuple[str, int], tuple[tuple[int, int], ...] | None] = {}
+@contextmanager
+def _kept(job: Job) -> Iterator[None]:
+    while not _keeping.acquire(timeout=0.1):
+        job.check()
+    try:
+        yield
+    finally:
+        _keeping.release()
+
+
+def _coordinates(run: Run) -> tuple[Any, ...]:
+    return (run.id, run.snapshot, run.first, len(run.positions))
+
+
+def _structure(run: Run, frame: int) -> Any:
+    """Frame ``frame`` of the run. A crystal's file writes its sites in fractions of the cell, and a site on a symmetry
+    element is there exactly; the last bit lost on the way through angstroms would move it off, so a structure on its own
+    gets those fractions back."""
+    import numpy as np
+    from pymatgen.core import Lattice, Structure
+
+    from ..site_arrays import ArrayStructure
+
+    if frame not in run.frames:
+        raise ValueError(f"frame {frame} is not among the frames given, {run.first} to {run.frames[-1]}")
+    at = frame - run.first
+    cell, positions = Lattice(run.cells[at]), np.array(run.positions[at])
+    if len(run.frames) == 1:
+        fractional = positions @ cell.inv_matrix
+        written = np.round(fractional, 10)
+        exact = np.abs(fractional - written) < 1e-13
+        if exact.mean() > 0.5:
+            return Structure(cell, run.symbols, np.where(exact, written, fractional))
+    return ArrayStructure.of(cell, run.symbols, positions)
+
+
+#: The last run's bond plan, by its coordinates: every pair of sites any of its frames bonds (`bond_plan`).
+_plans: dict[tuple[Any, ...], tuple[tuple[int, int], ...] | None] = {}
 
 #: How many site positions a bond plan reads; a longer run is read every few frames, as the app's context is.
 PLAN_READS_AT_MOST = 20_000_000
 
 
-def bond_plan(path: Path) -> tuple[tuple[int, int], ...] | None:
-    """Every pair of sites any frame of the run at ``path`` bonds, or None for a single structure.
+def bond_plan(run: Run, job: Job) -> tuple[tuple[int, int], ...] | None:
+    """Every pair of sites any frame of the run bonds, or None for a single structure.
 
     A run's frames perceived one by one bond a pair near its cutoff in one frame and not the next. md_N10's Cu-F
     bonds did so between almost every two frames, so a ZrF6 unit came loose as a molecule in some frames, was kept
     out of the host as a guest, and its place read as one large cavity (user, 2026-11-06: "because bonds seems to be
     broken we see a large cavity"). The run is bonded by one plan instead, read from all its frames at once, as the
-    app draws it (`rust/cavitas-desktop/src/run_context.rs`, `run_topology`).
+    app draws it (`rust/cavitas-scene/src/run_context.rs`, `run_topology`).
     """
-    key = (str(path), path.stat().st_mtime_ns)
+    key = _coordinates(run)
     if key in _plans:
         return _plans[key]
-    from ase.io import read
-    from pymatgen.io.ase import AseAtomsAdaptor
-
     from ..topology import _bonded_images
 
-    images = read(str(path), index=":")
     plan = None
-    if len(images) > 1:
-        stride = max(1, -(-len(images) * len(images[0]) // PLAN_READS_AT_MOST))
+    if len(run.frames) > 1:
+        stride = max(1, -(-len(run.frames) * len(run.symbols) // PLAN_READS_AT_MOST))
         pairs = set()
-        for image in images[::stride]:
-            for first, second, _image in _bonded_images(AseAtomsAdaptor.get_structure(image)):
+        for frame in run.frames[::stride]:
+            job.check()
+            for first, second, _image in _bonded_images(_structure(run, frame)):
                 if first != second:
                     pairs.add((min(first, second), max(first, second)))
         plan = tuple(sorted(pairs))
@@ -106,46 +127,64 @@ def search_planned(plan: tuple[tuple[int, int], ...] | None, structure: Any, gue
     return search_cavities(structure, guest_indices, bonds=bonds, **options)
 
 
-def cavity_fields(
-    path: str | Path,
-    *,
-    frame: int = 0,
-    min_radius: float | None = None,
-    min_separation: float | None = None,
-    accuracy: str = "low",
-) -> dict[str, Any]:
-    """The cavity fields of frame ``frame`` of ``path``'s scene, and what each stage cost in milliseconds."""
-    from .document import build_scene_document
-
-    ms: dict[str, float] = {}
-    began = perf_counter()
-    structure = _structure(Path(path), int(frame))
-    plan = bond_plan(Path(path))
-    ms["read"] = (perf_counter() - began) * 1000
-    began = perf_counter()
-    analysis = search_planned(plan, structure, min_radius=min_radius, min_separation=min_separation,
-                              accuracy=accuracy)
-    ms["search"] = (perf_counter() - began) * 1000
-    _searched.clear()
-    _searched[_search_name(Path(path), int(frame), min_radius, min_separation, accuracy)] = (structure, analysis)
-    began = perf_counter()
-    document = build_scene_document(structure, cavities=analysis,
-                                    bonds=None if plan is None else planned_bonds(structure, plan))
-    ms["scene"] = (perf_counter() - began) * 1000
-    fields = {key: document[key] for key in FIELDS if key in document}
-    return {"fields": fields, "ms": ms}
+def _settings(min_radius: float | None, min_separation: float | None, accuracy: str | None) -> dict[str, Any]:
+    return {
+        "min_radius": min_radius,
+        "min_separation": min_separation,
+        "accuracy": accuracy if accuracy in ("low", "medium", "exact") else "low",
+    }
 
 
-#: The last Find cavities: its structure and analysis, by file, modification time, frame and settings, so the run that
+#: The last Find cavities: its structure and analysis, by the run's coordinates, frame and settings, so the run that
 #: follows it starts from that search instead of running it again.
 _searched: dict[tuple[Any, ...], tuple[Any, Any]] = {}
 
 
-def _search_name(path: Path, frame: int, min_radius: Any, min_separation: Any, accuracy: Any) -> tuple[Any, ...]:
-    return (str(path), path.stat().st_mtime_ns, int(frame), min_radius, min_separation, accuracy or "low")
+def _search_name(run: Run, frame: int, settings: dict[str, Any]) -> tuple[Any, ...]:
+    return (*_coordinates(run), int(frame), *settings.values())
 
 
-class Run:
+@command
+def search(run: Run, job: Job, frame: int = 0, member: int | None = None, min_radius: float | None = None,
+           min_separation: float | None = None, accuracy: str | None = "low", opening: bool = False) -> dict[str, Any]:
+    """The cavity fields of frame ``frame``'s scene, and what each stage cost in milliseconds; the run's other frames are
+    then searched in the background."""
+    from .document import build_scene_document
+
+    settings = _settings(min_radius, min_separation, accuracy)
+    ms: dict[str, float] = {}
+    began = perf_counter()
+    structure = _structure(run, frame)
+    with _kept(job):
+        plan = bond_plan(run, job)
+    ms["read"] = (perf_counter() - began) * 1000
+    job.progress(1, 3)
+    began = perf_counter()
+    with stoppable(job.check):
+        analysis = search_planned(plan, structure, **settings)
+    ms["search"] = (perf_counter() - began) * 1000
+    job.progress(2, 3)
+    with _kept(job):
+        _searched.clear()
+        _searched[_search_name(run, frame, settings)] = (structure, analysis)
+    began = perf_counter()
+    with stoppable(job.check):
+        document = build_scene_document(structure, cavities=analysis,
+                                        bonds=None if plan is None else planned_bonds(structure, plan))
+    ms["scene"] = (perf_counter() - began) * 1000
+    job.progress(3, 3)
+    fields = {key: document[key] for key in FIELDS if key in document}
+    if len(run.frames) > 1:
+        threading.Thread(target=_start_following, args=(run, frame, settings), name="cavitas-follow", daemon=True).start()
+    return {
+        "values": {
+            "fields": fields,
+            "ms": ms,
+        },
+    }
+
+
+class Followed:
     """One run's frames, as a scene with its frames, searched on the frame its cavities on screen were found on.
 
     Every other frame is searched in the background as soon as the run is made, all of them at once in the session's
@@ -155,51 +194,39 @@ class Run:
     waits for the frames it names.
     """
 
-    def __init__(self, path: Path, frame: int, min_radius: float | None, min_separation: float | None,
-                 accuracy: str) -> None:
+    def __init__(self, run: Run, frame: int, settings: dict[str, Any], job: Job) -> None:
         import base64
 
         import numpy as np
-        from ase.io import read
 
         from .document import build_scene_document
 
-        images = read(str(path), index=":")
-        if len(images) < 2:
-            raise ValueError(f"{path.name} has one frame, so there is nothing to follow")
-        cells = []
-        for image in images:
-            cells.append(image.cell.array.tolist())
-        changing = not np.allclose(np.asarray(cells), np.asarray(cells[frame]), atol=1e-6)
-        held = _searched.get(_search_name(path, frame, min_radius, min_separation, accuracy))
-        self.structure = held[0] if held else _structure(path, frame)
-        numbers = []
-        for site in self.structure:
-            numbers.append(site.specie.Z)
-        if numbers != list(images[frame].numbers):
-            raise ValueError(f"{path.name}: frame {frame + 1} is read with its atoms in another order than the run's")
-        self.settings = {
-            "min_radius": min_radius,
-            "min_separation": min_separation,
-            "accuracy": accuracy,
-        }
-        self.plan = bond_plan(path)
-        self.analysis = held[1] if held else search_planned(self.plan, self.structure, **self.settings)
-        positions = np.stack([image.get_positions() for image in images]).astype(np.float32)
+        held = _searched.get(_search_name(run, frame, settings))
+        self.structure = held[0] if held else _structure(run, frame)
+        self.plan = bond_plan(run, job)
+        self.analysis = held[1] if held else search_planned(self.plan, self.structure, **settings)
+        reference = frame - run.first
+        changing = not np.allclose(run.cells, run.cells[reference], atol=1e-6)
+        positions = np.asarray(run.positions, dtype=np.float32)
         bonds = None if self.plan is None else planned_bonds(self.structure, self.plan)
         self.document = build_scene_document(self.structure, cavities=self.analysis, bonds=bonds)
         self.document["frames"] = {
-            "count": len(images),
-            "sites": len(images[0]),
-            "reference": frame,
+            "count": len(run.positions),
+            "sites": len(run.symbols),
+            "reference": reference,
             "positions": base64.b64encode(positions.tobytes()).decode("ascii"),
         }
         if changing:
-            self.document["frames"]["cells"] = cells
+            self.document["frames"]["cells"] = run.cells.tolist()
         self.pending: dict[int, Any] = {}
-        self.start()
+        self.stopped = Job()
+        self.start(job)
 
-    def start(self) -> None:
+    def _unless_stopped(self, searched: Any, structure: Any, guests: Any) -> Any:
+        with stoppable(self.stopped.check):
+            return searched(structure, guests)
+
+    def start(self, job: Job) -> None:
         """Start concurrent frame pipelines and return; native frames share bounded pools via frame_searchers."""
         from .cavity_track import _found, _finding, frame_searchers, frame_task
 
@@ -211,6 +238,7 @@ class Run:
         tasks = []
         # In frame order, the order the page asks for them in, so its progress moves as the workers finish.
         for index in (index for index in range(count) if index != reference):
+            job.check()
             structure, guests, name, searched = frame_task(self.document, self.structure, self.analysis, self.search(),
                                                            index, self.key)
             with _finding:
@@ -219,22 +247,27 @@ class Run:
             tasks.append((index, name, searched, structure, guests))
         futures = (pool.submit_many((searched, (structure, guests)) for _, _, searched, structure, guests in tasks)
                    if hasattr(pool, "submit_many") else
-                   [pool.submit(searched, structure, guests) for _, _, searched, structure, guests in tasks])
+                   [pool.submit(self._unless_stopped, searched, structure, guests) if isinstance(pool, ThreadPoolExecutor)
+                    else pool.submit(searched, structure, guests) for _, _, searched, structure, guests in tasks])
         for (index, name, *_), future in zip(tasks, futures):
             self.pending[index] = (name, future)
 
-    def collect(self, indices: Any) -> None:
+    def collect(self, indices: Any, job: Job) -> None:
         """Wait for these frames' searches and keep them where :func:`frame_spheres` reads them back; a worker that
         failed leaves its frame to be searched again when it is asked for."""
         from .cavity_track import SPHERES_KEPT, _found, _finding
 
-        for index in indices:
-            name, future = self.pending.pop(int(index), (None, None))
+        for done, index in enumerate(indices, 1):
+            job.progress(done - 1, len(indices))
+            name, future = self.pending.get(int(index), (None, None))
             if future is None:
                 continue
+            while not wait([future], timeout=0.1).done:
+                job.check()
+            self.pending.pop(int(index), None)
             try:
                 spheres = future.result()
-            except Exception:  # noqa: BLE001 - searched again by frame_spheres, which falls back to threads
+            except (Exception, Cancelled):  # noqa: BLE001 - searched again by frame_spheres, which falls back to threads
                 continue
             if name is None:
                 continue
@@ -245,7 +278,8 @@ class Run:
                     _found.popitem(last=False)
 
     def stop(self) -> None:
-        for _name, future in self.pending.values():
+        self.stopped.cancel()
+        for _name, future in list(self.pending.values()):
             future.cancel()
         self.pending.clear()
 
@@ -264,164 +298,106 @@ class Run:
                            settings.accuracy, (settings.narrowing, settings.region_probe, settings.radii))
 
 
-#: The runs being followed, by file, its modification time, the reference frame and the search's settings.
-_runs: dict[tuple[Any, ...], Run] = {}
+#: The run being followed, by its coordinates, the reference frame and the search's settings.
+_followed: dict[tuple[Any, ...], Followed] = {}
 
 
-def _run(request: dict[str, Any]) -> Run:
-    path = Path(str(request["path"]))
-    frame = int(request.get("frame") or 0)
-    named = (request.get("min_radius"), request.get("min_separation"), request.get("accuracy") or "low")
-    key = (str(path), path.stat().st_mtime_ns, frame, *named)
-    if key not in _runs:
-        for old in _runs.values():
-            old.stop()
-        _runs.clear()
-        _runs[key] = Run(path, frame, *named)
-    return _runs[key]
+def _stop_following() -> None:
+    for old in _followed.values():
+        old.stop()
+    _followed.clear()
 
 
-def follow(request: dict[str, Any]) -> dict[str, Any]:
-    """One step of following a run's cavities: search a batch of frames, link those kept, or link them all."""
-    from .cavity_track import frame_spheres, search_frames, track_document
-
-    run = _run(request)
-    count = int(run.document["frames"]["count"])
-    if request.get("follow") is not None:
-        start, end = (int(value) for value in request["follow"])
-        run.collect(range(max(0, start), min(count, end)))
-        kept = frame_spheres(run.document, run.structure, run.analysis, run.search(),
-                             range(max(0, start), min(count, end)), each=search_frames, key=run.key)
-        return {"ok": True, "kept": len(kept), "count": count}
-    if request.get("cachedTrack") is not None:
-        from .cavity_partial import partial_track
-
-        block = partial_track(run.document, run.structure, run.analysis, run.search(),
-                              min(count, int(request["cachedTrack"])), key=run.key)
-        return {"ok": True, "cavityTrack": block}
-    run.collect(range(count))
-    block = track_document(run.document, run.structure, run.analysis, run.search(), each=search_frames, key=run.key)
-    return {"ok": True, "cavityTrack": block}
-
-
-def _start_following(path: str, options: dict[str, Any]) -> None:
-    """After Find cavities on a run, start searching its other frames in the background (`Run.start`)."""
+@contextmanager
+def _following(run: Run, frame: int, settings: dict[str, Any], job: Job) -> Iterator[Followed]:
+    """The run as it is followed, its other frames being searched; cancelling stops them."""
+    if len(run.frames) < 2:
+        raise ValueError("this run has one frame, so there is nothing to follow")
+    name = _search_name(run, frame, settings)
+    with _kept(job):
+        if name not in _followed:
+            _stop_following()
+            with stoppable(job.check):
+                _followed[name] = Followed(run, frame, settings, job)
+        followed = _followed[name]
     try:
-        _run({"path": path, **options})
-    except ValueError:
-        return  # one frame: nothing to follow
+        with stoppable(job.check):
+            yield followed
+    finally:
+        if job.cancelled:
+            with _keeping:
+                if _followed.get(name) is followed:
+                    _stop_following()
+
+
+@command
+def follow(run: Run, job: Job, start: int, end: int, frame: int = 0, member: int | None = None,
+           min_radius: float | None = None, min_separation: float | None = None, accuracy: str | None = "low",
+           opening: bool = True) -> dict[str, Any]:
+    """Search frames ``start`` to ``end``, the end not included, and keep them for ``link``."""
+    from .cavity_track import frame_spheres, search_frames
+
+    with _following(run, frame, _settings(min_radius, min_separation, accuracy), job) as followed:
+        count = len(run.frames)
+        frames = range(max(0, start), min(count, end))
+        followed.collect(frames, job)
+        kept = frame_spheres(followed.document, followed.structure, followed.analysis, followed.search(), frames,
+                             each=search_frames, key=followed.key)
+        job.progress(len(frames), len(frames))
+    return {
+        "values": {
+            "kept": len(kept),
+            "count": count,
+        },
+    }
+
+
+@command
+def link(run: Run, job: Job, end: int | None = None, frame: int = 0, member: int | None = None,
+         min_radius: float | None = None, min_separation: float | None = None, accuracy: str | None = "low",
+         opening: bool = True) -> dict[str, Any]:
+    """Link every frame's cavities into a track; with ``end``, only the first ``end`` frames and only those kept."""
+    from .cavity_partial import partial_track
+    from .cavity_track import search_frames, track_document
+
+    with _following(run, frame, _settings(min_radius, min_separation, accuracy), job) as followed:
+        given = (followed.document, followed.structure, followed.analysis, followed.search())
+        if end is None:
+            followed.collect(range(len(run.frames)), job)
+            block = track_document(*given, each=search_frames, key=followed.key)
+        else:
+            block = partial_track(*given, min(len(run.frames), end), key=followed.key)
+    return {
+        "values": {
+            "cavityTrack": block,
+        },
+    }
+
+
+def _start_following(run: Run, frame: int, settings: dict[str, Any]) -> None:
+    """After Find cavities on a run, start searching its other frames in the background (`Followed.start`)."""
+    try:
+        with _following(run, frame, settings, Job()):
+            pass
     except Exception:  # noqa: BLE001 - following is asked for again, and says why, when the page wants it
         import traceback
 
         traceback.print_exc(file=sys.stderr)
 
 
-def _answer(path: str, **options: Any) -> dict[str, Any]:
-    """One search's line: the fields, or the error as a sentence (its traceback to stderr for whoever reads it)."""
-    try:
-        return {"ok": True, **cavity_fields(path, **options)}
-    except Exception as error:  # noqa: BLE001 - every failure is the app's to show in a sentence
-        import traceback
-
-        traceback.print_exc(file=sys.stderr)
-        return {"ok": False, "error": f"{type(error).__name__}: {error}"}
-
-
-def _followed(request: dict[str, Any]) -> dict[str, Any]:
-    """One following step's line, or its error as a sentence."""
-    try:
-        return follow(request)
-    except Exception as error:  # noqa: BLE001 - every failure is the app's to show in a sentence
-        import traceback
-
-        traceback.print_exc(file=sys.stderr)
-        return {"ok": False, "error": f"{type(error).__name__}: {error}"}
-
-
-#: Where answers go: standard output, or under ``--serve`` a copy of it no worker inherits (``serve``).
-_answers: Any = None
-
-
-def _write(answer: dict[str, Any]) -> None:
-    out = _answers or sys.stdout
-    out.write(json.dumps(answer, separators=(",", ":"), default=float) + "\n")
-    out.flush()
-
-
-def _warm_workers() -> None:
-    """Start the frame workers now, each importing the search, so the first run followed does not wait for them."""
-    from .cavity_track import frame_searchers, warm_worker
-
-    pool = frame_searchers()
-    if hasattr(pool, "submit"):
-        from ..queries import searches
-
-        for _ in range(searches().limit):
-            pool.submit(warm_worker)
-
-
-def serve() -> int:
-    """Answer requests from stdin, one JSON line each, with everything a search needs already imported.
-
-    The answers go on a copy of standard output that no child process inherits, and standard output itself becomes
-    standard error: a frame worker started from here would otherwise hold the app's end of the pipe open, so the app
-    would wait for ever on a search that had stopped, and anything a worker printed would land in the answers.
-    """
-    import os
-
-    global _answers
-    _answers = os.fdopen(os.dup(1), "w", encoding="utf-8")
-    os.dup2(2, 1)
-    import ase.io  # noqa: F401 - imported now so no request pays for it
+def warm() -> None:
+    """Import what a search needs and start the frame workers, so the first search and the first run followed wait for
+    neither."""
     import scipy.ndimage  # noqa: F401
     import spglib  # noqa: F401
 
-    from .. import files  # noqa: F401
-    from . import document, scene_search  # noqa: F401
     from ..cavity.engine.native import kernels
+    from ..queries import searches
+    from . import document, scene_search  # noqa: F401
+    from .cavity_track import frame_searchers, warm_worker
 
     kernels(1)
-    _write({"ready": True})
-    _warm_workers()
-    for line in sys.stdin:
-        if not line.strip():
-            continue
-        try:
-            request = json.loads(line)
-            if any(request.get(key) is not None for key in ("follow", "cachedTrack", "track")):
-                answer = _followed(request)
-            else:
-                options = {key: request[key] for key in ("frame", "min_radius", "min_separation", "accuracy")
-                           if request.get(key) is not None}
-                answer = _answer(str(request["path"]), **options)
-                if answer.get("ok"):
-                    _write(answer)
-                    _start_following(str(request["path"]), options)
-                    continue
-        except (ValueError, KeyError, TypeError) as error:
-            answer = {"ok": False, "error": f"the request was not understood: {error}"}
-        _write(answer)
-    return 0
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m cavitas.studio.app_search", description=__doc__.splitlines()[0])
-    parser.add_argument("path", nargs="?")
-    parser.add_argument("--serve", action="store_true", help="stay running and answer one JSON request a line")
-    parser.add_argument("--frame", type=int, default=0)
-    parser.add_argument("--min-radius", type=float)
-    parser.add_argument("--min-separation", type=float)
-    parser.add_argument("--accuracy", choices=("low", "medium", "exact"), default="low")
-    args = parser.parse_args(argv)
-    if args.serve:
-        return serve()
-    if args.path is None:
-        parser.error("a structure path, or --serve")
-    out = _answer(args.path, frame=args.frame, min_radius=args.min_radius, min_separation=args.min_separation,
-                  accuracy=args.accuracy)
-    _write(out)
-    return 0 if out["ok"] else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    pool = frame_searchers()
+    if hasattr(pool, "submit"):
+        for _ in range(searches().limit):
+            pool.submit(warm_worker)

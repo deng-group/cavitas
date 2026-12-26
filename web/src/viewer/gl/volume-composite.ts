@@ -20,8 +20,10 @@ export function compositeMesh(primitives: Mesh[], corners: readonly Vector3[]): 
   const accum = { value: null as unknown };
   const reveal = { value: null as unknown };
   const geometry = new BufferGeometry();
-  const quad = new BufferAttribute(new Float32Array(18), 3);
-  geometry.setAttribute("position", quad);
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
+  // The rectangle composited, as normalised device coordinates. A uniform: three sends a mesh's vertices to the card
+  // before the hook below runs, so corners written there would be drawn a draw late.
+  const box = { value: new Vector4() };
   const corner = new Vector3();
   const material = new MaterialShader({
     glslVersion: GLSL3,
@@ -29,8 +31,8 @@ export function compositeMesh(primitives: Mesh[], corners: readonly Vector3[]): 
     depthTest: false,
     depthWrite: false,
     blending: NormalBlending,
-    uniforms: { accum, reveal, window },
-    vertexShader: /* glsl */ `void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    uniforms: { accum, reveal, window, box },
+    vertexShader: /* glsl */ `uniform vec4 box; void main() { gl_Position = vec4(mix(box.xy, box.zw, position.xy), 0.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       uniform highp sampler2D accum;
       uniform highp sampler2D reveal;
@@ -132,15 +134,12 @@ export function compositeMesh(primitives: Mesh[], corners: readonly Vector3[]): 
     const x1 = Math.min(width, across(right, width) + 2);
     const y1 = Math.min(height, across(top, height) + 2);
     if (x1 <= x0 || y1 <= y0) {
-      quad.array.fill(0);
-      quad.needsUpdate = true;
+      box.value.set(0, 0, 0, 0);
       return;
     }
     target.scissor.set(x0, y0, x1 - x0, y1 - y0);
     target.scissorTest = true;
-    const [l, b, r, t] = [(2 * x0) / width - 1, (2 * y0) / height - 1, (2 * x1) / width - 1, (2 * y1) / height - 1];
-    quad.array.set([l, b, 0, r, b, 0, r, t, 0, l, b, 0, r, t, 0, l, t, 0]);
-    quad.needsUpdate = true;
+    box.value.set((2 * x0) / width - 1, (2 * y0) / height - 1, (2 * x1) / width - 1, (2 * y1) / height - 1);
     window.value.set(x, y, width, height);
     accum.value = target.textures[0];
     reveal.value = target.textures[1];
@@ -166,9 +165,9 @@ export function compositeMesh(primitives: Mesh[], corners: readonly Vector3[]): 
       colour.setMask(false);
       colour.setLocked(true);
       renderer.render(scene, camera);
-      if (sampledDepth) { renderer.setRenderTarget(target); renderer.clear(true, true, false); }
       colour.setLocked(false);
       colour.setMask(true);
+      if (sampledDepth) { renderer.setRenderTarget(target); renderer.clear(true, true, false); }
       for (const object of hidden) object.visible = true;
       for (const object of hidden) if (object.layers.isEnabled(VOLUME_LAYER) && !owned.has(object)) object.visible = false;
       camera.layers.set(VOLUME_LAYER);

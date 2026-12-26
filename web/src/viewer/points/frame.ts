@@ -10,7 +10,9 @@ import { COVERS } from "../gl/coverage";
 import { buildPipelines, cardOf, type BuildPipelines, type PointsCard } from "./build";
 import type { PointsShown } from "./scene";
 import type { PointsSource } from "./source";
-import { sticksOn, type Sticks, type SticksPipelines, sticksPipelines } from "./sticks";
+import { BLENDED, sticksOn, type Sticks, type SticksPipelines, sticksPipelines, valuedSticksPipelines } from "./sticks";
+import { pointsValues, type PointsValues, type SiteLooks } from "./values";
+import { valuedDraws, valuedPasses } from "./wgsl-values";
 import { COUNTER_BYTES, DISPATCH_AT, FRAME_DRAWS, FRAME_PASSES, PERSPECTIVE_PASSES, LOCAL_PASSES, PERSPECTIVE_LOCAL_PASSES, QUADS_AT } from "./wgsl-frame";
 import { MOST_ELEMENTS, POINTS_BYTES, TILE } from "./wgsl";
 import { pixelRegime, type PixelRegime } from "./pixel-regime";
@@ -49,6 +51,8 @@ export interface PointsFrame {
   readonly groupOffset: number;
   readonly groupSize: number;
   readonly depthFormat: GPUTextureFormat;
+  /** What a layer's values make of the atoms, or null for none. */
+  readonly looks: SiteLooks | null;
 }
 
 /** How the last frame's points were laid, and from where: the device test, a boot request, the profile or neither. */
@@ -71,6 +75,8 @@ export interface PointsDrawer {
   prepare(encoder: GPUCommandEncoder, frame: PointsFrame, stamps?: GPUComputePassTimestampWrites, detail?: PointStamps): boolean;
   draw(pass: GPURenderPassEncoder, frame: PointsFrame): void;
   cover(pass: GPURenderPassEncoder, frame: PointsFrame): void;
+  /** The atoms and sticks a layer lets light through, blended over everything solid. */
+  seeThrough(pass: GPURenderPassEncoder, frame: PointsFrame): void;
   /** Every card but those of `sources` given up. */
   keepOnly(sources: ReadonlySet<PointsSource>): void;
   /** What the last prepared frame counted: tiles, quads and sticks listed; read with a timed frame. */
@@ -108,10 +114,19 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
   const args = computeOf("args"), drawArgs = computeOf("drawArgs"), occlusionArgs = computeOf("occlusionArgs");
   const argumentsFor = new Map<number, GPUComputePipeline>([[1, args]]);
   const classifiers = new Map<string, GPUComputePipeline>();
-  const modes = new Map<string, { classify: GPUComputePipeline; splat: GPUComputePipeline; quadsOnly: boolean; splatsOnly: boolean }>();
+  const modes = new Map<string, { classify: GPUComputePipeline; splat: GPUComputePipeline; claim: GPUComputePipeline | null; quadsOnly: boolean; splatsOnly: boolean }>();
+  let values: PointsValues | null = null, valuedSticks: SticksPipelines | null = null;
+  /** The splat and, for a layer's values, the splat again that says which atom laid each word. */
+  const splatsOf = (constants: Record<string, number>, perspective: boolean, plain: GPUShaderModule, looks: GPUBindGroupLayout | null) => {
+    if (!looks) return { splat: computeOf("splat", constants, plain), claim: null };
+    const code = constants.WORD_WRITER === 2 ? (perspective ? PERSPECTIVE_LOCAL_PASSES : LOCAL_PASSES) : perspective ? PERSPECTIVE_PASSES : FRAME_PASSES;
+    const layout = device.createPipelineLayout({ bindGroupLayouts: [computeLayout, looks] }), module = values!.module(code, valuedPasses);
+    const over = (claiming: number) => device.createComputePipeline({ layout, compute: { module, entryPoint: "splat", constants: { ...constants, CLAIMING: claiming } } });
+    return { splat: over(0), claim: over(1) };
+  };
   const kernelsFor = (frame: PointsFrame, moving: boolean, writer: "direct" | "guarded" | "local", regime: PixelRegime, tileBatch: number, chunk: number) => {
-    const mode = kernelMode(frame.projection.elements, moving, regime, writer, tileBatch, chunk);
-    let kernels = modes.get(mode.key);
+    const mode = kernelMode(frame.projection.elements, moving, regime, writer, tileBatch, chunk), key = `${mode.key} ${Boolean(frame.looks)}`;
+    let kernels = modes.get(key);
     if (!kernels) {
       const perspective = !mode.constants.ORTHOGRAPHIC;
       const baseModule = perspective ? perspectivePasses : passes;
@@ -123,26 +138,24 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
       }
       const module = mode.constants.WORD_WRITER === 2 ? (perspective ? perspectiveLocalPasses : localPasses) as GPUShaderModule
         : baseModule;
-      kernels = { classify, splat: computeOf("splat", mode.constants, module),
+      kernels = { classify, ...splatsOf(mode.constants, perspective, module, frame.looks && values!.layout),
         quadsOnly: Boolean(mode.constants.QUADS_ONLY), splatsOnly: Boolean(mode.constants.SPLATS_ONLY) };
-      modes.set(mode.key, kernels);
+      modes.set(key, kernels);
     }
     return kernels;
   };
   const drawPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [drawLayout] });
   const renders = new Map<string, GPURenderPipeline>();
-  const renderOf = (vertex: string, fragment: string, depthFormat: GPUTextureFormat, blended: boolean, strip: boolean): GPURenderPipeline => {
-    const key = `${vertex} ${fragment} ${depthFormat}`;
+  const renderOf = (vertex: string, fragment: string, depthFormat: GPUTextureFormat, blended: boolean, strip: boolean, looks: GPUBindGroupLayout | null = null, seeThrough = false): GPURenderPipeline => {
+    const key = `${vertex} ${fragment} ${depthFormat} ${looks !== null} ${seeThrough}`, module = looks ? values!.module(FRAME_DRAWS, valuedDraws) : draws;
     let made = renders.get(key);
     if (!made) {
       made = device.createRenderPipeline({
-        layout: drawPipelineLayout,
-        vertex: { module: draws, entryPoint: vertex },
-        fragment: { module: draws, entryPoint: fragment, targets: [{ format, blend: blended ? {
-          color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
-          alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" } } : undefined }] },
+        layout: looks ? device.createPipelineLayout({ bindGroupLayouts: [drawLayout, looks] }) : drawPipelineLayout,
+        vertex: { module, entryPoint: vertex, constants: seeThrough ? { SEE_THROUGH: 1 } : {} },
+        fragment: { module, entryPoint: fragment, targets: [{ format, blend: blended ? BLENDED : undefined }] },
         primitive: { topology: strip ? "triangle-strip" : "triangle-list" },
-        depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: "less-equal" },
+        depthStencil: { format: depthFormat, depthWriteEnabled: !seeThrough, depthCompare: "less-equal" },
         multisample: { count: samples },
       });
       renders.set(key, made);
@@ -186,7 +199,7 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
     const data = new ArrayBuffer(POINTS_BYTES);
     const floats = new Float32Array(data);
     const words = new Uint32Array(data);
-    const { looks, plane } = frame.shown;
+    const { looks, plane } = frame.shown, largest = looks.largest * (frame.looks?.reach.largest ?? 1);
     looks.elements.slice(0, MOST_ELEMENTS).forEach((element, at) => floats.set([...element.colour, element.radius], 4 * at));
     floats.set([...card.lower, TILE], 64);
     words.set([...card.across, card.tileCount], 68);
@@ -195,7 +208,7 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
     words.set([plane ? 1 : 0, card.source.points, COVERS && looks.coverage ? 1 : 0, sticksDrawn ? 1 : 0], 100);
     const m = frame.modelView.elements;
     const scale = Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]));
-    floats.set([POINT_PX, HIDDEN_PIXELS, HIDDEN_PIXELS, looks.largest, looks.stickRadius, 0, frame.projection.elements[15] > 0.5 ? 1 : 0, scale], 104);
+    floats.set([POINT_PX, HIDDEN_PIXELS, HIDDEN_PIXELS, largest, looks.stickRadius, 0, frame.projection.elements[15] > 0.5 ? 1 : 0, scale], 104);
     floats.set(weighed.weights, 112);
     words.set(weighed.frameAt, 116);
     words.set(weighed.tilesAt, 120);
@@ -203,8 +216,9 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
     device.queue.writeBuffer(uniforms, 0, data);
   };
 
-  const pixelsFor = (width: number, height: number): GPUBuffer => {
-    const bytes = Math.max(16, width * height * 8);
+  /** Two words a pixel, and for a layer's values whose each is after them. */
+  const pixelsFor = (width: number, height: number, owned: boolean): GPUBuffer => {
+    const bytes = Math.max(16, width * height * (owned ? 16 : 8));
     if (!pixels || pixels.size !== bytes) {
       pixels?.destroy();
       pixels = device.createBuffer({ size: bytes, usage: U.STORAGE | U.COPY_DST });
@@ -215,6 +229,7 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
     layout, entries: [frame.frame, frame.group, uniforms, ...buffers].map((buffer, binding) =>
       ({ binding, resource: binding === 1 ? { buffer, size: frame.groupSize } : { buffer } })),
   });
+  const sticksPipelinesFor = (frame: PointsFrame): SticksPipelines => (frame.looks ? (valuedSticks ??= valuedSticksPipelines(device, values!.layout)) : sticks);
   /** Whether a stick of the scene's radius can be over the size rule anywhere in this frame. */
   const sticksShow = (frame: PointsFrame): boolean => {
     const P = frame.projection.elements;
@@ -234,7 +249,7 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
     }
   };
   /** What the last `prepare` drew from, for `draw` and `cover`. */
-  let prepared: { entry: ReturnType<typeof entryFor>; sticks: boolean; motion: GPUBuffer[]; quadsOnly: boolean; splatsOnly: boolean } | null = null;
+  let prepared: { entry: ReturnType<typeof entryFor>; sticks: boolean; motion: GPUBuffer[]; quadsOnly: boolean; splatsOnly: boolean; looks: GPUBindGroup | null } | null = null;
 
   /** The frames a played run is drawn from and the motion map, after the frame's own buffers. */
   const motionOf = (card: PointsCard): GPUBuffer[] => [ring.buffer, card.motion ?? noMotion];
@@ -254,15 +269,18 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
       if (entry.failed) throw new Error(`cavitas: the points could not be put on the card: ${entry.failed}`);
       const card = entry.card;
       if (!card || !entry.lists) return false;
+      if (frame.looks) values ??= pointsValues(device);
+      const looks = frame.looks ? values!.lay(encoder, card, frame.looks) : null, looksLayout = looks && values!.layout;
+      const reach = frame.looks?.reach, elements = reach ? frame.shown.looks.elements.flatMap(({ radius }) => [{ radius: radius * reach.smallest }, { radius: radius * reach.largest }]) : frame.shown.looks.elements;
       const showSticks = frame.shown.looks.stickRadius > 0 && sticksShow(frame);
-      if (showSticks && !entry.sticks) entry.sticks = sticksOn(device, card, sticks as SticksPipelines);
+      if (showSticks && !entry.sticks) entry.sticks = sticksOn(device, card);
       const weighed: Weighed = card.motion ? ring.weigh(frame.material) : { moving: false, weights: [0, 1, 0, 0], frameAt: [0, 0, 0, 0],
         tilesAt: [0, 0, 0, 0], waiting: null };
       played = { moving: weighed.moving, waiting: weighed.waiting, sent: ring.sent };
       const cut = Boolean(frame.shown.plane);
-      let regime = pixelRegime(frame.projection.elements, frame.size, frame.shown.looks.elements, POINT_PX);
+      let regime = pixelRegime(frame.projection.elements, frame.size, elements, POINT_PX);
       if (!weighed.moving && regime === "mixed" && perspectivePoints(frame.projection.elements, frame.size,
-        frame.modelView.elements, frame.shown.source, frame.shown.looks.elements, POINT_PX)) regime = "points";
+        frame.modelView.elements, frame.shown.source, elements, POINT_PX)) regime = "points";
       // A layout regroups the same work: the device test's own, a boot request, the device profile, or one tile a
       // workgroup on a cut and the occupancy's batch elsewhere (`spec/rendering/device-profile.md`).
       const view: ViewKind = `${frame.projection.elements[15] > 0.5 ? "ortho" : "perspective"}:${cut ? "cut" : "whole"}`;
@@ -281,9 +299,9 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
       }
       measurement = { writer, tileBatch, linear: chunk, tileMean: card.occupancy.mean, key: view, ready: true,
         from: forced ? "test" : askedBatch !== null || wordWriter !== "auto" ? "requested" : profiled ? "profile" : "default" };
-      const { classify, splat, quadsOnly, splatsOnly } = kernelsFor(frame, weighed.moving, writer, regime, tileBatch, chunk);
+      const { classify, splat, claim, quadsOnly, splatsOnly } = kernelsFor(frame, weighed.moving, writer, regime, tileBatch, chunk);
       writePoints(frame, card, showSticks, weighed);
-      const target = pixelsFor(frame.tile.width, frame.tile.height);
+      const target = pixelsFor(frame.tile.width, frame.tile.height, looks !== null);
       // A timed points interval includes its native clears, which precede the first dispatch.
       if (stamps && stamps.beginningOfPassWriteIndex !== undefined) encoder.beginComputePass({ label: "cavitas-points-clear-timing", timestampWrites: {
         querySet: stamps.querySet, beginningOfPassWriteIndex: stamps.beginningOfPassWriteIndex } }).end();
@@ -303,16 +321,20 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
       let pass = encoder.beginComputePass({ timestampWrites: detail?.splat ?? (stamps && stamps.endOfPassWriteIndex !== undefined
         ? { querySet: stamps.querySet, endOfPassWriteIndex: stamps.endOfPassWriteIndex } : undefined) });
       pass.setBindGroup(0, bound, [frame.groupOffset]);
-      pass.setPipeline(splat);
-      if (chunk) {
-        const groups = Math.ceil(card.source.points / chunk);
-        pass.dispatchWorkgroups(Math.min(groups, 65535), Math.ceil(groups / 65535));
-      } else pass.dispatchWorkgroupsIndirect(dispatch, 0);
+      if (looks) pass.setBindGroup(1, looks);
+      for (const kernel of claim && !quadsOnly ? [splat, claim] : [splat]) {
+        pass.setPipeline(kernel);
+        if (chunk) {
+          const groups = Math.ceil(card.source.points / chunk);
+          pass.dispatchWorkgroups(Math.min(groups, 65535), Math.ceil(groups / 65535));
+        } else pass.dispatchWorkgroupsIndirect(dispatch, 0);
+      }
       if (detail && stamps) {
         pass.end();
         pass = encoder.beginComputePass({ timestampWrites: { querySet: stamps.querySet,
           beginningOfPassWriteIndex: detail.sticks.beginningOfPassWriteIndex, endOfPassWriteIndex: stamps.endOfPassWriteIndex } });
         pass.setBindGroup(0, bound, [frame.groupOffset]);
+        if (looks) pass.setBindGroup(1, looks);
       }
       const bind = (layout: GPUBindGroupLayout, buffers: GPUBuffer[], after: GPUBuffer[] = []) => group(frame, layout, [...buffers, ...motion, ...after]);
       // Atoms drawn as quads hide what is behind them: those listed mark the quads behind them, and the sticks behind them
@@ -325,41 +347,54 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
         pass.dispatchWorkgroups(1);
         occluders.fit(frame.tile);
         occluders.run(pass, { frame: frame.frame, group: frame.group, groupOffset: frame.groupOffset, groupSize: frame.groupSize, uniforms,
-          pos: card.pos, el: card.el, lists: entry.lists, counters, frames: motion[0], motion: motion[1] }, card.source.points);
+          pos: card.pos, el: card.el, lists: entry.lists, counters, frames: motion[0], motion: motion[1] }, card.source.points, looksLayout ?? undefined);
       }
-      if (showSticks && entry.sticks) entry.sticks.list(pass, bind, frame.groupOffset, counters, { near: occluders.near, grid: occluders.grid, built: occluding });
+      if (showSticks && entry.sticks) entry.sticks.list(pass, bind, frame.groupOffset, counters, { near: occluders.near, grid: occluders.grid, built: occluding }, sticksPipelinesFor(frame));
       pass.setBindGroup(0, bound, [frame.groupOffset]);
       pass.setPipeline(drawArgs);
       pass.dispatchWorkgroups(1);
       pass.end();
-      prepared = { entry, sticks: showSticks, motion, quadsOnly, splatsOnly };
+      prepared = { entry, sticks: showSticks, motion, quadsOnly, splatsOnly, looks };
       return true;
     },
     draw(pass, frame) {
       if (!prepared?.entry.card || !pixels) return;
       const { card, lists } = prepared.entry;
       const bound = group(frame, drawLayout, [card.pos, card.el, pixels, lists as GPUBuffer, ...prepared.motion]);
+      const looks = prepared.looks && values!.layout;
       pass.setBindGroup(0, bound, [frame.groupOffset]);
+      if (prepared.looks) pass.setBindGroup(1, prepared.looks);
       if (!prepared.quadsOnly) {
-        pass.setPipeline(renderOf("frameVertex", "resolveFragment", frame.depthFormat, false, false));
+        pass.setPipeline(renderOf("frameVertex", "resolveFragment", frame.depthFormat, false, false, looks));
         pass.draw(3);
       }
       if (!prepared.splatsOnly) {
-        pass.setPipeline(renderOf("atomVertex", "atomFragment", frame.depthFormat, false, true));
+        pass.setPipeline(renderOf("atomVertex", "atomFragment", frame.depthFormat, false, true, looks));
         pass.drawIndirect(counters, QUADS_AT);
       }
       if (prepared.sticks && prepared.entry.sticks) {
         const motion = prepared.motion;
         prepared.entry.sticks.draw(pass, (layout, buffers, after = []) => group(frame, layout, [...buffers, ...motion, ...after]), frame.groupOffset,
-          counters, frame.depthFormat, format, samples, { near: occluders.near, grid: occluders.grid, built: !prepared.splatsOnly });
+          counters, frame.depthFormat, format, samples, { near: occluders.near, grid: occluders.grid, built: !prepared.splatsOnly }, sticksPipelinesFor(frame));
       }
     },
     cover(pass, frame) {
       if (!prepared?.entry.card || prepared.quadsOnly || !pixels || !(COVERS && frame.shown.looks.coverage)) return;
       const { card, lists } = prepared.entry;
       pass.setBindGroup(0, group(frame, drawLayout, [card.pos, card.el, pixels, lists as GPUBuffer, ...prepared.motion]), [frame.groupOffset]);
-      pass.setPipeline(renderOf("frameVertex", "coverFragment", frame.depthFormat, true, false));
+      if (prepared.looks) pass.setBindGroup(1, prepared.looks);
+      pass.setPipeline(renderOf("frameVertex", "coverFragment", frame.depthFormat, true, false, prepared.looks && values!.layout));
       pass.draw(3);
+    },
+    seeThrough(pass, frame) {
+      if (!prepared?.entry.card || !prepared.looks || !frame.looks?.reach.fades || !pixels) return;
+      const { entry: { card, lists, sticks: ends }, motion } = prepared;
+      pass.setBindGroup(0, group(frame, drawLayout, [card.pos, card.el, pixels, lists as GPUBuffer, ...motion]), [frame.groupOffset]);
+      pass.setBindGroup(1, prepared.looks);
+      pass.setPipeline(renderOf("atomVertex", "atomFragment", frame.depthFormat, true, true, values!.layout, true));
+      pass.draw(4, card.source.points);
+      if (prepared.sticks && ends) ends.draw(pass, (layout, buffers, after = []) => group(frame, layout, [...buffers, ...motion, ...after]), frame.groupOffset, counters, frame.depthFormat, format, samples,
+        { near: occluders.near, grid: occluders.grid, built: !prepared.splatsOnly }, sticksPipelinesFor(frame), true);
     },
     keepOnly,
     held() {
@@ -371,6 +406,7 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
       }
       if (pixels) bytes.pointFrame = (bytes.pointFrame ?? 0) + pixels.size + counters.size + uniforms.size;
       if (ring.bytes) bytes.pointFrames = ring.bytes;
+      if (values?.bytes) bytes.pointValues = values.bytes;
       if (occluders.bytes) bytes.occluders = occluders.bytes;
       return bytes;
     },
@@ -380,6 +416,7 @@ export async function pointsDrawerFor(device: GPUDevice, format: GPUTextureForma
       pixels?.destroy();
       for (const buffer of [uniforms, counters, dispatch, noMotion]) buffer.destroy();
       ring.destroy();
+      values?.destroy();
       occluders.destroy();
       modes.clear();
       classifiers.clear();

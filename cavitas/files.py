@@ -75,7 +75,7 @@ def load_structure(
     path: str | Path,
     *,
     guest: str | None = None,
-    cavities: bool = True,
+    cavities: bool | None = None,
     top_k: int | None = None,
     auto_exclude_guests: bool = True,
     primitive: bool = False,
@@ -90,7 +90,8 @@ def load_structure(
     one, one detected molecular species with a known kinetic diameter supplies
     it automatically; mixed, unknown, or absent guests leave the search unsized.
     ``cavities=False`` skips the search altogether, for a file that is only
-    being looked at.
+    being looked at, and a protein or a nucleic acid is searched only with
+    ``cavities=True``.
 
     Any other keyword is :func:`cavitas.analyze_cavities`'s — ``min_radius``,
     ``plane``, ``backend`` and the rest — and is passed to it unchanged.
@@ -105,6 +106,8 @@ def load_structure(
     )
     if guest is None:
         guest = infer_probe_guest(structure, molecules=molecules)
+    if cavities is None:
+        cavities = getattr(structure, "residues", None) is None
     analysis = (
         analyze_cavities(
             structure,
@@ -124,12 +127,16 @@ def load_structure(
 def _read_structure(path: Path, primitive: bool) -> Structure:
     """A structure file's first frame, read the fastest way that reads it.
 
-    The compiled readers first, held as arrays (extended XYZ, XDATCAR, LAMMPS and XTC, `cavitas_native`); then
+    A protein or a nucleic acid with its chains and residues (:mod:`cavitas.residues`); then the compiled readers, held as arrays (extended XYZ, XDATCAR, LAMMPS and XTC, `cavitas_native`); then
     pymatgen; then ASE for what pymatgen does not read, a plain ``Atoms`` held as arrays too
     (``studio/trajectory.py``). ``primitive`` is pymatgen's to reduce, so it takes pymatgen's path.
     """
+    from .residues import read_biomolecule
     from .studio.readers import _native_io, _native_structure
 
+    biomolecule = None if primitive else read_biomolecule(path)
+    if biomolecule is not None:
+        return biomolecule[0]
     native = None if primitive else _native_io()
     if native is not None:
         try:

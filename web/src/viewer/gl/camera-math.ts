@@ -30,6 +30,8 @@ export interface Shape {
   front?: number | null;
   /** A picture-plane move laid over the projection (`viewer/lens.ts`); absent or `NO_LENS` for none. */
   lens?: Lens;
+  /** How many times the page's own box this one is, for a picture; absent for once. */
+  enlarged?: number;
 }
 
 /**
@@ -137,10 +139,10 @@ export function fit(camera: PerspectiveCamera | OrthographicCamera, distance: nu
   }
   camera.updateProjectionMatrix();
   if (shape.lens) applyLens(camera, shape.lens);
-  // The view's height in CSS pixels, beside the projection made for it: a mark sized in CSS pixels on the screen (the
-  // cavity regions' outline) reads its density off the window it is drawn in against this, in a lone canvas, a pane and
-  // a tiled picture alike.
-  camera.userData.cssHeight = shape.height;
+  // The view's height in CSS pixels of the page, beside the projection made for it: a mark sized in CSS pixels on the
+  // screen (the cavity regions' outline, a density cloud's dots) reads its density off the window it is drawn in against
+  // this, in a lone canvas, a pane, and a picture that is enlarged, denser or tiled.
+  camera.userData.cssHeight = shape.height / (shape.enlarged ?? 1);
   return stood;
 }
 
@@ -261,7 +263,10 @@ export function runOnUp(camera: Camera, height: number, above: number): () => vo
   stretch.set(1, 0, 0, 0, 0, s, 0, s - 1, 0, 0, 1, 0, 0, 0, 0, 1);
   camera.projectionMatrix.premultiply(stretch);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  const cssHeight = camera.userData.cssHeight as number;
+  camera.userData.cssHeight = cssHeight / s;
   return () => {
+    camera.userData.cssHeight = cssHeight;
     camera.projectionMatrix.copy(saved);
     camera.projectionMatrixInverse.copy(savedInverse);
   };

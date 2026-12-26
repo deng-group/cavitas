@@ -6,13 +6,10 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@cavitas/core": "file:../../../web/artifacts/cavitas-core-0.2.0.tgz",
-    "@cavitas/studio": "file:../../../web/artifacts/cavitas-studio-0.2.0.tgz"
+    "cavitas": "file:../../../web/artifacts/cavitas.tgz"
   },
   "pnpm": {
     "overrides": {
-      "@cavitas/core": "file:../../../web/artifacts/cavitas-core-0.2.0.tgz",
-      "@cavitas/studio": "file:../../../web/artifacts/cavitas-studio-0.2.0.tgz",
       "rollup": "4.62.2"
     }
   },

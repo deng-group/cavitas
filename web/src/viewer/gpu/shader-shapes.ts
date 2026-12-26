@@ -100,7 +100,7 @@ var<workgroup> highest: array<vec3f, ${BLOCK}>;
 `;
 
 /**
- * A cavity's badge: `gl/labels.ts`'s `badgeMaterial`, a quad of its own size in pixels, stood off its marker towards
+ * A mark's badge: `gl/labels.ts`'s `badgeMaterial`, a quad of its own size in pixels, stood off its marker towards
  * the eye, textured from the badge atlas; one held in front writes a depth nearer than anything in the scene.
  */
 export const BADGE = SITES + /* wgsl */ `

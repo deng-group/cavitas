@@ -229,7 +229,8 @@ const same = (a, b) => a.every((value, index) => Math.abs(value - b[index]) < 1e
 }
 
 {
-  const page = await open("split", 1400);
+  // Wide enough that each pane's panel is a card beside its scene, not over all of it (`spec/panel/card-or-cover.md`).
+  const page = await open("split", 1900);
   let panes = [];
   for (let attempt = 0; attempt < 100 && panes.length < 2; attempt += 1) {
     await page.waitForTimeout(100);

@@ -148,6 +148,11 @@ export function viewWidth(runtime: Runtime = onlyRuntime()): number {
   return roots.get(checked(runtime))?.clientWidth ?? window.innerWidth;
 }
 
+/** How tall this scene's picture is: its pane's height, or the window's for a lone viewer. */
+export function viewHeight(runtime: Runtime = onlyRuntime()): number {
+  return roots.get(checked(runtime))?.clientHeight ?? window.innerHeight;
+}
+
 /** The pane an element stands in, or the document for a lone viewer's. */
 export function rootOf(node: Element): HTMLElement {
   return node.closest<HTMLElement>("[data-pane], [data-cavitas-root]") ?? document.documentElement;

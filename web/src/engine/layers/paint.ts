@@ -9,5 +9,14 @@ export function mappedColor(value: number, mapping: any): string {
   const t = fraction(value, mapping.range, mapping.scale === 'log'), [low, high] = mapping.window ?? [0, 1];
   return scaleColor(mapping.map, low + t * (high - low));
 }
+/** A value's colour, through its map or its palette. */
+export const paintedColor = (value: number, paint: any): string =>
+  paint.mapping ? mappedColor(value, paint.mapping) : paint.palette.find((entry: any) => entry.value === value)?.color ?? paint.palette[0].color;
+/** `held` with every declared setting in its numbers read by `value`. */
+export function read(held: any, value: <T>(held: T) => unknown): any {
+  const numbers = (pair?: readonly unknown[]) => pair?.map(value);
+  return { ...held, ...(held.mapping?.range ? { mapping: { ...held.mapping, range: numbers(held.mapping.range) } } : {}),
+    ...(held.range ? { range: numbers(held.range), output: numbers(held.output) } : {}), ...('threshold' in held ? { threshold: value(held.threshold) } : {}) };
+}
 export const channelNumber = (channel: any, value: number): number => channel.target === 'visibility' ? Number(value >= channel.threshold) :
   channel.output[0] + fraction(value, channel.range) * (channel.output[1] - channel.output[0]);

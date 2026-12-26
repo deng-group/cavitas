@@ -17,12 +17,12 @@ function fixture() {
 }
 
 describe("field storage reporting", () => {
-  it("counts shared CPU samples once and includes each WebGPU acceleration level", () => {
+  it("counts shared samples once, on the page and on the card", () => {
     const { material, camera } = fixture();
     regionDetail(material, new Matrix4().makeTranslation(0, 0, -5), camera.projectionMatrix, 200, 200);
     const first = material.userData.fieldDetail;
     expect(first.cpuBytes).toEqual([2052, 256, 32, 4]);
-    expect(first.gpuBytes).toEqual([2061, 257, 33, 5]);
+    expect(first.gpuBytes).toEqual([2052, 256, 32, 4]);
     regionDetail(material, new Matrix4().makeTranslation(0, 0, -50), camera.projectionMatrix, 20, 20);
     expect(material.userData.fieldDetail.gpuBytes).toBe(first.gpuBytes);
   });

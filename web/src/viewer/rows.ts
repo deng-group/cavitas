@@ -347,7 +347,7 @@ export function atomRows(
   const mixed = own === undefined ? document.mixedSites : undefined;
   const row: AtomRow = { site: 0, offset: [0, 0, 0], radius: 0, color: 0, alpha: 1, veil: 0 };
   return {
-    length: group.entries.length,
+    get length() { return group.entries.length; },
     forEach(take) {
       group.entries.forEach((entry, at) => {
         row.site = entry.site;

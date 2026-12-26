@@ -9,6 +9,12 @@ import { markerArrival } from "./marker-arrival";
 import { TrackedMarkers, LINEAGE_TEXELS, BADGE_TEXEL, type BandSlot, type SlotPlace } from "./tracked-markers";
 import type { PreparedMarker } from "./marker-types";
 
+/** What carries markers to the frames they were not searched on: `stands` is a frame's markers as the series has them, `texels` triples a marker (centre; radius first; badge), and the answer the same markers where they are carried to on `frame`. */
+export interface MarkerRide {
+  readonly count: number;
+  carrier(): (frame: number, stands: Float32Array, texels: number) => Float32Array;
+}
+
 /** Internal renderer port. Public series and placement services carry only data. */
 export interface MarkerDrawing {
   key: string;
@@ -23,6 +29,7 @@ export interface FollowerStyle<T, D extends MarkerDrawing> {
   lattice: { matrix: Mat3; inverse: Mat3 };
   shown: Set<string>[];
   visible: boolean;
+  ride?: MarkerRide | null;
   key(shape: PreparedMarker<T>): string;
   build(shape: PreparedMarker<T>, options: { key: string; bornAt: number; duration: number; site: number; badgeSite: number }): D;
 }
@@ -42,12 +49,37 @@ interface Standing<T, D extends MarkerDrawing> {
 
 interface Companion<T> {
   frames: Frames;
+  /** The markers as the series has them, before anything carries them; the same as `frames` where nothing does. */
+  rest: Frames;
+  ride: MarkerRide | null;
+  forget(frame: number): void;
   positions: Positions;
   writer: Required<Pick<PlaybackScene, "bound" | "solved">>;
   site: Map<string, number>;
   shapes: Map<string, PreparedMarker<T>>;
   admission: string;
   track: object;
+}
+
+const CARRIED_KEPT = 6;
+
+/** `rest` carried by `ride`, a frame at a time as each is asked for. A series of one frame is that frame carried to every other. */
+function carriedBy(rest: Frames, ride: MarkerRide): { frames: Frames; forget(frame: number): void } {
+  const carry = ride.carrier();
+  const kept = new Map<number, Float32Array>();
+  const frames: Frames = {
+    ...rest, count: ride.count, present: rest.count === 1 ? null : rest.present,
+    frame(index) {
+      let carried = kept.get(index);
+      if (!carried) {
+        carried = carry(index, rest.frame(index), LINEAGE_TEXELS);
+        if (kept.size >= CARRIED_KEPT) kept.delete(kept.keys().next().value!);
+        kept.set(index, carried);
+      }
+      return carried;
+    },
+  };
+  return { frames, forget: (frame) => void kept.delete(frame) };
 }
 
 function copiesOf(images: readonly (readonly number[])[], by: readonly number[]): Set<string> {
@@ -68,18 +100,34 @@ export class MarkerFollower<T, D extends MarkerDrawing> {
   private arrivals = 0;
   constructor(private readonly batch: BatchPort, private readonly discard: (drawing: D) => void) {}
   get entries(): D[] { return [...this.standing.values()].map(entry => entry.drawn); }
-  shifts(): Record<string, Vec3> {
+  /** How far each marker stands from its own place; `drawn` is each frame on screen and its weight, for markers that are carried. */
+  shifts(drawn: ReadonlyMap<number, number> = new Map()): Record<string, Vec3> {
     const shifts: Record<string, Vec3> = {};
-    for (const standing of this.standing.values()) if (standing.onStep || !this.companion) shifts[standing.label] = standing.shift;
+    for (const [key, standing] of this.standing) {
+      if (!standing.onStep && this.companion) continue;
+      const carried = this.carriedShift(key, drawn);
+      shifts[standing.label] = standing.shift.map((value, axis) => value + carried[axis]) as Vec3;
+    }
     return shifts;
+  }
+  private carriedShift(key: string, drawn: ReadonlyMap<number, number>): Vec3 {
+    const shift: Vec3 = [0, 0, 0];
+    const companion = this.companion;
+    const site = companion?.site.get(key);
+    if (!companion?.ride || site === undefined) return shift;
+    for (const [frame, weight] of drawn) {
+      const now = companion.frames.frame(frame), rest = companion.rest.frame(frame);
+      for (let axis = 0; axis < 3; axis += 1) shift[axis] += weight * (now[3 * site + axis] - rest[3 * site + axis]);
+    }
+    return shift;
   }
   update(input: FollowerStyle<T, D>, now: number, duration: number, rebuild: boolean): void {
     const fresh = this.band !== input.band;
     if (fresh || rebuild) this.clearStanding();
     const admission = input.shown.map(ids => [...ids].sort().join(",")).join(";");
-    if (fresh || admission !== this.companion?.admission) {
+    if (fresh || admission !== this.companion?.admission || (input.ride ?? null) !== this.companion?.ride) {
       this.clearStanding();
-      this.follows(input.track, input.band, input.shown, admission);
+      this.follows(input.track, input.band, input.shown, admission, input.ride ?? null);
     }
     this.band = input.band;
     this.bornAt = fresh ? (this.styling && duration > 0 ? now : 0) : this.bornAt;
@@ -186,7 +234,7 @@ export class MarkerFollower<T, D extends MarkerDrawing> {
     const companion = this.companion!;
     const site = companion.site.get(key)!;
     const { matrix, inverse } = this.styling!.lattice;
-    const frame = companion.frames.frame(this.placed[0]);
+    const frame = companion.rest.frame(this.placed[0]);
     const lineage: Vec3 = [frame[site * 3], frame[site * 3 + 1], frame[site * 3 + 2]];
     const travel = shortest(matrix, inverse, standing.at, lineage);
     standing.drawn.layer.root.position.set(travel[0] - lineage[0], travel[1] - lineage[1], travel[2] - lineage[2]);
@@ -212,17 +260,18 @@ export class MarkerFollower<T, D extends MarkerDrawing> {
     this.standing.clear();
   }
 
-  private follows(track: object, band: TrackedMarkers<T>, shown: Set<string>[], admission: string): void {
+  private follows(track: object, band: TrackedMarkers<T>, shown: Set<string>[], admission: string, ride: MarkerRide | null): void {
     this.companion?.positions.dispose();
     const timeline = band.timeline((frame, label) => shown[frame]?.has(label) ?? false);
     const sites = LINEAGE_TEXELS * timeline.lineages.length;
-    const frames = framesOf({
+    const rest = framesOf({
       count: timeline.count, sites, positions: timeline.positions, present: timeline.present,
       steps: [], rigidMoves: [], rigidUnits: [], movingFramework: true,
     });
+    const { frames, forget } = ride ? carriedBy(rest, ride) : { frames: rest, forget: () => {} };
     const positions = positionsFor(Math.max(1, sites));
     this.companion = {
-      frames, positions, track,
+      frames, rest, ride, forget, positions, track,
       writer: companionOf(positions, frames),
       site: new Map(timeline.lineages.map((key, lineage) => [key, LINEAGE_TEXELS * lineage])),
       shapes: timeline.shapes,
@@ -240,6 +289,7 @@ export class MarkerFollower<T, D extends MarkerDrawing> {
   }
 
   bound(slot: 0 | 1 | 2 | 3, frame: number): void {
+    this.companion?.forget(frame);
     this.companion?.writer.bound(slot, frame);
   }
 

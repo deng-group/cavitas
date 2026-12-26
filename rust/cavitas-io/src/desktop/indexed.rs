@@ -7,7 +7,6 @@ use crate::{
     Bytes, Structure,
 };
 use cavitas_core::{Cell, FrameSource, Result};
-use std::path::Path;
 
 pub struct Input {
     bytes: Bytes,
@@ -33,15 +32,19 @@ pub(super) enum Kind {
 }
 
 impl Input {
-    pub fn open(path: &Path) -> Result<Self> {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open(path: &std::path::Path) -> Result<Self> {
         Self::from_bytes(source::mapped(path)?, &path.to_string_lossy())
     }
-    pub fn with_topology(path: &Path, topology: &Path) -> Result<Self> {
-        let topology = Self::open(topology)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_topology(path: &std::path::Path, topology: &std::path::Path) -> Result<Self> {
+        Self::over_topology(source::mapped(path)?, &path.to_string_lossy(), Self::open(topology)?)
+    }
+    /// An XTC, which holds positions only, over the structure whose sites it moves.
+    pub fn over_topology(bytes: Bytes, name: &str, topology: Input) -> Result<Self> {
         let ids = topology.ids;
         let mut first = topology.first;
-        let bytes = source::mapped(path)?;
-        let file = crate::xtc::Xtc::open_desktop(bytes.clone(), &path.to_string_lossy())?;
+        let file = crate::xtc::Xtc::open_desktop(bytes.clone(), name)?;
         if file.sites() != first.sites.len() {
             return Err(refused("XTC site count differs from topology; choose the topology used to write this run"));
         }
@@ -57,7 +60,7 @@ impl Input {
         Ok(Self {
             bytes,
             ranges,
-            name: path.to_string_lossy().into_owned(),
+            name: name.into(),
             kind: Kind::Xtc,
             xtc: Some(file),
             traj: None,
@@ -373,6 +376,7 @@ fn decode(bytes: Bytes, name: &str, kind: Kind, (start, end): (usize, usize)) ->
     let text = std::str::from_utf8(selected)
         .map_err(|_| refused(format!("{name}: file is not UTF-8 text; choose the matching format")))?;
     let mut ids = Vec::new();
+    let mut residues = super::residues::Gatherer::default();
     let parsed = match kind {
         Kind::Cif => cif::parse(text).map_err(refused)?,
         Kind::Vasp => {
@@ -427,6 +431,7 @@ fn decode(bytes: Bytes, name: &str, kind: Kind, (start, end): (usize, usize)) ->
                     ids.push(id as i64);
                     p.positions.extend([a.x, a.y, a.z]);
                     p.elements.push(a.element);
+                    residues.push(pdb::residue_row(line));
                 }
             }
             p.n_atoms = p.elements.len();
@@ -435,7 +440,11 @@ fn decode(bytes: Bytes, name: &str, kind: Kind, (start, end): (usize, usize)) ->
         Kind::Xyz => return xyz(text),
         _ => unreachable!(),
     };
-    let result = structure(parsed)?;
+    let mut result = structure(parsed)?;
+    if matches!(kind, Kind::Pdb) {
+        let [helices, strands] = pdb::elements(std::str::from_utf8(data).unwrap_or(""));
+        result.sites.residues = residues.finish(&helices, &strands);
+    }
     if ids.is_empty() {
         ids = (0..result.sites.len()).map(|i| i as i64).collect();
     }
@@ -468,45 +477,41 @@ fn xyz(text: &str) -> Result<(Structure, Vec<i64>)> {
         }
     }
     // Atom symbol + Cartesian parsing follows megane xyz.rs parse_frame0, widened to f64. Rows are parsed in
-    // chunks on rayon's workers and joined in file order; a refusal names the first bad row, as one pass did. At a
-    // million rows one thread spent most of a quarter-second here.
-    use rayon::prelude::*;
+    // chunks on the native build's workers and joined in file order; a refusal names the first bad row, as one pass
+    // did. At a million rows one thread spent most of a quarter-second here.
     let rows: Vec<&str> = lines.take(n).collect();
     const CHUNK: usize = 16_384;
-    let parsed: Vec<Result<(Vec<u64>, Vec<f64>, Vec<i64>)>> = rows
-        .par_chunks(CHUNK)
-        .enumerate()
-        .map(|(chunk, rows)| {
-            let mut keys = Vec::with_capacity(rows.len());
-            let mut positions = Vec::with_capacity(3 * rows.len());
-            let mut ids = Vec::with_capacity(rows.len());
-            for (offset, line) in rows.iter().enumerate() {
-                let i = chunk * CHUNK + offset;
-                let parts: Vec<_> = line.split_whitespace().collect();
-                if parts.len() < pos + 3 {
-                    return Err(refused(format!("XYZ atom {i} has too few coordinates; supply x y z")));
-                }
-                let symbol = super::atomic::capitalize(parts[0]);
-                keys.push(symbol_key(symbol.as_bytes())?);
-                for field in &parts[pos..pos + 3] {
-                    positions.push(
-                        field
-                            .parse::<f64>()
-                            .map_err(|_| refused(format!("XYZ coordinate {field} is not a number; repair this atom row")))?,
-                    );
-                }
-                ids.push(if let Some(col) = idcol {
-                    parts
-                        .get(col)
-                        .and_then(|v| v.parse().ok())
-                        .ok_or_else(|| refused("XYZ id column has invalid ID; supply integers"))?
-                } else {
-                    i as i64
-                });
+    let parsed: Vec<Result<(Vec<u64>, Vec<f64>, Vec<i64>)>> = crate::parallel::map(rows.len().div_ceil(CHUNK), |chunk| {
+        let rows = &rows[chunk * CHUNK..rows.len().min((chunk + 1) * CHUNK)];
+        let mut keys = Vec::with_capacity(rows.len());
+        let mut positions = Vec::with_capacity(3 * rows.len());
+        let mut ids = Vec::with_capacity(rows.len());
+        for (offset, line) in rows.iter().enumerate() {
+            let i = chunk * CHUNK + offset;
+            let parts: Vec<_> = line.split_whitespace().collect();
+            if parts.len() < pos + 3 {
+                return Err(refused(format!("XYZ atom {i} has too few coordinates; supply x y z")));
             }
-            Ok((keys, positions, ids))
-        })
-        .collect();
+            let symbol = super::atomic::capitalize(parts[0]);
+            keys.push(symbol_key(symbol.as_bytes())?);
+            for field in &parts[pos..pos + 3] {
+                positions.push(
+                    field
+                        .parse::<f64>()
+                        .map_err(|_| refused(format!("XYZ coordinate {field} is not a number; repair this atom row")))?,
+                );
+            }
+            ids.push(if let Some(col) = idcol {
+                parts
+                    .get(col)
+                    .and_then(|v| v.parse().ok())
+                    .ok_or_else(|| refused("XYZ id column has invalid ID; supply integers"))?
+            } else {
+                i as i64
+            });
+        }
+        Ok((keys, positions, ids))
+    });
     let mut ids = Vec::with_capacity(n);
     let mut keys = Vec::with_capacity(n);
     let mut positions = Vec::with_capacity(3 * n);

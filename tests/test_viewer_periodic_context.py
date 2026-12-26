@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from pymatgen.core import Lattice, Structure
 
+import cavitas
 from cavitas.studio.correspondence import SequenceCutWarning, correspond
 from cavitas.studio.periodic_context import prepare_selection
 from cavitas.studio.selection import build_selection, selection_document, _build_selection
@@ -290,3 +291,35 @@ def test_a_molecule_stored_whole_across_another_face_does_not_jump_a_cell():
     prepare_selection(documents)
     assert documents[1]["periodicContext"]["incoming"]["step"]["worst"] == pytest.approx(0.1)
 
+
+
+def test_a_served_run_is_boxed_where_its_atoms_go_and_a_wandering_molecule_where_it_starts():
+    side, count = 12.0, 40
+    first = np.array([[0.4, 5, 5], [10.4, 1.5, 9], [9.24, 1.5, 9], [11.56, 1.5, 9], [3, 6, 3], [1.84, 6, 3], [4.16, 6, 3]])
+    frames = np.repeat(first[None], count, 0)
+    frames[-3:, 0, 0] -= 0.9
+    frames[-3:, 1:4, 0] += 1.8
+    frames[:, 4:, 1] += np.linspace(0, 30, count)[:, None]
+    structure = Structure(Lattice.cubic(side), ["Au", *["C", "O", "O"] * 2], first, coords_are_cartesian=True)
+    context = cavitas.View(cavitas.Trajectory(structure, frames % side, stream=True), cavities=()).document["periodicContext"]
+    low, high = (np.array(context[key]) * side for key in ("fractionalLow", "fractionalHigh"))
+    np.testing.assert_allclose([low[0, 0], high[0, 0]], [-0.5, 0.4], atol=1e-6)
+    np.testing.assert_allclose(high[1:4, 0], 12.2 + 1.16, atol=1e-6)
+    np.testing.assert_allclose([low[4:, 1].min(), high[4:, 1].max()], [6 - 1.16, 6 + 1.16], atol=1e-6)
+
+
+def test_a_served_run_names_what_travels_a_cell_and_follows_a_lone_atom_on_its_own_path():
+    side, count = 12.0, 60
+    first = np.array([[0.4, 5, 5], [3, 6, 3], [1.84, 6, 3], [4.16, 6, 3], [6, 6, 9], [1, 1, 10]])
+    frames = np.repeat(first[None], count, 0)
+    frames[:, 1:4, 1] += np.linspace(0, 30, count)[:, None]
+    frames[:, 4, 0] -= np.linspace(0, 26, count)
+    frames[:, 5, 2] += np.linspace(0, 7, count)
+    structure = Structure(Lattice.cubic(side), ["Au", "C", "O", "O", "Li", "Li"], first, coords_are_cartesian=True)
+    view = cavitas.View(cavitas.Trajectory(structure, frames % side, stream=True), cavities=())
+    assert view.document["periodicContext"]["travels"] == [[1, 2, 3], [4]]
+    placed = view.stream.frames_placed(range(count))
+    np.testing.assert_allclose(placed, frames, atol=1e-5)
+    # The one that goes half a cell and no more is boxed where it goes.
+    high = np.array(view.document["periodicContext"]["fractionalHigh"]) * side
+    np.testing.assert_allclose(high[5, 2], 17, atol=1e-5)

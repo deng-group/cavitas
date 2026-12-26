@@ -227,6 +227,10 @@ class WidgetTransport:
         """Answer the agent channel's messages, each on a thread of its own, since a poll may be held open."""
         self._bind_message("agent", handler)
 
+    def bind_compute(self, handler: Any) -> None:
+        """Run a feature's Python, each question on a thread of its own, since one may be held until there is news."""
+        self._bind_message("compute", handler)
+
     def bind_device(self, handler: Any) -> None:
         """Keep the device profile the page measured."""
         self._bind_message("device", handler)

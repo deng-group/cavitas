@@ -38,7 +38,7 @@ export function Appearance({
   onOpacity(value: number): void;
 }) {
   return (
-    <div className="flex min-h-8 items-center gap-2.5">
+    <div className="touch-row flex min-h-8 items-center gap-2.5">
       <ColorField value={color} swatch={drawn} onChange={onColor} ariaLabel={`${name} colour`} />
       <Slider
         value={opacity}

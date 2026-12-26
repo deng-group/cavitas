@@ -10,6 +10,7 @@ from typing import Any
 from .document import build_scene_document
 from .document_codec import packed
 from .scene_search import _search_key
+from ..feature import Job, Refused, command
 from ..queries import Busy
 
 
@@ -290,3 +291,46 @@ class SceneSearch:
         if index == 0:
             self.document = document
         return document
+
+
+#: The feature whose page calls the functions below: the cavities it comes with.
+CAVITY = "cavitas.cavity"
+
+
+def _answered(view: Any, asked: Mapping[str, Any]) -> dict[str, Any]:
+    answer = view.search_request(asked)
+    if not answer.get("ok"):
+        raise Refused(answer.get("error") or "the session did not answer")
+    return answer
+
+
+def _asked(min_radius: float | None, min_separation: float | None, accuracy: str, opening: bool) -> dict[str, Any]:
+    return {"minRadius": min_radius, "minSeparation": min_separation, "accuracy": accuracy, "opening": opening}
+
+
+@command(feature=CAVITY, view=True)
+def search(view: Any, job: Job, frame: int = 0, member: int | None = None, min_radius: float | None = None,
+           min_separation: float | None = None, accuracy: str = "low", opening: bool = False) -> dict[str, Any]:
+    """The scene on screen, or structure ``member`` of its set, with its cavities (:meth:`SceneSearch.search_request`)."""
+    asked = _asked(min_radius, min_separation, accuracy, opening)
+    if member is not None:
+        asked["index"] = member
+    return {"values": {"document": _answered(view, asked)["document"]}}
+
+
+@command(feature=CAVITY, view=True)
+def follow(view: Any, job: Job, start: int, end: int, frame: int = 0, member: int | None = None, min_radius: float | None = None,
+           min_separation: float | None = None, accuracy: str = "low", opening: bool = True) -> dict[str, Any]:
+    """Search frames ``start`` to ``end``, the end not included, and keep them for ``link``."""
+    return {"values": {"kept": _answered(view, {**_asked(min_radius, min_separation, accuracy, opening), "prefetch": [start, end]})["kept"]}}
+
+
+@command(feature=CAVITY, view=True)
+def link(view: Any, job: Job, end: int | None = None, frame: int = 0, member: int | None = None, min_radius: float | None = None,
+         min_separation: float | None = None, accuracy: str = "low", opening: bool = True) -> dict[str, Any]:
+    """Link every frame's cavities into a track, and the scene that then holds it; with ``end``, only the first ``end`` frames and only those kept."""
+    asked = _asked(min_radius, min_separation, accuracy, opening)
+    if end is not None:
+        return {"values": {"cavityTrack": _answered(view, {**asked, "cachedTrack": end})["cavityTrack"]}}
+    document = _answered(view, {**asked, "track": True})["document"]
+    return {"values": {"document": document, "cavityTrack": (document.get("frames") or {}).get("cavityTrack")}}

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { searchSession } from "./search-session.mjs";
 
 const root = new URL("../../", import.meta.url);
 const scene = process.env.CAVITY_LOADING_SCENE
@@ -17,6 +18,7 @@ for (let frame = 0; frame < count; frame++) for (let site = 0; site < sites; sit
 scene.frames = { count, sites, positions: Buffer.from(positions.buffer).toString("base64"),
   labels: Array.from({ length: count }, (_, frame) => `MD ${frame}`), movingFramework: true,
   reference: 0, fps: 12, autoplay: false, mode: "loop" };
+scene.style = { ...scene.style, showCavities: true };
 if (process.env.CAVITY_LOADING_REGIONS) scene.style = { ...scene.style, cavityMode: "regions" };
 const bundle = readFileSync(new URL("cavitas/studio/assets/cavitas-ui.html", root), "utf8");
 const html = bundle.replace("<head>", `<head><script>window.__CAVITAS_SCENE__=${JSON.stringify(scene)};
@@ -58,26 +60,25 @@ try {
     if (request.track) return { ok: true, document: { ...scene, frames: { ...scene.frames, cavityTrack: track } } };
     return { ok: true };
   };
+  const session = searchSession(answer);
   await context.route("http://cavity-loading.test/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ contentType: "text/html", body: notebook ? "<!doctype html><body style='margin:0'>" : html });
-    if (path === "/search") {
-      return route.fulfill({ json: await answer(route.request().postDataJSON()) });
-    }
+    if (path === "/compute") return route.fulfill({ json: await session(route.request().postDataJSON()) });
     return route.fulfill({ json: {} });
   });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (msg) => { if (msg.type() === "error") errors.push(msg.text()); });
-  if (notebook) await page.exposeFunction("cavityAnswer", answer);
+  if (notebook) await page.exposeFunction("cavityAnswer", session);
   await page.goto("http://cavity-loading.test/");
   if (notebook) await page.evaluate((html) => {
     window.addEventListener("message", async (event) => {
-      if (event.data?.cavitas !== "search") return;
+      if (event.data?.cavitas !== "compute") return;
       const request = event.data.request;
       const result = await window.cavityAnswer(request);
-      event.source.postMessage({ cavitas: "search-result", result: { ...result, id: request.id } }, "*");
+      event.source.postMessage({ cavitas: "compute-result", result }, "*");
     });
     const iframe = document.createElement("iframe");
     iframe.style = "width:100vw;height:100vh;border:0";
@@ -141,8 +142,9 @@ try {
   await frame.waitForFunction(() => Object.keys(window.cavitas.markers()).length > 0);
   const marker = await frame.evaluate(() => Object.values(window.cavitas.markers())[0]);
   assert.ok(marker, 'cached prefix markers are drawable before later batches return');
+  // A frame not searched yet carries the searched ones' cavities along with its framework.
   await frame.evaluate(() => window.cavitas.setFrame(31));
-  await frame.waitForFunction(() => Object.keys(window.cavitas.markers()).length === 0);
+  await frame.waitForFunction(() => Object.keys(window.cavitas.markers()).length > 0);
   await badge.focus();
   await card.waitFor();
   assert.match(await card.innerText(), /Cavities: 16 of 48 frames searched/);

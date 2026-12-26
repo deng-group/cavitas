@@ -1,0 +1,709 @@
+{
+ "about": "Feature zips that the Python and the Rust installer accept or refuse in the same words (tests/test_features.py, rust/cavitas-features/src/tests.rs), version ranges the page reads too (web/scripts/installed-features.test.ts), and one feature's life with the record after each step. A zip is `manifest` changed by a case's `manifest` (null takes a field away), `script`, and the case's `files`.",
+ "engineApi": "0.2.0",
+ "platform": "linux-x86_64",
+ "manifest": {
+  "id": "org.example.paths",
+  "name": "Paths",
+  "version": "0.1.0",
+  "engineApi": ">=0.2 <0.3",
+  "script": "web/index.js"
+ },
+ "script": "export default { id: \"org.example.paths\", name: \"Paths\", engineApi: \">=0.2 <0.3\", activate(api) {} };\n",
+ "ranges": [
+  [
+   ">=0.2 <0.3",
+   true
+  ],
+  [
+   "^0.2",
+   true
+  ],
+  [
+   "~0.2.0",
+   true
+  ],
+  [
+   "0.2.x",
+   true
+  ],
+  [
+   "0.2",
+   true
+  ],
+  [
+   "*",
+   true
+  ],
+  [
+   "<0.2",
+   false
+  ],
+  [
+   ">0.2",
+   false
+  ],
+  [
+   ">0.1",
+   true
+  ],
+  [
+   "<=0.2",
+   true
+  ],
+  [
+   "0.1 || 0.2",
+   true
+  ],
+  [
+   ">= 0.1  < 0.2",
+   false
+  ],
+  [
+   "^0.1",
+   false
+  ],
+  [
+   "^1",
+   false
+  ],
+  [
+   "=0.2.0",
+   true
+  ],
+  [
+   "v0.2.0",
+   true
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "two",
+   null
+  ],
+  [
+   "0.2 || two",
+   null
+  ],
+  [
+   ">=0.2,<0.3",
+   null
+  ]
+ ],
+ "bundles": [
+  {
+   "case": "the least a feature is",
+   "refused": null
+  },
+  {
+   "case": "every field",
+   "manifest": {
+    "$schema": "https://cavitas.app/cavitas-feature.schema.json",
+    "author": "A. Author",
+    "adds": "The path of an atom",
+    "platforms": [
+     "darwin-arm64",
+     "linux-x86_64"
+    ],
+    "python": {
+     "module": "paths.commands"
+    }
+   },
+   "files": [
+    {
+     "name": "python/wheels/paths-0.1.0-py3-none-any.whl",
+     "text": "wheel"
+    },
+    {
+     "name": "README.md",
+     "text": "# Paths"
+    },
+    {
+     "name": "LICENSE",
+     "text": "Apache-2.0"
+    },
+    {
+     "name": "web/",
+     "text": ""
+    }
+   ],
+   "refused": null
+  },
+  {
+   "case": "a script a bundler wrote",
+   "script": "var a={id:\"org.example.paths\",activate(e){}};export{a as default};\n",
+   "refused": null
+  },
+  {
+   "case": "a function by its name",
+   "script": "/** draws */\nexport async function activate(api) {\n  await api.layers.set(\"a\", {});\n}\n",
+   "refused": null
+  },
+  {
+   "case": "a word that is not an export",
+   "script": "const text = \"import me; export nothing\";\nexport default { activate() { return import.meta; } };",
+   "refused": null
+  },
+  {
+   "case": "a path above the folder",
+   "files": [
+    {
+     "name": "../evil.js",
+     "text": ""
+    }
+   ],
+   "refused": "\"../evil.js\" is outside the feature's own folder"
+  },
+  {
+   "case": "a path that climbs from inside",
+   "files": [
+    {
+     "name": "web/../../evil.js",
+     "text": ""
+    }
+   ],
+   "refused": "\"web/../../evil.js\" is outside the feature's own folder"
+  },
+  {
+   "case": "a path from the root",
+   "files": [
+    {
+     "name": "/etc/evil",
+     "text": ""
+    }
+   ],
+   "refused": "\"/etc/evil\" is outside the feature's own folder"
+  },
+  {
+   "case": "a path on a drive",
+   "files": [
+    {
+     "name": "C:/evil.js",
+     "text": ""
+    }
+   ],
+   "refused": "\"C:/evil.js\" is outside the feature's own folder"
+  },
+  {
+   "case": "a name Windows keeps for a device",
+   "files": [
+    {
+     "name": "web/Con.txt",
+     "text": ""
+    }
+   ],
+   "refused": "\"web/Con.txt\" is a name Windows cannot hold"
+  },
+  {
+   "case": "a folder ending in a dot",
+   "files": [
+    {
+     "name": "web/a./b.txt",
+     "text": ""
+    }
+   ],
+   "refused": "\"web/a./b.txt\" is a name Windows cannot hold"
+  },
+  {
+   "case": "a name with a question mark",
+   "files": [
+    {
+     "name": "web/what?.txt",
+     "text": ""
+    }
+   ],
+   "refused": "\"web/what?.txt\" is a name Windows cannot hold"
+  },
+  {
+   "case": "a path with backslashes",
+   "files": [
+    {
+     "name": "web\\..\\..\\evil.js",
+     "text": ""
+    }
+   ],
+   "refused": "\"web\\..\\..\\evil.js\" is outside the feature's own folder"
+  },
+  {
+   "case": "a link",
+   "files": [
+    {
+     "name": "web/data",
+     "text": "/etc",
+     "link": true
+    }
+   ],
+   "refused": "the zip holds a link, \"web/data\"; a feature holds files only"
+  },
+  {
+   "case": "one name twice",
+   "files": [
+    {
+     "name": "web/index.js",
+     "text": ""
+    }
+   ],
+   "refused": "the zip holds \"web/index.js\" twice"
+  },
+  {
+   "case": "one name twice where case is not told apart",
+   "files": [
+    {
+     "name": "WEB/index.js",
+     "text": ""
+    }
+   ],
+   "refused": "the zip holds \"WEB/index.js\" twice"
+  },
+  {
+   "case": "a file inside a file",
+   "files": [
+    {
+     "name": "web/index.js/more",
+     "text": ""
+    }
+   ],
+   "refused": "the zip holds \"web/index.js/more\" twice"
+  },
+  {
+   "case": "an encrypted file",
+   "files": [
+    {
+     "name": "secret",
+     "text": "",
+     "flags": 1
+    }
+   ],
+   "refused": "\"secret\" is encrypted"
+  },
+  {
+   "case": "too many files",
+   "many": 5001,
+   "refused": "the zip holds 5003 files, and a feature may hold 5000"
+  },
+  {
+   "case": "too large",
+   "files": [
+    {
+     "name": "big.bin",
+     "text": "x",
+     "says": 629145600
+    }
+   ],
+   "refused": "the zip unpacks to more than 512 MB"
+  },
+  {
+   "case": "a file larger than it says",
+   "scriptCrc": 1,
+   "refused": "the zip is damaged at \"web/index.js\""
+  },
+  {
+   "case": "no manifest",
+   "without": "cavitas-feature.json",
+   "refused": "the zip has no cavitas-feature.json at its top"
+  },
+  {
+   "case": "a manifest in a folder",
+   "without": "cavitas-feature.json",
+   "files": [
+    {
+     "name": "paths/cavitas-feature.json",
+     "text": "{}"
+    }
+   ],
+   "refused": "the zip has no cavitas-feature.json at its top"
+  },
+  {
+   "case": "a manifest that is not JSON",
+   "manifestText": "{id:",
+   "refused": "cavitas-feature.json is not JSON"
+  },
+  {
+   "case": "a manifest that is a list",
+   "manifestText": "[]",
+   "refused": "cavitas-feature.json must hold one object"
+  },
+  {
+   "case": "a field nobody knows",
+   "manifest": {
+    "entry": "web/index.js"
+   },
+   "refused": "cavitas-feature.json has \"entry\", which is no field of a manifest"
+  },
+  {
+   "case": "no id",
+   "manifest": {
+    "id": null
+   },
+   "refused": "cavitas-feature.json has no \"id\""
+  },
+  {
+   "case": "no name",
+   "manifest": {
+    "name": null
+   },
+   "refused": "cavitas-feature.json has no \"name\""
+  },
+  {
+   "case": "no version",
+   "manifest": {
+    "version": null
+   },
+   "refused": "cavitas-feature.json has no \"version\""
+  },
+  {
+   "case": "no engineApi",
+   "manifest": {
+    "engineApi": null
+   },
+   "refused": "cavitas-feature.json has no \"engineApi\""
+  },
+  {
+   "case": "no script",
+   "manifest": {
+    "script": null
+   },
+   "refused": "cavitas-feature.json has no \"script\""
+  },
+  {
+   "case": "id \"paths\"",
+   "manifest": {
+    "id": "paths"
+   },
+   "refused": "cavitas-feature.json: \"id\" must be a reversed domain name such as org.example.paths"
+  },
+  {
+   "case": "id \"org.example/../paths\"",
+   "manifest": {
+    "id": "org.example/../paths"
+   },
+   "refused": "cavitas-feature.json: \"id\" must be a reversed domain name such as org.example.paths"
+  },
+  {
+   "case": "name \" \"",
+   "manifest": {
+    "name": " "
+   },
+   "refused": "cavitas-feature.json: \"name\" must be one line of 1 to 60 characters"
+  },
+  {
+   "case": "name \"a\\nb\"",
+   "manifest": {
+    "name": "a\nb"
+   },
+   "refused": "cavitas-feature.json: \"name\" must be one line of 1 to 60 characters"
+  },
+  {
+   "case": "version \"1.0\"",
+   "manifest": {
+    "version": "1.0"
+   },
+   "refused": "cavitas-feature.json: \"version\" must be a version such as 0.1.0"
+  },
+  {
+   "case": "version \"1.0.0/..\"",
+   "manifest": {
+    "version": "1.0.0/.."
+   },
+   "refused": "cavitas-feature.json: \"version\" must be a version such as 0.1.0"
+  },
+  {
+   "case": "engineApi \"two\"",
+   "manifest": {
+    "engineApi": "two"
+   },
+   "refused": "cavitas-feature.json: \"engineApi\" must be a range of versions such as >=0.2 <0.3"
+  },
+  {
+   "case": "engineApi 2",
+   "manifest": {
+    "engineApi": 2
+   },
+   "refused": "cavitas-feature.json: \"engineApi\" must be a range of versions such as >=0.2 <0.3"
+  },
+  {
+   "case": "script \"index.js\"",
+   "manifest": {
+    "script": "index.js"
+   },
+   "refused": "cavitas-feature.json: \"script\" must be a .js file under web/, such as web/index.js"
+  },
+  {
+   "case": "script \"web/../index.js\"",
+   "manifest": {
+    "script": "web/../index.js"
+   },
+   "refused": "cavitas-feature.json: \"script\" must be a .js file under web/, such as web/index.js"
+  },
+  {
+   "case": "author \"\"",
+   "manifest": {
+    "author": ""
+   },
+   "refused": "cavitas-feature.json: \"author\" must be one line of 1 to 100 characters"
+  },
+  {
+   "case": "adds 3",
+   "manifest": {
+    "adds": 3
+   },
+   "refused": "cavitas-feature.json: \"adds\" must be one line of 1 to 200 characters"
+  },
+  {
+   "case": "platforms []",
+   "manifest": {
+    "platforms": []
+   },
+   "refused": "cavitas-feature.json: \"platforms\" must be a list of darwin-arm64, darwin-x86_64, linux-arm64, linux-x86_64, windows-arm64, windows-x86_64"
+  },
+  {
+   "case": "platforms [\"macos\"]",
+   "manifest": {
+    "platforms": [
+     "macos"
+    ]
+   },
+   "refused": "cavitas-feature.json: \"platforms\" must be a list of darwin-arm64, darwin-x86_64, linux-arm64, linux-x86_64, windows-arm64, windows-x86_64"
+  },
+  {
+   "case": "python \"paths\"",
+   "manifest": {
+    "python": "paths"
+   },
+   "refused": "cavitas-feature.json: \"python\" must be an object with the module to import, such as {\"module\": \"paths.commands\"}"
+  },
+  {
+   "case": "python {\"module\": \"paths; import os\"}",
+   "manifest": {
+    "python": {
+     "module": "paths; import os"
+    }
+   },
+   "refused": "cavitas-feature.json: \"python\" must be an object with the module to import, such as {\"module\": \"paths.commands\"}"
+  },
+  {
+   "case": "another platform",
+   "manifest": {
+    "platforms": [
+     "darwin-arm64",
+     "windows-x86_64"
+    ]
+   },
+   "refused": "Paths 0.1.0 runs on darwin-arm64, windows-x86_64, and this is linux-x86_64"
+  },
+  {
+   "case": "an older interface",
+   "manifest": {
+    "engineApi": ">=0.1 <0.2"
+   },
+   "refused": "Paths (org.example.paths) requires engineApi >=0.1 <0.2; running engineApi is 0.2.0"
+  },
+  {
+   "case": "a newer interface",
+   "manifest": {
+    "engineApi": "^1.0"
+   },
+   "refused": "Paths (org.example.paths) requires engineApi ^1.0; running engineApi is 0.2.0"
+  },
+  {
+   "case": "no script",
+   "manifest": {
+    "script": "web/other.js"
+   },
+   "refused": "there is no \"web/other.js\", which cavitas-feature.json names as the script"
+  },
+  {
+   "case": "a script that exports nothing",
+   "script": "const a = 1;\n",
+   "refused": "\"web/index.js\" exports no feature: it needs export default { id, name, engineApi, activate } or export function activate(api)"
+  },
+  {
+   "case": "a script that exports something else",
+   "script": "const a = 1;\nexport { a };\n",
+   "refused": "\"web/index.js\" exports no feature: it needs export default { id, name, engineApi, activate } or export function activate(api)"
+  },
+  {
+   "case": "a script that imports: import { a } from \"./a.js\"",
+   "script": "import { a } from \"./a.js\";\nexport default { activate() {} };\n",
+   "refused": "\"web/index.js\" imports another file; a feature's script is one file, so bundle what it uses into it"
+  },
+  {
+   "case": "a script that imports: import\"https://example.org/a.js\"",
+   "script": "import\"https://example.org/a.js\";export{a as default};\n",
+   "refused": "\"web/index.js\" imports another file; a feature's script is one file, so bundle what it uses into it"
+  },
+  {
+   "case": "a script that imports: export * from \"./a.js\"",
+   "script": "export * from \"./a.js\";\n",
+   "refused": "\"web/index.js\" imports another file; a feature's script is one file, so bundle what it uses into it"
+  },
+  {
+   "case": "a script that imports: export { a as default } from \"./a.js\"",
+   "script": "export { a as default } from \"./a.js\";\n",
+   "refused": "\"web/index.js\" imports another file; a feature's script is one file, so bundle what it uses into it"
+  },
+  {
+   "case": "Python without a wheel",
+   "manifest": {
+    "python": {
+     "module": "paths.commands"
+    }
+   },
+   "refused": "cavitas-feature.json names a Python module, and there is no wheel under python/wheels/"
+  },
+  {
+   "case": "a wheel without Python",
+   "files": [
+    {
+     "name": "python/wheels/paths-0.1.0-py3-none-any.whl",
+     "text": "wheel"
+    }
+   ],
+   "refused": "there are wheels under python/wheels/, and cavitas-feature.json names no Python module"
+  }
+ ],
+ "life": [
+  {
+   "do": "install",
+   "version": "0.1.0",
+   "record": {
+    "org.example.paths": {
+     "current": "0.1.0",
+     "on": true
+    }
+   },
+   "folders": [
+    "0.1.0"
+   ]
+  },
+  {
+   "do": "install",
+   "version": "0.1.0",
+   "refused": "Paths 0.1.0 is installed already; remove it first, or give the new one another version",
+   "record": {
+    "org.example.paths": {
+     "current": "0.1.0",
+     "on": true
+    }
+   },
+   "folders": [
+    "0.1.0"
+   ]
+  },
+  {
+   "do": "turn",
+   "on": false,
+   "record": {
+    "org.example.paths": {
+     "current": "0.1.0",
+     "on": false
+    }
+   },
+   "folders": [
+    "0.1.0"
+   ]
+  },
+  {
+   "do": "install",
+   "version": "0.2.0",
+   "record": {
+    "org.example.paths": {
+     "current": "0.1.0",
+     "next": "0.2.0",
+     "on": true
+    }
+   },
+   "folders": [
+    "0.1.0",
+    "0.2.0"
+   ]
+  },
+  {
+   "do": "settle",
+   "version": "0.2.0",
+   "started": false,
+   "record": {
+    "org.example.paths": {
+     "current": "0.1.0",
+     "on": true
+    }
+   },
+   "folders": [
+    "0.1.0"
+   ]
+  },
+  {
+   "do": "install",
+   "version": "0.2.0",
+   "record": {
+    "org.example.paths": {
+     "current": "0.1.0",
+     "next": "0.2.0",
+     "on": true
+    }
+   },
+   "folders": [
+    "0.1.0",
+    "0.2.0"
+   ]
+  },
+  {
+   "do": "install",
+   "version": "0.3.0",
+   "record": {
+    "org.example.paths": {
+     "current": "0.1.0",
+     "next": "0.3.0",
+     "on": true
+    }
+   },
+   "folders": [
+    "0.1.0",
+    "0.3.0"
+   ]
+  },
+  {
+   "do": "settle",
+   "version": "0.2.0",
+   "started": true,
+   "record": {
+    "org.example.paths": {
+     "current": "0.1.0",
+     "next": "0.3.0",
+     "on": true
+    }
+   },
+   "folders": [
+    "0.1.0",
+    "0.3.0"
+   ]
+  },
+  {
+   "do": "settle",
+   "version": "0.3.0",
+   "started": true,
+   "record": {
+    "org.example.paths": {
+     "current": "0.3.0",
+     "on": true
+    }
+   },
+   "folders": [
+    "0.3.0"
+   ]
+  },
+  {
+   "do": "remove",
+   "record": {},
+   "folders": []
+  },
+  {
+   "do": "remove",
+   "refused": "no feature \"org.example.paths\" is installed",
+   "record": {},
+   "folders": []
+  }
+ ]
+}

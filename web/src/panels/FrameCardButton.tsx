@@ -1,5 +1,6 @@
 import { frameCard } from "../lib/frame-card";
 import { DEFAULT_SETTINGS } from "../state/defaults";
+import { savedLayers } from "../state/layers";
 import { framesInScene } from "../state/frame-list";
 import { pickedPoints, usePicked } from "../state/picked";
 import { usePlayback } from "../state/playback";
@@ -22,7 +23,7 @@ export function FrameCardButton() {
     const points = pickedPoints(atoms, runtime);
     const frame = framesInScene(runtime) ? Math.round(usePlayback.of(runtime).getState().index) : 0;
     return frameCard({
-      document,
+      document: { ...document, layers: savedLayers(runtime) },
       title,
       frame,
       atoms: atoms.map((atom, index) => ({ site: atom.site, image: atom.image, at: points[index] })),

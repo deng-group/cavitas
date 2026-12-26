@@ -56,8 +56,8 @@ def test_pending_does_not_mean_empty(validator, mode):
 def test_python_reads_versioned_patch_and_operation_schemas():
     patch = json.loads((ASSETS / "layers-patch.schema.json").read_text())
     patch_validator = Draft202012Validator(patch)
-    patch_validator.validate({"engineApi": "0.1.0", "window": None})
+    patch_validator.validate({"engineApi": "0.2.0", "window": None})
     assert not patch_validator.is_valid({"window": None})
-    assert not patch_validator.is_valid({"engineApi": "0.1.0", "time": None})
+    assert not patch_validator.is_valid({"engineApi": "0.2.0", "time": None})
     operation = json.loads((ASSETS / "layers-operation.schema.json").read_text())
     Draft202012Validator(operation).validate({"operation": "set", "id": "path", "description": FIXTURE["description"]})

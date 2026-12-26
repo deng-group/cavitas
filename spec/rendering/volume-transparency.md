@@ -22,6 +22,12 @@
 - **WebGL hook, every caller.** As `gl/parts-depth.ts`: one mesh at the end of the scene's transparent list draws the
   passes in `onBeforeRender` and then itself as the full-screen composite. So a lone canvas, a pane of a shared
   canvas, a tiled still and every played frame (spline frames included) all draw it, at the pane's offset.
+- **The view of the draw it is in.** The passes and the composite take the camera, the pane and the frame of that very
+  draw, so one draw is enough after a camera set from code, a jump of frames, a new surface or a picture. three sends a
+  mesh's vertices and makes its `modelViewMatrix` outside `onBeforeRender`: the rectangle composited is a uniform, and
+  the hook works the matrix out from the camera it is given.
+- **A cell that changes** keeps the passes' programs and targets; only another number of displayed cells makes them anew.
+  The textures of the frames drawn are kept up to 256 MB, those drawn longest ago let go first.
 - **Only the layer's box on screen.** The layer's span in the cell, moved into the window, is projected each frame;
   the depth draw, the accumulation and the composite touch only those pixels (two pixels of margin), the whole
   screen only where a corner stands behind the camera.
@@ -55,5 +61,5 @@ remain opaque camera-facing outlines. WebGL without float colour targets retains
 ## Where it lives
 
 `web/src/viewer/gpu/density.ts`, `shader-density.ts`, `surface-engine.ts`, `drawer-encode.ts`;
-`web/src/viewer/gl/volume-layer.ts`, `volume-composite.ts`. Checks: `density-march.check.mjs` and
-`tests/test_volume_picture.py`.
+`web/src/viewer/gl/volume-layer.ts`, `volume-composite.ts`. Checks: `density-march.check.mjs`,
+`kept-images.check.mjs` (`figure/picture.md`) and `tests/test_volume_picture.py`.

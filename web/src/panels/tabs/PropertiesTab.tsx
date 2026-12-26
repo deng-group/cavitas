@@ -1,10 +1,11 @@
 import { useRuntime } from "../../state/runtime";
 import { useMemo } from "react";
 import { frameCount, usePlayhead } from "../../state/frame-list";
-import { SERIES, plotted, readProperties, seriesAvailable, valuesAt, type Properties, type Quantity } from "../../state/properties";
+import { SERIES, plotted, readProperties, seriesAvailable, valuesAt, type Properties } from "../../state/properties";
 import { useScene } from "../../state/store";
 import { Row, Section, Segmented, Toggle } from "../../ui/controls";
 import { PropertyPlot } from "../PropertyPlot";
+import { AxisTitle, Symbol, Unit } from "../Quantity";
 import { LayerCharts } from "./LayerCharts";
 
 /**
@@ -50,9 +51,7 @@ export function PropertiesTab() {
           />
           </Row>
         )}
-        <p className="pt-1 text-[11px] text-ink-muted">
-          <Symbol quantity={entry.quantity} relative={relative} /> (<Unit unit={entry.quantity.unit} />)
-        </p>
+        <AxisTitle quantity={entry.quantity} relative={relative} />
         <PropertyPlot
           properties={properties}
           values={values}
@@ -93,25 +92,6 @@ function Values({ properties }: { properties: Properties }) {
         ))}
       </dl>
     </Section>
-  );
-}
-
-function Symbol({ quantity, relative = false }: { quantity: Quantity; relative?: boolean }) {
-  return (
-    <span className="quantity italic">
-      {relative ? "Δ" : ""}
-      {quantity.symbol}
-      {quantity.sub && <sub className="not-italic">{quantity.sub}</sub>}
-    </span>
-  );
-}
-
-function Unit({ unit }: { unit: Quantity["unit"] }) {
-  if (unit !== "eV/Å") return <>{unit}</>;
-  return (
-    <span className="quantity">
-      eV Å<sup>−1</sup>
-    </span>
   );
 }
 

@@ -44,11 +44,11 @@ async function batch(page, count, diagnostic = false) {
         viewer.subject.updateMatrixWorld(true);
       }
       if (diagnostic) {
-        const timing = await a.webGpuTime(() => viewer.draw(true));
+        const timing = await a.webGpuTime(() => viewer.draw());
         if (!timing || !(timing.passes[pass] > 0)) throw Error('missing surface timestamps: ' + pass);
         values.push(timing);
       } else {
-        const began = performance.now(); viewer.draw(true);
+        const began = performance.now(); viewer.draw();
         await window.__marchDevice.queue.onSubmittedWorkDone();
         values.push(performance.now() - began);
         if (window.__marchSubmits - submitted !== 1) throw Error('sample did not present exactly one frame');

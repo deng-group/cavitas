@@ -1,6 +1,7 @@
 import { createStore } from "zustand/vanilla";
-import { bootValue, onlyRuntime, paneSlot, paneStore, type Runtime } from "./runtime";
-import { SURFACE_WIDTH, roomForSurfaces } from "./defaults";
+import { bootValue, onlyRuntime, paneSlot, paneStore, viewHeight, viewWidth, type Runtime } from "./runtime";
+import { useScene } from "./store";
+import { LIST_WIDTH, roomBeside } from "../viewer/cover-rule";
 import { ITEM_TIMEOUT, askPython as ask, requestId } from "../lib/pythonChannel";
 import { viewerOpening } from "../link/protocol";
 import { panesPage, type MemberOptions } from "../shell/protocol";
@@ -154,20 +155,6 @@ export function valueKeys(runtime: Runtime = onlyRuntime()): string[] {
  * themselves stay in the manifest and go back to Python whole.
  */
 
-/**
- * The list's width, in pixels: the panel's own, read from the panel's own
- * default rather than copied as a number.
- *
- * The two surfaces are a matched pair of edges around one scene, and a window
- * that opened with a 248px list against a 328px panel was a window built
- * crooked — the eye reads the narrower one as the lesser of the two, which is
- * the wrong thing to say about the navigation. It is also the width the content
- * wants: an identifier here is a content hash rather than a filename, and a
- * hash that has to be truncated cannot be checked against the one in the
- * notebook. Both edges are still dragged between the same limits.
- */
-export const STRIP_WIDTH = SURFACE_WIDTH;
-
 /** A step taken across the set: which members, and what the step did. */
 export interface MemberStep {
   from: number;
@@ -208,12 +195,11 @@ export const useSelection = paneStore((runtime) => {
   return createStore<SelectionState>((set) => ({
   cursor: opening(runtime)?.cursor ?? 0,
   // A set somebody handed you is what you arrived for, so the list opens with
-  // it — but only where the window holds the list, the panel and the scene at
-  // once. Below that both surfaces start closed together rather than one of
-  // them taking the picture; see `roomForSurfaces`. A split page opens on its
-  // scenes alone, every list and panel closed.
-  open: opening(runtime)?.open ?? (hasSelection(runtime) && !panesPage(runtime) && roomForSurfaces(2, runtime)),
-  width: opening(runtime)?.width ?? STRIP_WIDTH,
+  // it, but only where it floats beside the structure (`roomBeside`). A split
+  // page opens on its scenes alone, every list and panel closed.
+  open: opening(runtime)?.open ?? (hasSelection(runtime) && !panesPage(runtime) &&
+    roomBeside(viewWidth(runtime), viewHeight(runtime), useScene.of(runtime).getState().settings.panelWidth, LIST_WIDTH).list),
+  width: opening(runtime)?.width ?? LIST_WIDTH,
   loading: null,
   failed: {},
   lastStep: null,
@@ -225,7 +211,11 @@ export const useSelection = paneStore((runtime) => {
   step: (delta) => set((state) => ({ cursor: Math.max(0, Math.min(count - 1, state.cursor + delta)) })),
   setOpen: (open) => set({ open }),
   setWidth: (width) => set({ width }),
-  setLoading: (loading) => set({ loading }),
+  setLoading: (loading) => set((state) => {
+    if (loading === null || !(loading in state.failed)) return { loading };
+    const { [loading]: _asked, ...failed } = state.failed;
+    return { loading, failed };
+  }),
   setFailed: (index, reason) =>
     set((state) => ({ failed: { ...state.failed, [index]: reason }, loading: null })),
   toggle: () => set((state) => ({ open: !state.open })),

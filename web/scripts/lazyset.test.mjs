@@ -12,18 +12,25 @@
  * The page has to be *served* for any of it, so this takes a URL rather than a
  * file: the fetch is the thing under test.
  *
- * Usage: node scripts/lazyset.test.mjs <url> <out-directory>
+ * Usage: node scripts/lazyset.test.mjs [url] [out-directory]
  */
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { ownFolder, pythonServed } from "./python-pages.mjs";
 
-const [url, outDir] = process.argv.slice(2);
-if (!url || !outDir) {
-  console.error("usage: node scripts/lazyset.test.mjs <url> <out-directory>");
-  process.exit(2);
-}
-const out = resolve(outDir);
+const url = process.argv[2] ?? (await pythonServed("lazyset", `
+base = Structure.from_file("tests/data/Al_0co2_empty.cif")
+items = []
+for index in range(5):
+    member = base.copy()
+    member.translate_sites(range(len(member)), [0.02 * index, 0, 0])
+    items.append((member, {"locator": f"member {index}", "margin": 0.1 * index}))
+view = cavitas.View(items, query="every one", embed=False, chrome_on_hover=False)
+view.serve()
+serving(url=view.url)
+`)).url;
+const out = resolve(process.argv[3] ?? ownFolder("lazyset-shots"));
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
@@ -45,7 +52,7 @@ await tab.route("**/item", async (route) => {
   await route.continue();
 });
 
-await tab.goto(url, { waitUntil: "networkidle" });
+await tab.goto(url, { waitUntil: "load" });
 await tab.waitForSelector("canvas", { timeout: 20_000 });
 await tab.waitForTimeout(2500);
 
@@ -54,7 +61,7 @@ const manifest = await tab.evaluate(() => {
   return held
     ? {
         members: held.items.length,
-        embedded: held.embedded,
+        embedded: held.documents.filter(Boolean).length,
         carried: held.documents.map((document) => document !== null),
         manifestBytes: JSON.stringify({ ...held, documents: [] }).length,
       }
@@ -79,7 +86,7 @@ check(
 );
 check("nothing is fetched for a member nobody opened", asked === 0, `${asked} fetches`);
 
-const forward = tab.locator('.strip-pane button[aria-label^="Next"]');
+const forward = tab.locator('.strip-steps button[aria-label^="Next"]');
 await forward.click();
 // Mid-flight: the answer is held back, so this is the row's loading state.
 await tab.waitForTimeout(350);
@@ -104,7 +111,7 @@ check("one step is one fetch", asked === 1, `${asked} fetches`);
 await tab.screenshot({ path: join(out, "02-arrived.png") });
 
 // Stepping back to a member already fetched costs nothing more.
-await tab.locator('.strip-pane button[aria-label^="Previous"]').click();
+await tab.locator('.strip-steps button[aria-label^="Previous"]').click();
 await tab.waitForTimeout(500);
 await forward.click();
 await tab.waitForTimeout(700);

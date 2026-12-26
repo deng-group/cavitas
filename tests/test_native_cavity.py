@@ -71,6 +71,26 @@ def test_native_full_map_and_regions_match_python_oracle(compiled, monkeypatch, 
         assert found.windows == oracle.windows
 
 
+@pytest.mark.parametrize("backend", ["python", "cpu"])
+@pytest.mark.parametrize("scene", ["ordered", "triclinic"])
+def test_the_last_bit_of_the_coordinates_chooses_neither_a_centre_nor_a_name(compiled, monkeypatch, backend, scene):
+    """A symmetric cavity is widest at several points alike; rounding may not pick between them."""
+    monkeypatch.setenv("CAVITAS_CAVITY_BACKEND", backend)
+    atoms = ase.io.read(Path(__file__).resolve().parents[1] / "sample_data/Al_0co2-1.cif")
+    if scene == "triclinic":
+        atoms.set_cell(atoms.cell.array @ np.array([[1, 0.2, 0.1], [0, 0.9, 0.15], [0, 0, 1.1]]), scale_atoms=True)
+    places = atoms.get_scaled_positions(wrap=True)
+    rows = []
+    for seed in (None, 0, 1, 2):
+        noise = 0 if seed is None else np.random.default_rng(seed).uniform(-1e-13, 1e-13, places.shape)
+        table = Map(atoms.cell.array, (places + noise) % 1, atoms.numbers, workers=1).cavities(0.25, spacing=0.5).table
+        rows.append(sorted((row["label"], row["id"], *row["widest_fractional"]) for row in table))
+    for again in rows[1:]:
+        assert [row[:2] for row in again] == [row[:2] for row in rows[0]]
+        apart = np.array([row[2:] for row in again]) - np.array([row[2:] for row in rows[0]])
+        assert np.abs((apart + 0.5) % 1 - 0.5).max() < 2e-3
+
+
 def test_gpu_triangles_are_exact_or_fall_back_with_a_reason(compiled, monkeypatch):
     from scipy.spatial import Delaunay
 

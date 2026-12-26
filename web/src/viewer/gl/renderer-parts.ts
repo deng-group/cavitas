@@ -1,5 +1,5 @@
 
-import { Object3D, Scene, type Camera, type DataTexture } from "three";
+import { Object3D, Scene, WebGLRenderer, type Camera, type DataTexture } from "three";
 
 import type { Detail } from "./detail";
 
@@ -7,6 +7,8 @@ import { type CurvePass } from "./curve-pass";
 
 import { type Band } from "./camera-math";
 import { narrowness } from "../frame";
+import type { Mat3 } from "../../types";
+import type { Numbered } from "./number-pass";
 
 /** What a view is read against when it travels between panes; see `gl/camera-math.ts`. */
 export function bandOf(canvas: HTMLCanvasElement): Band {
@@ -59,7 +61,8 @@ export interface Renderer {
   readonly frameCost?: number | null;
   /** The share of its canvas's width and height the next frame is drawn at, upscaled to the canvas (`gl/governor.ts`); 1 for the whole. */
   drawShare?: number;
-  /** Whether the last draw drew every row as it stands at rest: no detail plan left any out. */
+  /** Whether the last draw drew every row as it stands at rest: no detail plan left any out, and no density still
+   *  marched in bands (`gpu/density.ts`). */
   readonly drawnWhole: boolean;
   /** Everything drawn hangs off this, so it moves with the subject. */
   readonly subject: Object3D;
@@ -74,8 +77,18 @@ export interface Renderer {
    * given null: for a picture another backend draws in tiles.
    */
   pictureHeight(height: number | null): void;
+  /** Resolves once a picture would be drawn as every later one is: another backend's card has answered and holds the rows. */
+  pictureReady?(): Promise<void>;
+  /** Give back the target WebGL's own frames are multisampled in, where the canvas has one sample a pixel. */
+  releaseSamples(): void;
+  /** The size of the viewer's box, in CSS pixels. */
+  size(): { width: number; height: number };
+  /** The atom or piece drawn at a point of the box, in CSS pixels from its top left (`gl/number-pass.ts`); null over neither. */
+  numberAt(x: number, y: number, lattice: { matrix: Mat3; inverse: Mat3 }): Promise<Numbered | null>;
   /** The density a pane draws at in the page's shared canvas, which its stills take; null for a viewer with a canvas of its own. */
   paneRatio(): number | null;
+  /** The device pixels a frame on screen is drawn at: this viewer's canvas, or its rectangle of the page's. */
+  drawing(): { width: number; height: number };
   /** Whether the camera is orthographic, which the imposters also need to know. */
   projection(kind: "perspective" | "orthographic"): void;
   /** The near and far walls of the drawn slab, either side of the rotation centre. */
@@ -92,7 +105,8 @@ export interface Renderer {
   place(): void;
   /** Draw in the next animation frame: the page's, for a pane drawing into its page's canvas. Returns how to take it back. */
   frame(draw: () => void): () => void;
-  resize(width: number, height: number, pixelRatio?: number): void;
+  /** `enlarged`: how many times the page's own box this one is, for a picture; what is sized in CSS pixels is drawn as many times larger. */
+  resize(width: number, height: number, pixelRatio?: number, enlarged?: number): void;
   background(color: string, alpha?: number): void;
   /**
    * Draw the scene as it stands. A no-op while the GPU has taken the context.
@@ -102,8 +116,9 @@ export interface Renderer {
    * `layOnly` lays the frame (camera, matrices, primitives chosen) and neither draws nor clears: for a backend that
    * draws the frame itself (`viewer/gpu/backend.ts`). `measuredExactly` (default `exact`) measures the coverage
    * range from the atoms; false reads a large scene's brick boxes, for a frame on screen (`gl/coverage.ts`).
+   * `passing` is a frame that stands only until another backend's does: at the canvas's own samples a pixel.
    */
-  draw(exact?: boolean, layOnly?: boolean, measuredExactly?: boolean): void;
+  draw(exact?: boolean, layOnly?: boolean, measuredExactly?: boolean, passing?: boolean): void;
   /**
    * Compile every program the scene as it stands draws with, and resolve once
    * all of them can be used without the draw waiting on the card. Where the
@@ -172,3 +187,19 @@ export function copyOf(source: HTMLCanvasElement): HTMLCanvasElement {
   copy.getContext("2d")!.drawImage(source, 0, 0);
   return copy;
 }
+
+/** The renderer of a viewer with a canvas of its own. */
+export const canvasRenderer = (antialias: boolean): WebGLRenderer => new WebGLRenderer({
+  antialias,
+  // Not kept: a kept buffer is copied out on every frame the page shows,
+  // one full canvas per pane, where an unkept one is swapped. A capture
+  // draws and reads back in one task instead; see `Viewer.pngURI`.
+  preserveDrawingBuffer: false,
+  alpha: true,
+  // A stencil buffer, which three does not ask for by default. It is what
+  // lets a guest be traced by the outline of the *molecule* rather than of
+  // each of its atoms: the guest marks every pixel it covers, and its edge is
+  // then drawn everywhere just outside that mark. Nothing else in the scene
+  // uses it, and a buffer nobody writes to costs a frame nothing.
+  stencil: true,
+});

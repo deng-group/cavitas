@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { openMemoryBrowser } from './package-cdp.mjs';
 
 // Served from an example's installed node_modules, never from repository source.
-export const memoryHTML = `<!doctype html><html><head><link rel="icon" href="data:,"><script type="importmap">{"imports":{"@cavitas/core":"/modules/@cavitas/core/dist/index.js","@cavitas/studio":"/modules/@cavitas/studio/dist/index.js"}}</script></head><body style="margin:0"><div id="host" style="width:640px;height:480px"></div><script type="module">
-import { mount } from '@cavitas/studio';
-import { staticSource } from '@cavitas/core';
+export const memoryHTML = `<!doctype html><html><head><link rel="icon" href="data:,"><script type="importmap">{"imports":{"cavitas/core":"/modules/cavitas/dist/core/index.js","cavitas":"/modules/cavitas/dist/studio/index.js"}}</script></head><body style="margin:0"><div id="host" style="width:640px;height:480px"></div><script type="module">
+import { mount } from 'cavitas';
+import { staticSource } from 'cavitas/core';
 const contexts = [];
 const originalContext = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function(...args) {
@@ -44,7 +44,7 @@ window.disposedHandles = [];
 window.cycle = async (name, override = false) => {
   const { scene } = await (await fetch('/'+name+'/document.json')).json();
   const options = { source: staticSource('/'+name+'/') };
-  if (override) options.workerFactory = () => { workerCounts.factoryCalls++; return new Worker(new URL('./assets/__COMPOSER_WORKER__', import.meta.resolve('@cavitas/studio')), { type:'module' }); };
+  if (override) options.workerFactory = () => { workerCounts.factoryCalls++; return new Worker(new URL('./assets/__COMPOSER_WORKER__', import.meta.resolve('cavitas')), { type:'module' }); };
   const handle = mount(document.querySelector('#host'), scene, options);
   await handle.ready;
   if (name === 'run') await handle.seek(scene.frames.count - 1);

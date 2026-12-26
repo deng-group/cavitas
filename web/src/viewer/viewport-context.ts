@@ -1,7 +1,8 @@
 import type { Object3DEventMap, Texture, TextureEventMap } from "three";
 import type { Pose } from "../types";
 
-import { CavityLayer } from "./gl/cavity-layer";
+import type { MarkerLayers } from "./gl/marker-layers";
+import type { DrawnLayer } from "../state/scene-layers";
 
 import { Object3D } from "three";
 
@@ -27,7 +28,7 @@ import { type ShapeLayer } from "./gl/shapes";
 import type { Cell, PointSet, SceneDocument, Settings, SitePoints, Vec3 } from "../types";
 
 import type { RefObject, Dispatch, SetStateAction } from "react";
-import type { CavityOverride, FramePoses } from "../types";
+import type { MarkOverride, FramePoses } from "../types";
 export interface ViewportContext {
   runtime: Runtime;
   hostRef: RefObject<HTMLDivElement | null>;
@@ -39,8 +40,9 @@ export interface ViewportContext {
   texturesRef: RefObject<Positions | null>;
   cellsRef: RefObject<Cell[]>;
   tagsRef: RefObject<Tag[]>;
-  cavityRef: RefObject<CavityLayer | null>;
-  cavityContinuousRef: RefObject<boolean>;
+  marksRef: RefObject<MarkerLayers | null>;
+  /** Whether the marks on screen may be carried across to those of the scene now shown. */
+  continuousRef: RefObject<boolean>;
   builtRef: RefObject<string>;
   markerRootRef: RefObject<Object3D<Object3DEventMap> | null>;
   markerRef: RefObject<number>;
@@ -74,7 +76,7 @@ export interface ViewportContext {
   boxMoving: boolean;
   boxDraft: Vec3 | null;
   immersive: boolean;
-  overrides: Record<string, CavityOverride>;
+  overrides: Record<string, MarkOverride>;
   poses: Record<string, Pose>;
   framePoses: FramePoses;
   positions: SitePoints;
@@ -83,7 +85,7 @@ export interface ViewportContext {
   playing: boolean;
   seeking: boolean;
   positionsRef: { current: SitePoints; defer(work: () => SitePoints): void; };
-  searchFailed: string | null;
+  sceneLayers: readonly DrawnLayer[];
   structureKey: string;
   pointsOf: (withAround: () => boolean) => PointSet;
   worldPoints: PointSet;
@@ -94,7 +96,7 @@ export interface ViewportContext {
   fitScene: (viewer: Viewer, centralOnly: boolean) => void;
   atomsKey: string;
   opacityKey: string;
-  cavityKeys: string;
+  layerKeys: string;
   frameKey: string;
   polyhedraKey: string;
   volumeKey: string;
@@ -103,7 +105,9 @@ export interface ViewportContext {
   endLeaving: (viewer: Viewer) => void;
   runFades: (viewer: Viewer) => void;
   standingLayers: () => ShapeLayer[];
-  drawCavities: (rebuild?: boolean) => void;
+  layersOf: (document: SceneDocument, settings: Settings) => readonly DrawnLayer[];
+  drawFar: (document: SceneDocument, settings: Settings) => void;
+  drawMarks: (rebuild?: boolean) => void;
   stepDuration: () => number;
   stepCurve: () => ((phase: number) => number);
   stopStep: () => void;

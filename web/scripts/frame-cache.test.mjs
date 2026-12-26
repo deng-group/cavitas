@@ -4,7 +4,8 @@
  * smoothly as from memory; the Cache app lists the run and clears it; and the same holds with the store in
  * IndexedDB and in a notebook's sandboxed frame, whose window keeps the store.
  *
- * Usage: node scripts/frame-cache.test.mjs <url> <expected.json> <notebook.html> <port>
+ * Usage: node scripts/frame-cache.test.mjs   (its Python test builds the page and starts this again), or
+ *   node scripts/frame-cache.test.mjs <url> <expected.json> <notebook.html> <port>
  *
  * `url` is a served page of a streamed run played at 30 frames a second; `expected.json` says
  * `{ "span": frames a chunk spans, "count": frames, "folder": the run's store folder }`; `notebook.html` is the
@@ -16,6 +17,9 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { chromium } from "playwright";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_frame_cache.py", "test_a_played_stretch_replays");
 
 const [url, expectedPath, notebookPath, port, ...flags] = process.argv.slice(2);
 /** Milliseconds are checked only with `--timing`, by the `performance` test that runs alone: beside other browsers they measure the machine. */

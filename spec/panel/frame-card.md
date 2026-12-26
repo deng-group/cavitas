@@ -75,7 +75,7 @@ view     camera_angles=(12, -30, 0), camera_offset=(0, 0, 0), camera_zoom=1.4, c
 | `title`, `label` | the scene's title, the frame's own caption | there is one, and the caption is not the frame number (`00` for frame 0 included) |
 | `energy`, `fmax` | the frame's values as the frames carried them, and the energy relative to frame 0 | the frames carried them |
 | `select`, `measure` | the picked atoms in pick order, as the Selection tab writes them, and what two to four of them measure | atoms are picked |
-| `view` | camera (angles to 0.1°, offset to 0.1 Å, zoom to 0.01), projection, lattice box, repeat and cut, in the keywords `cavitas.View` takes | any of them differs from the default once rounded |
+| `view` | camera (angles to 0.1°, offset to 0.1 Å, zoom to 0.01), projection, lattice box, repeat and cut, and the settings of features ([extensions](../engine/extensions.md)), in the keywords `cavitas.View` takes | any of them differs from the default once rounded |
 
 - A scene built in memory has no file: the card has no `file` and no
   `sha256`; `from` and `cell` say where to look.

@@ -1,5 +1,5 @@
 import { LEVELS } from "./shaders";
-import { SAMPLES, type DrawerContext, type Targets } from "./drawer-context";
+import type { DrawerContext, Targets } from "./drawer-context";
 
 /**
  * The frame's colour, depth and depth pyramid, kept at a fixed size (`spec/rendering/md60.md`): a frame the governor
@@ -58,7 +58,7 @@ export function drawerTargets(ctx: DrawerContext) {
     Array.from({ length: count }, (_, at) => {
       const level = ctx.filled(new Uint32Array([at, 0, 0, 0]), ctx.U.UNIFORM);
       owned.push(level);
-      return ctx.device.createBindGroup({ layout: SAMPLES === 1 ? ctx.pyramidLayoutSingle : ctx.pyramidLayout, entries: [
+      return ctx.device.createBindGroup({ layout: ctx.samples === 1 ? ctx.pyramidLayoutSingle : ctx.pyramidLayout, entries: [
         { binding: 0, resource: { buffer: levels } },
         { binding: 1, resource: { buffer: pyramid } },
         { binding: 2, resource: { buffer: level } },
@@ -69,15 +69,15 @@ export function drawerTargets(ctx: DrawerContext) {
   /** A new target set at `width` x `height` and the current sample count, its pyramid sized for the whole of it. */
   const makeTargets = (width: number, height: number, depthFormat: GPUTextureFormat, culling: boolean, transient: boolean): Targets => {
     const { sizes, table, total } = pyramidLevels(width, height, culling);
-    const depth = ctx.device.createTexture({ size: [width, height], sampleCount: SAMPLES, format: depthFormat,
+    const depth = ctx.device.createTexture({ size: [width, height], sampleCount: ctx.samples, format: depthFormat,
       usage: GPUTextureUsage.RENDER_ATTACHMENT | (transient ? GPUTextureUsage.TRANSIENT_ATTACHMENT : GPUTextureUsage.TEXTURE_BINDING) });
     const pyramid = ctx.blank(Math.max(16, total * 4), ctx.U.STORAGE);
     const levels = ctx.filled(table, ctx.U.UNIFORM);
     const owned = [pyramid, levels];
     const steps = culling ? stepsFor(depth, levels, pyramid, sizes.length, owned) : [];
-    const colour = ctx.device.createTexture({ size: [width, height], sampleCount: SAMPLES, format: ctx.format,
+    const colour = ctx.device.createTexture({ size: [width, height], sampleCount: ctx.samples, format: ctx.format,
       usage: GPUTextureUsage.RENDER_ATTACHMENT | (transient ? GPUTextureUsage.TRANSIENT_ATTACHMENT : 0) });
-    return { samples: SAMPLES, width, height, drawnWidth: width, drawnHeight: height, usedAt: 0, depth, depthFormat, culling, transient,
+    return { samples: ctx.samples, width, height, drawnWidth: width, drawnHeight: height, usedAt: 0, depth, depthFormat, culling, transient,
       pyramid, levels, sizes, steps, owned, parts: null, colour };
   };
 
@@ -94,7 +94,7 @@ export function drawerTargets(ctx: DrawerContext) {
   /** Give back the target set of another sample count once it has not been drawn with for `IDLE_MS`. */
   const dropIdle = (now: number): void => {
     for (const [samples, one] of bySamples) {
-      if (samples === SAMPLES || now - one.usedAt < IDLE_MS) continue;
+      if (samples === ctx.samples || now - one.usedAt < IDLE_MS) continue;
       dropOne(one);
       bySamples.delete(samples);
     }
@@ -103,21 +103,23 @@ export function drawerTargets(ctx: DrawerContext) {
   /**
    * The targets of a frame drawn at `drawn` into targets of `capacity` (the canvas's size where the frame may be drawn
    * into a rectangle of them, else `drawn`), at the current sample count. Made again only when the capacity, depth
-   * format, culling or transient use changes; a change of the drawn size alone rewrites the pyramid's levels.
+   * format, culling or transient use changes; a change of the drawn size alone rewrites the pyramid's levels. Those of
+   * a frame drawn only for its pipelines (`brief`) are given back by the next one.
    */
   const targetsFor = (capacity: readonly [number, number], drawn: readonly [number, number], depthFormat: GPUTextureFormat, culling: boolean,
-    transient = false): Targets => {
-    transient &&= !culling && SAMPLES > 1 && typeof GPUTextureUsage.TRANSIENT_ATTACHMENT === "number";
+    transient = false, brief = false): Targets => {
+    transient &&= !culling && ctx.samples > 1 && typeof GPUTextureUsage.TRANSIENT_ATTACHMENT === "number";
     const [width, height] = capacity;
-    let one = bySamples.get(SAMPLES);
+    let one = bySamples.get(ctx.samples);
     if (!one || one.width !== width || one.height !== height || one.depthFormat !== depthFormat || one.culling !== culling || one.transient !== transient) {
       if (one) dropOne(one);
       one = makeTargets(width, height, depthFormat, culling, transient);
-      bySamples.set(SAMPLES, one);
+      bySamples.set(ctx.samples, one);
     }
     fitLevels(one, drawn[0], drawn[1]);
-    one.usedAt = performance.now();
-    dropIdle(one.usedAt);
+    const now = performance.now();
+    one.usedAt = brief ? -Infinity : now;
+    dropIdle(now);
     targets = one;
     return one;
   };

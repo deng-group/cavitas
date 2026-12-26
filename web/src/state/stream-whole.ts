@@ -20,6 +20,8 @@ import type { FrameStream, StreamDocument } from "./stream-types";
 import { composerFor, floatlessFor } from "./stream-composer";
 import { pieceHold, type HoldShape } from "./stream-hold";
 import { cpuFrames, texelWindow } from "./stream-texels";
+import { inTurn, restfulness } from "./stream-read";
+import { composeWhole, readBoxes, readWhole, type BlockBoxes } from "./stream-whole-frames";
 import { shapeOf } from "../viewer/gl/positions";
 import { streamFor } from "./stream";
 import { storedFetcher, type Fetcher } from "./frame-store";
@@ -180,6 +182,11 @@ export function wholeStreamFor(doc: StreamDocument, count: number, sites: number
   }
 
   function pump(): void {
+    ask();
+    picture.rest();
+  }
+
+  function ask(): void {
     while (!disposed && queue.length) {
       const path = queue[0];
       const wholes = [...inFlight.keys()].filter((key) => key.startsWith("whole/")).length;
@@ -231,6 +238,24 @@ export function wholeStreamFor(doc: StreamDocument, count: number, sites: number
     pump();
   }
 
+  const picture = restfulness(() => !disposed && (queue.length > 0 || inFlight.size > 0));
+  let readBlock: BlockBoxes | null = null;
+  /** One frame exact for a reader that is not the picture, as `stream-read.ts` reads a run cut into groups. */
+  const read = inTurn(async (frame, signal) => {
+    const arrived = async (path: string): Promise<ArrayBuffer> => {
+      await picture.idle();
+      signal.throwIfAborted();
+      const bytes = await (cached ?? network)(path, signal);
+      signal.throwIfAborted();
+      if (!bytes) throw new Error(`cavitas: frame ${frame} did not arrive`);
+      return bytes;
+    };
+    const boxes = readBlock?.block === blockOf(frame) ? readBlock : (readBlock = readBoxes(await arrived(`boxes/${blockOf(frame)}/0`)));
+    const out = new Float32Array(sites * 3);
+    composeWhole(readWhole(await arrived(`whole/${frame}/0`)), boxes, tileOf, groupSites, out, 3);
+    return out;
+  });
+
   function runs(): [number, number][] {
     if (buffered.at === arrivals) return buffered.runs;
     const sorted = [...held.keys()].filter(has).sort((a, b) => a - b);
@@ -254,6 +279,7 @@ export function wholeStreamFor(doc: StreamDocument, count: number, sites: number
     span: 1,
     offThread: true,
     frame: (index) => cpu.frame(clamp(index)),
+    read: (index, signal) => read(clamp(index), signal),
     // Only frames held whole are composed: composed from the pyramid, a frame not yet here cost the worker its
     // floats and packing, and was composed again on arriving.
     prepare: (frames, way) => {
@@ -317,6 +343,7 @@ export function wholeStreamFor(doc: StreamDocument, count: number, sites: number
       cached?.close();
       for (const controller of inFlight.values()) controller.abort();
       inFlight.clear();
+      picture.rest();
       listeners.clear();
       held.clear();
       boxesHeld.clear();

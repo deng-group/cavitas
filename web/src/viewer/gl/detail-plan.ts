@@ -1,7 +1,7 @@
 
 import { Frustum, Matrix4, Sphere, Vector3, type ShaderMaterial } from "three";
 
-import { frustumLevelsMatch } from "./detail-frustum";
+import { everyBrickWithin, frustumLevelsMatch, sphereWithin } from "./detail-frustum";
 import { FLOOR } from "./budget";
 import { burialFor, worthFor } from "./buried";
 import { HIDDEN_PIXELS } from "./primitives";
@@ -96,6 +96,9 @@ export function detailPlan(ctx: DetailContext) {
   /** What the kept plan's frustum test was grown by, and the positions (`measure`'s key) the last plan was made at. */
   let keptGrow = 0;
 
+  /** The least any brick's rows reach past its box, where the kept plan draws every brick; else null. */
+  let keptReach: number | null = null;
+
   let plannedFor = "";
 
   let growing = 0;
@@ -115,7 +118,7 @@ export function detailPlan(ctx: DetailContext) {
       ctx.measure();
       if (keptBounds.length !== ctx.siteBounds.length) return false;
       frustum.setFromProjectionMatrix(clip);
-      if (!frustumLevelsMatch(ctx, frustum, keptLevels, keptGrow, probe)) return false;
+      if (!(keptReach !== null && everyBrickWithin(ctx, frustum, keptReach * ctx.widened + keptGrow)) && !frustumLevelsMatch(ctx, frustum, keptLevels, keptGrow)) return false;
       // This is the same geometric selection a fresh frustum pass would make now.
       keptFor = cameraKey;
       keptBounds.set(ctx.siteBounds);
@@ -123,9 +126,10 @@ export function detailPlan(ctx: DetailContext) {
     }
     if (keptFull) return true;
     ctx.measure();
-    if (keptBounds.length !== ctx.siteBounds.length) return false;
-    for (let at = 0; at < ctx.siteBounds.length; at += 1) {
-      const moved = Math.abs(ctx.siteBounds[at] - keptBounds[at]);
+    const { siteBounds } = ctx;
+    if (keptBounds.length !== siteBounds.length) return false;
+    for (let at = 0; at < siteBounds.length; at += 1) {
+      const moved = Math.abs(siteBounds[at] - keptBounds[at]);
       if (!(moved <= keptGrow / 4)) return false;
     }
     return true;
@@ -171,7 +175,7 @@ export function detailPlan(ctx: DetailContext) {
       for (const mesh of set.meshes) if (mesh.visible && (mesh.material as ShaderMaterial).visible) drawn += 1;
       shown += `${drawn}:${set.group.opacity}`;
     }
-    cameraStyle = `${height}|${shown}`;
+    cameraStyle = `${height}|${ctx.widened}|${shown}`;
     return lastKey === "full" ? null : `${clip.elements.join(",")}|${cameraStyle}`;
   }
 
@@ -225,7 +229,7 @@ export function detailPlan(ctx: DetailContext) {
     camera.updateMatrixWorld();
     modelView.multiplyMatrices(camera.matrixWorldInverse, ctx.space.matrixWorld);
     clip.multiplyMatrices(camera.projectionMatrix, modelView);
-    const key = `${clip.elements.join(",")}|${height}|${ctx.combined}|${shown}`;
+    const key = `${clip.elements.join(",")}|${height}|${ctx.widened}:${ctx.buries}|${ctx.combined}|${shown}`;
     if (key === lastKey) return lastPlan;
     lastKey = key;
     frustum.setFromProjectionMatrix(clip);
@@ -252,35 +256,36 @@ export function detailPlan(ctx: DetailContext) {
       screenAt[0] = (((c[0] * x + c[4] * y + c[8] * z + c[12]) / w) * 0.5 + 0.5) * width;
       screenAt[1] = (((c[1] * x + c[5] * y + c[9] * z + c[13]) / w) * 0.5 + 0.5) * height;
     };
+    // Taken once a pass: each `ctx` field is a getter, slow to read for every brick.
+    const { siteBounds, brickSite, brickOffset, offsets, brickReach, widened, sets } = ctx;
+    const within = sphereWithin(frustum);
     let visible = 0;
     let shownQuads = 0;
     let shownAtoms = 0;
     for (let brick = 0; brick < count; brick += 1) {
       if (sliced && (brick & 127) === 0 && performance.now() - sliceAt >= 4) { paused += yield; sliceAt = performance.now(); }
       levels[brick] = LEVEL.NONE;
-      const at = ctx.brickSite[brick] * 6;
-      if (!(ctx.siteBounds[at] <= ctx.siteBounds[at + 3])) continue;
-      const offset = ctx.offsets[ctx.brickOffset[brick]];
-      const x = (ctx.siteBounds[at] + ctx.siteBounds[at + 3]) / 2 + offset[0];
-      const y = (ctx.siteBounds[at + 1] + ctx.siteBounds[at + 4]) / 2 + offset[1];
-      const z = (ctx.siteBounds[at + 2] + ctx.siteBounds[at + 5]) / 2 + offset[2];
-      const ex = ctx.siteBounds[at + 3] - ctx.siteBounds[at];
-      const ey = ctx.siteBounds[at + 4] - ctx.siteBounds[at + 1];
-      const ez = ctx.siteBounds[at + 5] - ctx.siteBounds[at + 2];
-      const radius = Math.sqrt(ex * ex + ey * ey + ez * ez) / 2 + ctx.brickReach[brick] + grow;
-      probe.center.set(x, y, z);
-      probe.radius = radius;
-      if (!frustum.intersectsSphere(probe)) continue;
+      const at = brickSite[brick] * 6;
+      if (!(siteBounds[at] <= siteBounds[at + 3])) continue;
+      const offset = offsets[brickOffset[brick]];
+      const x = (siteBounds[at] + siteBounds[at + 3]) / 2 + offset[0];
+      const y = (siteBounds[at + 1] + siteBounds[at + 4]) / 2 + offset[1];
+      const z = (siteBounds[at + 2] + siteBounds[at + 5]) / 2 + offset[2];
+      const ex = siteBounds[at + 3] - siteBounds[at];
+      const ey = siteBounds[at + 4] - siteBounds[at + 1];
+      const ez = siteBounds[at + 5] - siteBounds[at + 2];
+      const radius = Math.sqrt(ex * ex + ey * ey + ez * ez) / 2 + brickReach[brick] * widened + grow;
+      if (!within(x, y, z, radius)) continue;
       // The nearest box corner in view depth. Keep the same arithmetic as
       // the eight-corner walk; screen rectangles are needed only for burial.
-      const reach = ctx.brickReach[brick];
-      const cx = (mv[2] > 0 ? ctx.siteBounds[at + 3] + reach : ctx.siteBounds[at] - reach) + offset[0];
-      const cy = (mv[6] > 0 ? ctx.siteBounds[at + 4] + reach : ctx.siteBounds[at + 1] - reach) + offset[1];
-      const cz = (mv[10] > 0 ? ctx.siteBounds[at + 5] + reach : ctx.siteBounds[at + 2] - reach) + offset[2];
+      const reach = brickReach[brick] * widened;
+      const cx = (mv[2] > 0 ? siteBounds[at + 3] + reach : siteBounds[at] - reach) + offset[0];
+      const cy = (mv[6] > 0 ? siteBounds[at + 4] + reach : siteBounds[at + 1] - reach) + offset[1];
+      const cz = (mv[10] > 0 ? siteBounds[at + 5] + reach : siteBounds[at + 2] - reach) + offset[2];
       near[brick] = -(mv[2] * cx + mv[6] * cy + mv[10] * cz + mv[14]);
       order[visible] = brick;
       visible += 1;
-      for (const set of ctx.sets) {
+      for (const set of sets) {
         shownQuads += set.perBrick[brick] * set.drawn;
         if (set.site && set.drawn && set.group.hides && set.group.opacity >= 1) shownAtoms += set.perBrick[brick];
       }
@@ -294,7 +299,7 @@ export function detailPlan(ctx: DetailContext) {
     }
     recordWork("frustumBricks", count);
     const scale = perUnit(nearest);
-    const counting = price === undefined || worth.counts(shownAtoms, scale, shownQuads * price);
+    const counting = ctx.buries && (price === undefined || worth.counts(shownAtoms, scale, shownQuads * price));
     let front: Uint32Array = order.subarray(0, visible);
     recordWork("projectedCorners", counting ? visible * 8 : 0);
     recordWork("sortedBricks", counting ? visible : 0);
@@ -304,7 +309,7 @@ export function detailPlan(ctx: DetailContext) {
         if (sliced && (brick & 127) === 0 && performance.now() - sliceAt >= 4) { paused += yield; sliceAt = performance.now(); }
         const at = ctx.brickSite[brick] * 6;
         const offset = ctx.offsets[ctx.brickOffset[brick]];
-        const reach = ctx.brickReach[brick];
+        const reach = ctx.brickReach[brick] * ctx.widened;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (let corner = 0; corner < 8; corner += 1) {
           const cx = (corner & 1 ? ctx.siteBounds[at + 3] + reach : ctx.siteBounds[at] - reach) + offset[0];
@@ -419,6 +424,7 @@ export function detailPlan(ctx: DetailContext) {
     keptBounds.set(ctx.siteBounds);
     if (keptLevels.length !== levels.length) keptLevels = new Uint8Array(levels.length);
     keptLevels.set(levels);
+    keptReach = levels.every(Boolean) ? ctx.brickReach.reduce((least, reach) => Math.min(least, reach), Infinity) : null;
     keptFull = lastPlan.full;
     keptMade = lastPlan;
     keptGrow = growing;

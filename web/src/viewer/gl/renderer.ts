@@ -1,10 +1,11 @@
-import { rootOf } from "../../state/runtime";
-import { Object3D, OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer, type Camera } from "three";
+import { libraryRuntime, rootOf, type Runtime } from "../../state/runtime";
+import { Object3D, OrthographicCamera, PerspectiveCamera, Scene, type Camera } from "three";
 import { budgetFor, FLOOR, quadPrice, SOFTWARE_QUAD } from "./budget";
 import { choose, standInPixels } from "./primitives";
 import { leastPixels, showCoverage } from "./coverage";
 import type { Detail } from "./detail";
 import { refinerFor, type Refiner } from "./refine";
+import { multisampledOnto } from "./target-copy";
 import { pageCanvas, type PaneSource } from "./shared";
 import { rowSender, rowsOnThePage } from "./rows-upload";
 import { compilePrograms, prepareOpening } from "./opening";
@@ -15,27 +16,27 @@ import { CURVE_PASS, curvePassFor, type CurvePass } from "./curve-pass";
 import { addPhase, timed } from "../../lib/present-profile";
 import { probe } from "../../lib/probe";
 import { drawnPixels, sizeWithinBuffer } from "./density";
+import { tiledThroughBuffer } from "./tiles";
 import { holdWhileSeen, keepRestorable } from "./visibility";
 import { lensOf } from "../lens";
+import { numberInPixel } from "./number-pass";
 import { fit as fitCamera, place as placeCamera, runOnUp, stance, FIELD_OF_VIEW, type Stance } from "./camera-math";
 
-import { bandOf, View, Renderer, SLAB, HAND, copyOf } from "./renderer-parts";
+import { bandOf, View, Renderer, SLAB, HAND, canvasRenderer, copyOf } from "./renderer-parts";
 export type { Renderer, View } from "./renderer-parts";
 export { CAMERA_Z, FIELD_OF_VIEW } from "./camera-math";
 
 /**
- * `antialias: false` draws with no multisampling: a picture taken at four or
- * five device pixels per CSS pixel is drawn in half the time, and only the
- * edges of atoms and sticks differ, by a fraction of a CSS pixel. Read once,
- * when the context is made. A pane of a split draws into its page's context,
- * which keeps it.
- */
-/**
+ * `antialias: false` draws with no multisampling: a picture taken at four or five device pixels per CSS pixel is drawn
+ * in half the time, and only the edges of atoms and sticks differ, by a fraction of a CSS pixel. A pane of a split draws
+ * into its page's context, which keeps its own. `plainCanvas` makes the canvas with one sample a pixel all the same, for
+ * a viewer another backend draws: what WebGL does draw then goes through a target of four (`gl/target-copy.ts`).
+ *
  * `keepRows` keeps each group's rows on the page after they are uploaded, for a renderer another backend draws
  * through (`viewer/gpu/backend.ts`), which mirrors them from there.
  */
 export function rendererFor(
-  host: HTMLElement, key?: object, { antialias = true, keepRows = false }: { antialias?: boolean; keepRows?: boolean } = {},
+  host: HTMLElement, key?: Runtime, { antialias = true, plainCanvas = false, keepRows = false }: { antialias?: boolean; plainCanvas?: boolean; keepRows?: boolean } = {},
 ): Renderer {
   const scene = new Scene();
 
@@ -64,26 +65,12 @@ export function rendererFor(
     }, scene, camera: () => camera, details: () => details, subject, orientation };
   const shared = key ? pageCanvas(key) : null;
   const pane = shared && key ? shared.attach(key, source) : null;
-  const webgl = pane
-    ? null
-    : new WebGLRenderer({
-      antialias,
-      // Not kept: a kept buffer is copied out on every frame the page shows,
-      // one full canvas per pane, where an unkept one is swapped. A capture
-      // draws and reads back in one task instead; see `Viewer.pngURI`.
-      preserveDrawingBuffer: false,
-      alpha: true,
-      // A stencil buffer, which three does not ask for by default. It is what
-      // lets a guest be traced by the outline of the *molecule* rather than of
-      // each of its atoms: the guest marks every pixel it covers, and its edge is
-      // then drawn everywhere just outside that mark. Nothing else in the scene
-      // uses it, and a buffer nobody writes to costs a frame nothing.
-      stencil: true,
-    });
+  const webgl = pane ? null : canvasRenderer(antialias && !plainCanvas);
   // A pane's own canvas draws nothing: it is what the pane is laid out and
   // pointed at by, and its page's canvas behind it shows through.
   const canvas = webgl ? webgl.domElement : window.document.createElement("canvas");
   if (pane) rootOf(host).dataset.sharedCanvas = "";
+  const multisampled = webgl && antialias && plainCanvas ? multisampledOnto(webgl) : null;
   const ground = { color: "#ffffff", alpha: 1 };
   webgl?.setClearColor(0xffffff, 1);
   // A canvas is inline by default, so the line box under it would leave a few
@@ -94,6 +81,7 @@ export function rendererFor(
 
   let width = 1;
   let height = 1;
+  let enlarged = 1;
   let near = -SLAB;
   let far = SLAB;
   let front: number | null = null;
@@ -139,7 +127,7 @@ export function rendererFor(
     : refinerFor(webgl!, scene, () => camera, () => details, quads, {
         size: () => drawing(),
         present: (copied, onto) => webgl!.render(copied, onto),
-      });
+      }, antialias ? 4 : 0);
 
   /** The pixels this viewer draws into: its own canvas's, or its rectangle of the page's. */
   function drawing(): { width: number; height: number } {
@@ -162,6 +150,8 @@ export function rendererFor(
   // behind as the canvas's own background, until the context is back and has
   // drawn again; see `gl/visibility.ts`. A pane of a page's canvas holds none.
   let standIn = false;
+  // An embedded viewer keeps its context: its page may ask it for a picture out of sight, and holds two at most.
+  const embedded = Boolean(key && libraryRuntime(key));
   const holding = !webgl
     ? null
     : holdWhileSeen(canvas, {
@@ -177,7 +167,7 @@ export function rendererFor(
         reclaim() {
           webgl.forceContextRestore();
         },
-      });
+      }, embedded);
   let drawnOnce = false;
   const sendRows = rowSender((rows) => {
     if (!lost) (webgl ?? shared!.renderer).initTexture(rows);
@@ -192,7 +182,7 @@ export function rendererFor(
   }
 
   function fit(): void {
-    const shape = { width, height, near, far, front, lens: lensOf(canvas) };
+    const shape = { width, height, near, far, front, lens: lensOf(canvas), enlarged };
     stood = fitCamera(camera as PerspectiveCamera | OrthographicCamera, orientation.position.z, shape);
     if (!pane?.posed) return;
     const { position, quaternion } = orientation;
@@ -203,7 +193,8 @@ export function rendererFor(
 
   resizeTo(host.clientWidth || 1, host.clientHeight || 1);
 
-  function resizeTo(nextWidth: number, nextHeight: number, pixelRatio?: number): void {
+  function resizeTo(nextWidth: number, nextHeight: number, pixelRatio?: number, nextEnlarged = 1): void {
+    enlarged = nextEnlarged;
     width = Math.max(1, Math.round(nextWidth));
     height = Math.max(1, Math.round(nextHeight));
     if (pane) {
@@ -211,8 +202,11 @@ export function rendererFor(
       // its own box is, for the camera and for whoever lays out against it.
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      canvas.width = width;
-      canvas.height = height;
+      // A presented pane's buffer holds its last picture until the next one is copied in.
+      if (!shared!.presented) {
+        canvas.width = width;
+        canvas.height = height;
+      }
       fit();
       return;
     }
@@ -310,7 +304,7 @@ export function rendererFor(
         { camera, height: drawing().height, budget: quads(), floor: floor(), price: pinned === null ? price() : undefined }, signal);
     },
 
-    draw(exact = false, layOnly = false, measuredExactly = exact): void {
+    draw(exact = false, layOnly = false, measuredExactly = exact, passing = false): void {
       if (lost) return;
       const began = performance.now();
       drawnOnce = true;
@@ -339,8 +333,10 @@ export function rendererFor(
         const render = (): void => {
           const rendering = performance.now();
           addPhase("plan", rendering - began);
-          if (layOnly) { scene.updateMatrixWorld(); if (camera.parent === null) camera.updateMatrixWorld(); } else if (webgl && timer) timer.render(scene, () => webgl.render(scene, camera));
-          else if (webgl) webgl.render(scene, camera);
+          if (layOnly) { scene.updateMatrixWorld(); if (camera.parent === null) camera.updateMatrixWorld(); } else if (webgl) {
+            const onto = (): void => (timer ? timer.render(scene, () => webgl.render(scene, camera)) : webgl.render(scene, camera));
+            if (multisampled && subject.visible && !passing) multisampled.render(onto); else onto();
+          }
           else pane!.render(scene, camera, ground, above);
           addPhase("render", performance.now() - rendering);
           sendRows(unsent);
@@ -357,6 +353,7 @@ export function rendererFor(
         for (const detail of details) {
           if (exact) {
             detail.full();
+            if (!measuredExactly) detail.seen?.({ camera, height: rows, budget: quads(), floor: floor() });
             continue;
           }
           const plan = timed("detail", () => detail.plan({ camera, height: rows, budget: quads(), floor: floor(), price: pinned === null ? price() : undefined }));
@@ -375,11 +372,23 @@ export function rendererFor(
       }
     },
 
+    size: () => ({ width, height }),
+
+    numberAt(x, y, { inverse }) {
+      const pixels = drawing();
+      return lost ? Promise.resolve(null)
+        : numberInPixel(webgl ?? shared!.renderer, scene, subject, camera, pixels, Math.floor(x * pixels.width / width), Math.floor(y * pixels.height / height), inverse);
+    },
+
     paneRatio: () => (webgl ? null : pane!.ratio()),
+
+    drawing,
 
     pictureHeight(height) {
       tiledHeight = height;
     },
+
+    releaseSamples: () => multisampled?.release(),
 
     snapshot(drawExact?: () => void): Promise<HTMLCanvasElement> {
       // Read now, in the task the exact draw was made in: the buffer is not
@@ -392,50 +401,24 @@ export function rendererFor(
     },
 
     async tiledPicture(across, down, tileSize, draw): Promise<HTMLCanvasElement> {
-      if (!webgl || lost) throw new Error("a tiled still needs a live, independent WebGL context");
-      const output = window.document.createElement("canvas");
-      output.width = across;
-      output.height = down;
-      const painter = output.getContext("2d");
-      if (!painter) throw new Error("the browser could not allocate the still's output canvas");
-      const originalRatio = webgl.getPixelRatio();
-      // One buffer serves every tile, and an edge tile copies only its corner of
-      // it: a buffer resized for an edge tile was a second allocation, held
-      // beside the first until the GPU process collected it.
-      const bufferWidth = Math.min(tileSize, across);
-      const bufferHeight = Math.min(tileSize, down);
-      try {
-        tiledHeight = down;
-        // Size and density set together. `setPixelRatio` resizes the canvas at
-        // the size it last had, so moving the density on its own allocates a
-        // buffer of the wrong size: restoring density 2 after a 3000 x 2000 tile
-        // made a 6000 x 4000 one for nothing.
-        webgl.setDrawingBufferSize(bufferWidth, bufferHeight, 1);
-        if (webgl.getContext().drawingBufferWidth !== bufferWidth || webgl.getContext().drawingBufferHeight !== bufferHeight)
-          throw new Error(`the browser could not allocate a ${bufferWidth} x ${bufferHeight} still tile`);
-        for (let top = 0; top < down; top += tileSize) {
-          for (let left = 0; left < across; left += tileSize) {
-            const tileWidth = Math.min(tileSize, across - left);
-            const tileHeight = Math.min(tileSize, down - top);
-            // Keep the *same* projection as the full picture. A smaller
-            // viewport shifted under the framebuffer gives the tile its
-            // full-picture pixels without a second projection rounding a
-            // tangent atom's edge onto the next pixel. An edge tile stands in
-            // the buffer's bottom-left corner, where GL counts from, so its
-            // viewport is the one a buffer of its own size gave it: moved to
-            // the top instead, five pixels came out a level apart.
-            webgl.setViewport(-left, top + tileHeight - down, across, down);
-            draw();
-            painter.drawImage(webgl.domElement, 0, bufferHeight - tileHeight, tileWidth, tileHeight, left, top, tileWidth, tileHeight);
-          }
+      if (lost) throw new Error("a tiled still needs a live WebGL context");
+      tiledHeight = down;
+      if (pane) {
+        try {
+          return pane.tiledPicture(ground, across, down, tileSize, draw);
+        } finally {
+          tiledHeight = null;
         }
+      }
+      const originalRatio = webgl!.getPixelRatio();
+      try {
+        return tiledThroughBuffer(webgl!, across, down, tileSize, draw);
       } finally {
         tiledHeight = null;
-        webgl.setDrawingBufferSize(width, height, originalRatio);
-        sizeWithinBuffer(webgl, width, height);
+        webgl!.setDrawingBufferSize(width, height, originalRatio);
+        sizeWithinBuffer(webgl!, width, height);
         fit();
       }
-      return output;
     },
 
     frame(draw) {
@@ -495,6 +478,7 @@ export function rendererFor(
       // later garbage collection is whether the new frame draws anything.
       holding?.stop();
       refiner.dispose();
+      multisampled?.dispose();
       details.clear();
       restored.clear();
       if (pane) {

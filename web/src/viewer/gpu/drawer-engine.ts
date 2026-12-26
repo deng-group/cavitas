@@ -9,12 +9,13 @@ import type { DrawerContext, Held, Item, Kept } from "./drawer-context";
 import { positionsStageFor } from "./positions-stage";
 import { rowStoreFor } from "./row-store";
 import { CULL_ENGINE } from "./shader-cull-engine";
+import { CULL } from "./shaders";
 import { CULL_BLOCKS } from "./shader-cull-blocks";
 import { blockCullerFor } from "./cull-blocks";
 import { engineSplatPixelsOf, engineSplatterFor, engineSplatPlan, type EngineSplatter } from "./splat-engine";
 import { SPLAT_PIXELS, splatPlan } from "./splat";
 import { deviceKey, profileOf } from "../points/device-profile";
-import { SAMPLES, type FrameView } from "./drawer-context";
+import type { FrameView } from "./drawer-context";
 import { listedShapesFor } from "./listed-shapes";
 
 export async function drawerEngine(ctx: DrawerContext) {
@@ -33,8 +34,8 @@ export async function drawerEngine(ctx: DrawerContext) {
 
   /** The items a frame splats: the boot splat path's (`gpu/splat.ts`), else the size bin's (`gpu/splat-engine.ts`); call after `prepareEngine`. */
   const splatPlanFor = (items: readonly Item[], view: FrameView): Item[] => (ctx.splatter
-    ? splatPlan(items.filter((item) => item.count > 0), Boolean(view.tile))
-    : engineSplatter ? engineSplatPlan(items, view, SAMPLES, (item) => engineItems.has(item), (item) => rowStore.extentOf(item), enginePixels) : []);
+    ? splatPlan(items.filter((item) => item.count > 0 && !ctx.looks.valued(item)), Boolean(view.tile))
+    : engineSplatter ? engineSplatPlan(items, view, ctx.samples, (item) => engineItems.has(item), (item) => rowStore.extentOf(item), enginePixels) : []);
 
   /** The frame's engine groups and blends, found before its uniforms are written; call once an encoding. */
   const prepareEngine = (items: readonly Item[]): void => {
@@ -66,11 +67,11 @@ export async function drawerEngine(ctx: DrawerContext) {
    * positions its `positionsFrom` slot reads.
    */
   const cullItem = (pass: GPUComputePassEncoder, item: Item, offset: number, held: Held, kept: Kept, side: number, pyramid: GPUBuffer, levels: GPUBuffer): void => {
-    const engine = engineItems.has(item);
+    const engine = engineItems.has(item), valued = ctx.looks.valued(item);
     if (engine && blockCuller.cull(pass, item, rowsOf(item), offset, kept, side, pyramid, levels)) return;
     pass.setBindGroup(0, ctx.bindings(ctx.cullLayout, [ctx.frameBuffer, ctx.groupBuffer, rowsOf(item), engine ? ctx.positionsOf(item)[1] : held.shapes, pyramid,
       kept.flags, kept.list, kept.blocks, kept.counts, levels, kept.cull[side], engine ? ctx.noList : held.bounds]), [offset]);
-    pass.setPipeline(engine ? engineTest : ctx.test);
+    pass.setPipeline(valued ? ctx.looks.compute(ctx.cullLayout, engine ? CULL_ENGINE + CULL_BLOCKS : CULL, "test") : engine ? engineTest : ctx.test);
     pass.dispatchWorkgroups(...ctx.workgroups(item.count));
     pass.setPipeline(engine ? engineScan : ctx.scan);
     pass.dispatchWorkgroups(1);

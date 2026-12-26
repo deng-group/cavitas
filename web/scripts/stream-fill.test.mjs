@@ -3,7 +3,8 @@
  * detail, has every group of every frame filled into the browser's store behind the picture; then turns, zooms, a
  * larger window and seeks that bring every group into detail ask the kernel for nothing, and the same after a reload.
  *
- * Usage: node scripts/stream-fill.test.mjs <url> <expected.json>
+ * Usage: node scripts/stream-fill.test.mjs   (its Python test builds the page and starts this again), or
+ *   node scripts/stream-fill.test.mjs <url> <expected.json>
  *
  * `url` is a served page of a streamed run with a `RunId`, looping; `expected.json` says `{ "count": frames }`. The
  * driver in `tests/test_viewer_frame_cache.py` writes it and keeps the kernel's servers up while this runs. One JSON
@@ -11,6 +12,9 @@
  */
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_frame_cache.py", "test_a_played_run_is_filled_into_the_store");
 
 const [url, expectedPath] = process.argv.slice(2);
 const { count } = JSON.parse(readFileSync(expectedPath, "utf8"));

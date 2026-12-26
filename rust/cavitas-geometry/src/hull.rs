@@ -1,8 +1,10 @@
 //! The convex hull of a handful of points, as `scipy.spatial.ConvexHull` gives it: the same Qhull, the same
 //! options, the facets read in the same order (`csrc/hull.c`).
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::os::raw::{c_double, c_int};
 
+#[cfg(not(target_arch = "wasm32"))]
 extern "C" {
     fn cavitas_hull(points: *mut c_double, count: c_int, faces: *mut c_int, normals: *mut c_double, capacity: c_int) -> c_int;
 }
@@ -17,6 +19,7 @@ pub struct Hull {
 
 /// The hull of `points`, or `None` where scipy's `ConvexHull` raises: points that enclose no volume, fewer than four,
 /// or a coordinate that is not a number.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn convex_hull(points: &[[f64; 3]]) -> Option<Hull> {
     if points.is_empty() || points.iter().flatten().any(|value| value.is_nan()) {
         return None;
@@ -36,6 +39,11 @@ pub fn convex_hull(points: &[[f64; 3]]) -> Option<Hull> {
         simplices: (0..found).map(|at| [0, 1, 2].map(|i| faces[3 * at + i] as u32)).collect(),
         normals: (0..found).map(|at| [0, 1, 2].map(|i| normals[3 * at + i])).collect(),
     })
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn convex_hull(_: &[[f64; 3]]) -> Option<Hull> {
+    unreachable!("a browser build has no Qhull; its scenes leave their polyhedra unbuilt")
 }
 
 #[cfg(test)]

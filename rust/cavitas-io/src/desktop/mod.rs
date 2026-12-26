@@ -15,6 +15,7 @@ mod indexed;
 mod sniff;
 mod frame_ids;
 mod mmcif;
+mod residues;
 mod symmetry;
 pub use indexed::Input;
 

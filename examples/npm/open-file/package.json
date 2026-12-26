@@ -1,0 +1,21 @@
+{
+  "name": "cavitas-example-open-file",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "cavitas": "file:../../../web/artifacts/cavitas.tgz"
+  },
+  "pnpm": {
+    "overrides": {
+      "rollup": "4.62.2"
+    }
+  },
+  "devDependencies": {
+    "vite": "6.4.3",
+    "typescript": "5.9.3",
+    "@types/node": "26.3.0"
+  }
+}

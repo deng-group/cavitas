@@ -211,6 +211,11 @@
 - Writes are `createWritable`, one file a piece, from the page's thread.
 - Not met, 2026-10-22: a loop that fits held as a window around the
   playhead with read-ahead from the store. So a loop that fits stays held whole.
+- The groups the picture needs are those a WebGL plan draws, or, on a page
+  WebGPU draws, whose rows are chosen on the card, those with a brick in the
+  camera's view (`gl/detail-seen.ts`), looked for again within 0.1 s of a
+  move of the camera and every second while only the atoms move. A scene its
+  plan would draw whole needs every group on either.
 - At the default view every group is drawn in detail (the plan sends
   `null`), so the first loop brings the whole run into memory and the
   store, and the fill has nothing left to fetch.

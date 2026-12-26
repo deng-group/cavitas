@@ -45,9 +45,12 @@ export function forEachPoint({ source, plane }: Pick<PointsShown, "source" | "pl
   }
 }
 
-/** The atom a click at (`clientX`, `clientY`) picks, or null: `pickAtom` over the points (`viewer/pick.ts`). */
+/** How many times its own size a layer's values draw each atom, 0 for one they hide, and the most that is for any. */
+export interface DrawnSizes { of(site: number): number; readonly largest: number }
+
+/** The atom a click at (`clientX`, `clientY`) picks, or null: `pickAtom` over the points (`viewer/pick.ts`), at the size it is drawn. */
 export function pickPoint(shown: PointsShown, viewer: Viewer, canvas: HTMLCanvasElement, clientX: number, clientY: number,
-  reachPixels: number, frame?: SitePoints): PickedAtom | null {
+  reachPixels: number, frame?: SitePoints, sizes?: DrawnSizes): PickedAtom | null {
   const view = viewer.getView();
   const box = canvasBox(canvas);
   const pointer = normalisedPointer(canvas, clientX, clientY);
@@ -69,7 +72,10 @@ export function pickPoint(shown: PointsShown, viewer: Viewer, canvas: HTMLCanvas
     const dx = camera[0] * scale - wanted.x;
     const dy = camera[1] * scale - wanted.y;
     const score = dx * dx + dy * dy;
-    const radius = radii[symbolOf[site]] * scale;
+    const own = radii[symbolOf[site]] * scale;
+    if (sizes && score > Math.max(nearScore, (own * sizes.largest) ** 2)) return;
+    const radius = own * (sizes ? sizes.of(site) : 1);
+    if (!(radius > 0)) return;
     if (score <= radius * radius && camera[2] > insideDepth) {
       inside = at;
       insideDepth = camera[2];

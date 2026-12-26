@@ -1,11 +1,16 @@
-/** The actual float target may be refused or left corrupt despite an advertised extension. */
+/**
+ * The actual float target may be refused or left corrupt despite an advertised extension: WebGL's own way of drawing a
+ * packed frame, so its pages ask for WebGL (`spec/rendering/webgpu.md`, `__CAVITAS_RENDERER__`). The same poses on a page
+ * WebGPU draws are all reached after a stop part way through a frame's slices, and no picture uploads rows the page let go.
+ */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { gpuLaunch } from "./gpu-browser.mjs";
+import { freePort } from "./free-port.mjs";
 const root = resolve(import.meta.dirname, "../..");
-const port = 9765;
+const ports = [await freePort(), await freePort()];
 const server = spawn("python", ["-u", "-c", `
 import numpy as np
 from pymatgen.core import Lattice, Structure
@@ -18,7 +23,7 @@ for index,disordered in enumerate([False,True]):
  s=Structure(lattice,['Al']*len(xyz),xyz)
  x=np.stack([s.cart_coords + [0.03*np.sin(i),0.02*np.cos(i),0.01*i] for i in range(16)])
  v=cavitas.View(cavitas.Trajectory(s,x,stream=True),cavities=[],bonds=[],fps=12)
- handle=v.serve(port=${port}+index)
+ handle=v.serve(port=${JSON.stringify(ports)}[index])
  if index==0: keep=(v,handle)
 import threading
 threading.Event().wait()
@@ -28,19 +33,20 @@ server.stdout.on("data", chunk => { output += chunk; });
 server.stderr.on("data", chunk => { output += chunk; });
 const browser = await chromium.launch(gpuLaunch());
 try {
-  for (let turn=0; turn<300 && !output.includes(`:${port+1}/`); turn++) {
+  for (let turn=0; turn<300 && !output.includes(`:${ports[1]}/`); turn++) {
     if (server.exitCode !== null) throw new Error(output);
     await new Promise(resolve => setTimeout(resolve,100));
   }
-  assert.ok(output.includes(`:${port+1}/`),output);
+  assert.ok(output.includes(`:${ports[1]}/`),output);
   for (const scene of [0,1]) {
     const pictures=[];
-    for (const fault of ['cpu','framebuffer','unwritten']) {
+    for (const fault of ['cpu','framebuffer','unwritten','webgpu']) {
       const context=await browser.newContext({viewport:{width:460,height:340},deviceScaleFactor:2});
       await context.addInitScript(fault=>{
         Object.defineProperty(navigator,'platform',{get:()=> 'MacIntel'});
         Object.defineProperty(navigator,'userAgentData',{get:()=> ({platform:'macOS'})});
         window.__CAVITAS_COMPOSER__='worker';
+        if(fault!=='webgpu') window.__CAVITAS_RENDERER__='webgl';
         window.__CAVITAS_PROBE__=true;
         window.__CAVITAS_UPLOAD_SLICE__=65536;
         window.faults=0;
@@ -84,8 +90,9 @@ try {
         platform: "MacIntel",
       });
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
-      await page.route(`http://127.0.0.1:${port+scene}/notebook`,route=>route.fulfill({contentType:'text/html',body:`<iframe src="http://127.0.0.1:${port+scene}/" style="width:460px;height:340px;border:0"></iframe>`}));
-      await page.goto(`http://127.0.0.1:${port+scene}/notebook`);
+      page.on('console',message=>{if(message.text().includes('INVALID_OPERATION'))errors.push(message.text());});
+      await page.route(`http://127.0.0.1:${ports[scene]}/notebook`,route=>route.fulfill({contentType:'text/html',body:`<iframe src="http://127.0.0.1:${ports[scene]}/" style="width:460px;height:340px;border:0"></iframe>`}));
+      await page.goto(`http://127.0.0.1:${ports[scene]}/notebook`);
       const frame=page.frames().find(frame=>frame!==page.mainFrame());
       await frame.waitForFunction(()=>window.cavitas?.frameStream()?.exact(0),null,{timeout:30000}).catch(async error=>{ console.log('DIAG',fault,frame.url(),errors,await frame.evaluate(()=>({text:document.body.innerText.slice(0,500),cavitas:!!window.cavitas,frames:window.cavitas?.frames,stream:window.cavitas?.frameStream()?.requests})));throw error;});
       await frame.evaluate(()=>{window.cavitas.setPanel(false);window.cavitas.renderer().pinBudget(Infinity);});
@@ -141,6 +148,7 @@ try {
         },[from,to,phase]),"base64"));
       }
       const state=await frame.evaluate(()=>({faults:window.faults,loops:window.cavitas.probe().mainLoops}));
+      if(fault==='webgpu'){assert.deepEqual(errors,[]);assert.equal(await frame.evaluate(()=>window.cavitas.renderedBy().backend),'webgpu');await context.close();continue;}
       if(fault!=='cpu'){assert.equal(state.faults,1);assert.equal(await frame.evaluate(()=>window.recovered),true,JSON.stringify(await frame.evaluate(()=>window.recovery)));assert.ok(await frame.evaluate(()=>window.cavitas.probe().uploads.filter(([, , , what])=>what.startsWith('packed')).length>=2),'failed frame was uploaded in multiple slices');}
       assert.ok((state.loops.frame??0)>0,'fallback decoded complete CPU frames');
       assert.deepEqual(errors,[]);
@@ -152,7 +160,7 @@ try {
       const differing=actual.reduce((n,value,index)=>n+(Math.abs(value-expected[index])>2),0);
       assert.equal(differing,0,`scene ${scene}, fallback ${path}, pose ${pose}: ${differing} channels differ`);
     }
-    console.log(`PASS ${scene?'disordered':'dense triclinic'}: refused and unwritten float targets recover bit for bit and match CPU endpoints after six fractional poses in a Mac/retina notebook frame`);
+    console.log(`PASS ${scene?'disordered':'dense triclinic'}: refused and unwritten float targets recover bit for bit and match CPU endpoints after six fractional poses in a Mac/retina notebook frame, and WebGPU reaches every pose with its rows`);
   }
 } finally {
   await browser.close();

@@ -11,6 +11,8 @@ import { SettingsSchema } from "../src/settings/schema";/**
  * catching.
  */
 
+import { startBuiltIn } from "../src/features";
+import { onlyRuntime } from "../src/state/runtime";
 import { drawingRequest, exportRequest, PANEL_EXPORT_VERSION } from "../src/lib/exportRequest";
 import { settingsSnippet } from "../src/lib/snippet";
 
@@ -70,6 +72,7 @@ const settings = SettingsSchema.parse({
 });
 
 const panel = { document, settings, overrides: {}, poses: {}, fileName: "scene" };
+startBuiltIn(onlyRuntime());
 const drawing = drawingRequest(panel);
 
 check("every drawn cell travels", drawing.cells.length === 2, `${drawing.cells.length}`);

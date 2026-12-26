@@ -13,3 +13,4 @@ node scripts/density-march.check.mjs
 node scripts/density-oit.check.mjs
 node scripts/density-cache.check.mjs
 node scripts/density-capture.check.mjs
+node scripts/density-rest.check.mjs

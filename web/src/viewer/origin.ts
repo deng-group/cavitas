@@ -19,7 +19,7 @@ type GuestRule = Settings["window"]["guests"][number];
 type GuestSide = GuestRule["side"];
 
 /** `boundary_cavity_tolerance`'s default in `cavitas/studio/document.py`, in Å. */
-const BOUNDARY_CAVITY_TOLERANCE = 0.3;
+const BOUNDARY_TOLERANCE = 0.3;
 
 /** Where cell 0 starts, as fractions of each lattice vector. */
 export function cellOrigin(settings: WindowSettings): Vec3 {
@@ -109,7 +109,7 @@ const KEPT_WINDOWS = 4;
  * molecule is never split: it is drawn whole, in the image its centroid is in,
  * or the one `window.guests` picks (`wholeGuests`), and the tolerance leaves it there. A sequence is
  * placed frame by frame: the viewport hands in the frame on screen as the
- * document's sites.
+ * document's sites. A chain is not cut into the box: a scene with residues is drawn where its file has it.
  */
 export function siteHomes(document: SceneDocument, settings: WindowSettings, sparse = false): CellIndex[] {
   const byWindow = homesOf.get(document.sites) ?? new Map<string, CellIndex[]>();
@@ -132,7 +132,7 @@ export function homesAt(document: SceneDocument, settings: WindowSettings, coord
 
 /**
  * Each site's image in the window for the run a frame belongs to, when that run's frames are scenes of their own (a
- * run whose cell changes, `rust/cavitas-desktop/src/run_context.rs`): placed where the run's context has it, the first
+ * run whose cell changes, `rust/cavitas-scene/src/run_context.rs`): placed where the run's context has it, the first
  * frame's position carried to this frame, so an atom keeps its image at every frame. Placed by the frame's own
  * coordinates, an atom that crossed a face changed image, and the far atom completing each of its bonds came and went
  * with it (user, 2026-11-07: md_N10's Cu #5 in cell 0 1 0 shown at frames 12 to 29 only). Null for any other scene.
@@ -154,8 +154,26 @@ export function runHomes(document: SceneDocument, settings: WindowSettings, spar
   return homesOver(document, settings, points, sparse);
 }
 
+/**
+ * Each site's image that stands in the lattice box when the atoms are at `coordinates`, three numbers a site: one frame's
+ * places as the run gives them, of a run carried in the page or fetched, with `document` the run's scene; or, where each
+ * frame has a cell of its own, that frame's scene and its own places. That copy is among those drawn at the frame, and for
+ * the whole of the gap after it: hold the image of the frame left until the next one is reached
+ * (`spec/rendering/lattice-window.md`, "Bodies that travel"). A guest molecule has one image, its centre's; without a
+ * framework each atom is placed by itself, as the box crops it. A scene drawn as points has no copies, and is not asked.
+ */
+export function imagesInBox(document: SceneDocument, settings: WindowSettings & Pick<Settings, "showPeriodicContext">, coordinates: Floats): CellIndex[] {
+  const homes = homesOver(document, settings, coordinates);
+  const held = settings.showPeriodicContext ? runHomes(document, settings) : null;
+  if (!held) return homes;
+  // Frames of a run whose cell changes keep the run's own copies, but for the bodies that travel.
+  for (const body of document.periodicContext!.travels ?? []) for (const site of body) held[site] = homes[site];
+  return held;
+}
+
 /** Each site's image in the window, its cartesian point at `3 × site` of `coordinates`. */
 function homesOver(document: SceneDocument, settings: WindowSettings, coordinates: Floats, sparse = false): CellIndex[] {
+  if (document.residues) return new Array<CellIndex>(coordinates.length / 3).fill(image(0, 0, 0));
   const origin = cellOrigin(settings);
   // Site s at `3s` to `3s + 2`: not an array of three for each site, made to be dropped.
   const fractional = new Float64Array(coordinates.length);
@@ -406,7 +424,7 @@ export function recentredMarker(
   const origin = cellOrigin(settings);
   const fractional = fractionalOf(inverse, base);
   const home = homeImage(fractional, origin);
-  const reach = radius + BOUNDARY_CAVITY_TOLERANCE;
+  const reach = radius + BOUNDARY_TOLERANCE;
   const choices = [0, 1, 2].map((axis) => {
     const spacing = 1 / Math.hypot(inverse[0][axis], inverse[1][axis], inverse[2][axis]);
     const inside = fractional[axis] + home[axis] - origin[axis];

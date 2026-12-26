@@ -5,6 +5,7 @@ import "./styles.css";
 import "./settings-rows.css";
 import "./buffering.css";
 import "./widgets.css";
+import "./touch.css";
 
 readServed();
 const values = Object.fromEntries(Object.getOwnPropertyNames(window)

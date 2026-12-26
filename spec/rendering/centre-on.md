@@ -127,7 +127,7 @@ the demands and the designs tried, so they are not built again.
   instead (`cut.test.ts`).
 
 - A followed cavity band keeps comparing its copies with the ones Python
-  wrote for the unmoved cell (`CavityLayer.sameCopies`), so in corner mode a
+  wrote for the unmoved cell (`MarkerFollower`), so in corner mode a
   cavity that drifts across a new face may keep a stale copy until a rebuild.
 - `export_scene` (a model written from Python with no browser) ignores
   `center_on`; a model saved from the panel follows it.

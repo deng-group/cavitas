@@ -123,7 +123,9 @@ function drawnFrom<Row>(
 ): BufferGeometry {
   let entry = textures.get(rows);
   if (!entry) {
-    const texture = lazy ? lazyRowTexture(rows.length * BOND_TEXELS, () => texels(rows)) : rowTexture(texels(rows));
+    // Rows that came prepared are taken now: another pane of the document may let the shared ones go before this one draws.
+    const ready = preparationOf(rows).texels;
+    const texture = lazy ? lazyRowTexture(rows.length * BOND_TEXELS, () => ready ?? texels(rows)) : rowTexture(texels(rows));
     entry = { texture, owners: 0 };
     textures.set(rows, entry);
   }
@@ -149,21 +151,19 @@ function drawnFrom<Row>(
 }
 
 const rowSources = new WeakMap<DataTexture, Rows<unknown>>();
-/** Original prepared rows, read only when a layer owns atom style. */
-export function originalRows(texture: DataTexture): Float32Array | undefined {
-  const rows = rowSources.get(texture); return rows && preparationOf(rows).texels;
-}
-/** How to have back the rows of a texture whose page copy was let go once the card held them (`gpu/drawer-handle.ts`). */
-const onCard = new WeakMap<DataTexture, () => Promise<void>>();
-/**
- * `texture`'s page copy is being let go as the card holds its rows: its prepared texels go with it where they are the
- * same array, and `restore` is how a reader on the page has them back (`rowsOnCard`).
- */
-export function letGoRows(texture: DataTexture, restore: () => Promise<void>): void {
+/** The textures whose rows the card alone holds (`gpu/drawer-handle.ts`). */
+const onCard = new WeakSet<DataTexture>();
+/** `texture`'s page copy let go as the card holds its rows, and its prepared texels with it where they are the same array. */
+export function dropRows(texture: DataTexture): void {
   const rows = rowSources.get(texture);
   const prepared = rows && preparationOf(rows);
   if (prepared && prepared.texels === texture.image.data) prepared.texels = undefined;
-  onCard.set(texture, restore);
+  texture.image.data = new Float32Array(0);
+}
+/** `dropRows` where the card gives the rows back when they are asked for (`rowsBack`). */
+export function letGoRows(texture: DataTexture): void {
+  dropRows(texture);
+  onCard.add(texture);
 }
 /** `texture`'s rows back on the page as `data`, and its prepared texels too where they were let go with them. */
 export function rowsBack(texture: DataTexture, data: Float32Array): void {
@@ -171,8 +171,27 @@ export function rowsBack(texture: DataTexture, data: Float32Array): void {
   const rows = rowSources.get(texture);
   if (rows && onCard.delete(texture)) preparationOf(rows).texels ??= data;
 }
-/** How to have back `texture`'s rows where the page let them go (`letGoRows`); undefined where it holds them. */
-export const rowsOnCard = (texture: DataTexture): (() => Promise<void>) | undefined => onCard.get(texture);
+/** A stick's length where nothing says what it is, Å: a row names the sites it joins, not how far apart they stand. */
+const STICK_LENGTH = 1.5;
+/** The squares an atom and a stick of this radius are drawn in, Å². */
+const atomFootprint = (radius: number): number => 4 * radius * radius;
+const stickFootprint = (radius: number): number => 2 * radius * STICK_LENGTH;
+
+/** The area of the squares `texture`'s rows are drawn in, Å², added up as the rows are packed, or once here for rows that came packed. */
+export function footprintOf(texture: DataTexture, sticks: boolean): number {
+  const rows = rowSources.get(texture);
+  if (!rows) return 0;
+  const prepared = preparationOf(rows);
+  if (prepared.footprint === undefined) {
+    const texels = prepared.texels ?? (texture.image.data as Float32Array);
+    let area = 0;
+    for (let row = 0; row < rows.length; row += 1) {
+      area += sticks ? stickFootprint(texels[row * BOND_TEXELS * 4 + 2] ?? 0) : atomFootprint(texels[row * ATOM_TEXELS * 4 + 4] ?? 0);
+    }
+    prepared.footprint = area;
+  }
+  return prepared.footprint;
+}
 /** The coverage pass's list of these rows, largest radius first (`gl/coverage.ts`), kept after its own texture is let go. */
 export function coverageListOf(texture: DataTexture): Float32Array | undefined {
   const rows = rowSources.get(texture); return rows && preparationOf(rows).coverage?.list;
@@ -225,9 +244,11 @@ function atomTexels(rows: Rows<AtomRow>): Float32Array {
   const texels = rowBuffer(rows.length * ATOM_TEXELS);
   const coverage = radiusOrder(rows.length);
   let sectors = 0;
+  let footprint = 0;
   // Written field by field: an array literal a row was a few hundred megabytes of garbage at a million rows.
   rows.forEach((row, at) => {
     prepared.widest = Math.max(prepared.widest ?? 0, row.radius);
+    footprint += atomFootprint(row.radius);
     coverage.add(row.radius, at);
     const base = at * ATOM_TEXELS * 4;
     texels[base] = row.site;
@@ -245,6 +266,7 @@ function atomTexels(rows: Rows<AtomRow>): Float32Array {
     sectors += row.sectors?.length ?? 0;
   });
   prepared.texels = texels;
+  prepared.footprint = footprint;
   prepared.coverage = coverage.finish();
   return texels;
 }
@@ -270,12 +292,14 @@ function sectorTexture(rows: Rows<AtomRow>): DataTexture {
  * and the stretch of the span it draws, the opaque atoms its ends are buried
  * in, and its veil.
  */
-function bondTexels(rows: Rows<BondRow>): Float32Array {
+export function bondTexels(rows: Rows<BondRow>): Float32Array {
   const prepared = preparationOf(rows);
   if (prepared.texels) return prepared.texels;
   const texels = rowBuffer(rows.length * BOND_TEXELS);
+  let footprint = 0;
   rows.forEach((row, at) => {
     prepared.widest = Math.max(prepared.widest ?? 0, row.radius);
+    footprint += stickFootprint(row.radius);
     const guide = row.guideOffset ?? row.offset;
     const base = at * BOND_TEXELS * 4;
     texels[base] = row.start;
@@ -306,6 +330,7 @@ function bondTexels(rows: Rows<BondRow>): Float32Array {
     texels[base + 26] = row.veil ?? 0;
   });
   prepared.texels = texels;
+  prepared.footprint = footprint;
   return texels;
 }
 
@@ -313,13 +338,15 @@ const asMesh = (geometry: BufferGeometry, material: ShaderMaterial): Mesh => new
 
 /**
  * The index every hardware atom mesh shares, grown to the largest drawn: one copy, whatever the meshes. It grows by
- * doubling, since a mesh keeps the copy it was given and an outgrown copy stays on the card for those.
+ * doubling, since a mesh keeps the copy it was given and an outgrown copy stays on the card for those. The meshes alone
+ * hold it: a page whose viewers are closed keeps no table the size of its largest scene.
  */
-let quadIndex: BufferAttribute | null = null;
+let quadIndex: WeakRef<BufferAttribute> | null = null;
 
 function quadIndexFor(rows: number): BufferAttribute {
-  if (quadIndex && quadIndex.count >= rows * CORNERS) return quadIndex;
-  const room = Math.max(rows, quadIndex ? (2 * quadIndex.count) / CORNERS : 0);
+  const shared = quadIndex?.deref();
+  if (shared && shared.count >= rows * CORNERS) return shared;
+  const room = Math.max(rows, shared ? (2 * shared.count) / CORNERS : 0);
   const indices = new Uint32Array(room * CORNERS);
   for (let row = 0; row < room; row += 1) {
     const base = row * CORNERS;
@@ -330,27 +357,24 @@ function quadIndexFor(rows: number): BufferAttribute {
     indices[base + 4] = base + 4;
     indices[base + 5] = base;
   }
-  quadIndex = new BufferAttribute(indices, 1);
-  return quadIndex;
+  const made = new BufferAttribute(indices, 1);
+  quadIndex = new WeakRef(made);
+  return made;
 }
 
 /**
- * On a GPU, an atom's two triangles share their corners through an index: the quad's six slots name four corners
- * (slot 3 is slot 2, slot 5 is slot 0, `QUAD` in `gl/imposters.ts`), so four vertices are worked rather than six, and
+ * On a GPU, the two triangles of an atom, and of a layer's piece, share their corners through an index: the quad's six slots name four corners
+ * (slot 3 is slot 2, slot 5 is slot 0, `QUAD` in `gl/imposters.ts` and `gl/pieces.ts`), so four vertices are worked rather than six, and
  * the triangles, their order and every fragment are the same. Each index is the vertex id the shader already reads
  * its row and corner from, so a draw range, a listed subset and a refined slice keep their units. SwiftShader prices
  * an indexed draw as it priced instancing, so it keeps the plain one (`gl/budget.ts`).
  */
-function shareCorners(mesh: Mesh, rows: number): void {
+export function shareCorners(mesh: Mesh, rows: () => number): void {
   // Let go before three's own disposal, which would delete the shared index from the card under every other mesh.
   mesh.geometry.addEventListener("dispose", () => mesh.geometry.setIndex(null));
   const fitViewport = mesh.onBeforeRender;
-  let asked = false;
   mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
-    if (!asked) {
-      asked = true;
-      if (rows > 0 && quadPrice(renderer.getContext()) < SOFTWARE_QUAD) geometry.setIndex(quadIndexFor(rows));
-    }
+    if ((geometry.index?.count ?? 0) < rows() * CORNERS && quadPrice(renderer.getContext()) < SOFTWARE_QUAD) geometry.setIndex(quadIndexFor(rows()));
     fitViewport.call(this, renderer, scene, camera, geometry, material, group);
   };
 }
@@ -358,7 +382,7 @@ function shareCorners(mesh: Mesh, rows: number): void {
 /** The drawn atoms of one group, as one mesh of quads. */
 export function atomMesh(rows: Rows<AtomRow>, material: ShaderMaterial): Mesh {
   const mesh = pulled(rows, material, atomTexels, CORNERS, asMesh);
-  shareCorners(mesh, rows.length);
+  shareCorners(mesh, () => rows.length);
   if (material.uniforms.sectorRows) {
     const texture = sectorTexture(rows);
     material.uniforms.sectorRows.value = texture;
@@ -382,6 +406,15 @@ export function atomPoints(rows: Rows<AtomRow>, material: ShaderMaterial): Point
 export function bondMesh(rows: Rows<BondRow>, material: ShaderMaterial, corners = CORNERS): Mesh {
   // Its texels are made when first read (`lazyRowTexture`): nothing on the page reads a bond's coverage before then.
   return pulled(rows, material, bondTexels, corners, asMesh, true);
+}
+
+/** The rows `mesh` draws drawn again with `material`, which reads the uniforms of `mesh`'s own. */
+export function secondPassOf(mesh: Mesh, material: ShaderMaterial): Mesh {
+  const rows = rowSources.get(material.uniforms.instanceRows.value as DataTexture)!;
+  const made = pulled(rows, material, () => new Float32Array(0), CORNERS, asMesh);
+  shareCorners(made, () => rows.length);
+  made.renderOrder = mesh.renderOrder;
+  return made;
 }
 
 /**

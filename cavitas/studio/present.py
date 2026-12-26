@@ -33,6 +33,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler
 from typing import Any
 
+from ..features.page import LOOKED_AT, changes_features
 from .serving import LoopbackServer, read_body, send_html, send_json
 from .tunnels import (
     LAST_PORT,  # noqa: F401 - re-exported for the split module's API
@@ -271,6 +272,7 @@ def serve(
     on_item: Any | None = None,
     on_search: Any | None = None,
     on_agent: Any | None = None,
+    on_compute: Any | None = None,
     on_device: Any | None = None,
     allow_writeback: bool | None = None,
     link: str = "",
@@ -342,6 +344,14 @@ def serve(
     if on_agent is not None:
         # The agent channel's messages (`spec/agent/channel.md`), mounted where the item route is.
         routes[("POST", f"{mount}/agent")] = lambda handler: send_json(handler, on_agent(_body(handler)))
+    if on_compute is not None:
+        # A feature's Python, by the names its functions were given (`spec/engine/workers.md`), mounted where the search is. The
+        # same questions turn installed features off and remove them, which a page that is only looked at may not.
+        def compute(handler: Any) -> None:
+            body = _body(handler)
+            send_json(handler, LOOKED_AT if not writeback and changes_features(body) else on_compute(body))
+
+        routes[("POST", f"{mount}/compute")] = compute
     if writeback:
         if on_export is not None:
             routes[("POST", f"{mount}/export")] = lambda handler: send_json(

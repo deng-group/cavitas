@@ -63,6 +63,8 @@ export interface SnippetScene {
   tolerance?: number;
   /** The structure-local sets, including any sparse style edits made in the panel. */
   parts?: readonly PartDocument[];
+  /** Where the settings of features stand. */
+  featureSettings?: Record<string, Record<string, unknown>>;
   /** Python's `poses`: the guests moved from where they opened. */
   poses?: Record<string, Pose>;
 }
@@ -101,6 +103,7 @@ export function settingsSnippet(settings: Settings, defaults: Settings, scene: S
   }
   if (Object.keys(styled).length) lines.push(`    cavity_overrides=${python(styled)},`);
   if (scene.poses && Object.keys(scene.poses).length) lines.push(`    poses=${python(scene.poses)},`);
+  if (scene.featureSettings) lines.push(`    feature_settings=${python(scene.featureSettings)},`);
   if (scene.camera && cameraIsMoved(scene.camera)) {
     for (const line of cameraSnippet(scene.camera).split("\n")) lines.push(`    ${line}`);
   }

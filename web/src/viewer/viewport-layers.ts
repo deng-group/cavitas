@@ -1,7 +1,6 @@
 
 
-import { canSearch, useCavitySearch } from "../state/cavities";
-import { pendingTrack } from "../state/cavity-track";
+import { sceneLayersFor } from "../state/scene-layers";
 
 import { useScene } from "../state/store";
 
@@ -18,6 +17,8 @@ import { frameRows } from "./shapes";
 import { lightDirectionFor, lightFloorFor } from "./shading";
 
 import { type Viewer } from "./gl/viewer";
+import { rideOf } from "./framework-ride";
+import { poseOf } from "./frame-pose";
 
 import { planeOf, planePolygon } from "./cut-plane";
 
@@ -94,51 +95,53 @@ export function layersLogic(ctx: ViewportContext) {
     if (ctx.frameRef.current) layers.push(ctx.frameRef.current);
     if (ctx.sheetRef.current) layers.push(ctx.sheetRef.current);
     if (ctx.hullRef.current) layers.push(ctx.hullRef.current);
-    layers.push(...(ctx.cavityRef.current?.layers ?? []));
+    layers.push(...(ctx.marksRef.current?.layers ?? []));
     return layers;
   };
 
+  /** What the features draw of `document` under these settings (`state/scene-layers.ts`). */
+  const layersOf = (document: SceneDocument, settings: Settings) =>
+    sceneLayersFor(ctx.runtime).of({ document, settings });
+
+  /** The far cells' volume baked again with the layers as they stand. */
+  const drawFar = (document: SceneDocument, settings: Settings): void =>
+    ctx.sceneRef.current?.farLayers(document, settings, layersOf(document, settings).map(({ layer }) => layer));
+
   /**
-   * Redraw the markers, keeping every one whose settings did not change.
+   * Redraw the scene layers' marks, keeping every one whose look did not change.
    *
    * The state is read at the moment of the draw rather than closed over: the
    * draw can be a frame late, and a slider being dragged has moved on by then.
    */
-  const drawCavities = (rebuild = false): void => {
-    const layer = ctx.cavityRef.current;
+  const drawMarks = (rebuild = false): void => {
+    const marks = ctx.marksRef.current;
     const textures = ctx.texturesRef.current;
-    if (!layer || !textures) return;
-    const state = useScene.of(ctx.runtime).getState();
+    if (!marks || !textures) return;
+    const { document, settings } = useScene.of(ctx.runtime).getState();
     const now = performance.now();
     const remaining = ctx.landsRef.current - now;
-    // A sequence whose cavities were followed through its frames is handed
-    // over whole: the layer draws each frame's own, placed by the frames as
-    // they are drawn; see `viewer/cavity-band.ts`.
-    const settings = pendingTrack(state.document)
-      ? { ...state.settings, labelCavities: false, labelPeriodicCavities: false } : state.settings;
-    layer.update(state.document, settings, state.cavityOverrides,
-      ctx.cellsRef.current, sharedUniforms(textures, state.settings), {
-        now,
-        duration: motionWanted() && state.settings.transition === "morph"
-          ? remaining > FRAME_MS ? remaining : ctx.stepDuration() : 0,
-        waiting: state.settings.findCavitiesOnOpen && canSearch() &&
-          !state.document.search && !state.document.cavities.length && !useCavitySearch.of(ctx.runtime).getState().failed,
-        continuous: ctx.cavityContinuousRef.current,
-        rebuild,
-      });
-    ctx.tagsRef.current = layer.tags;
-    ctx.sceneRef.current?.farCavities(state.document, settings);
+    marks.update(layersOf(document, settings), { document, settings, cells: ctx.cellsRef.current }, sharedUniforms(textures, settings), {
+      now,
+      duration: motionWanted() && settings.transition === "morph"
+        ? remaining > FRAME_MS ? remaining : ctx.stepDuration() : 0,
+      continuous: ctx.continuousRef.current,
+      rebuild,
+    }, (standsFor) => rideOf(document, sceneFrames(ctx.runtime), standsFor));
+    ctx.tagsRef.current = marks.tags;
+    drawFar(document, settings);
     // A track put on the card, or taken off it, holds none of the frames the
     // atoms have bound: every one is bound again, where the picture stands.
-    const playback = ctx.playbackRef.current;
-    if (layer.takeCompanionChange() && playback) {
+    const playback = ctx.playbackRef.current, changes = marks.takeCompanionChanges();
+    if (changes.length && playback) {
+      // A fetched run's textures are not written again, so the marks are told what they hold.
+      if (sceneFrames(ctx.runtime)?.stream && ctx.viewerRef.current) for (const layer of changes) poseOf(ctx.viewerRef.current).replay(layer);
       playback.invalidate();
       if (!usePlayback.of(ctx.runtime).getState().playing) drawResting(playback, usePlayback.of(ctx.runtime).getState().index, ctx.runtime);
     }
     window.cancelAnimationFrame(ctx.markerRef.current);
     const tick = () => {
-      const more = layer.tick(performance.now());
-      ctx.tagsRef.current = layer.tags;
+      const more = marks.tick(performance.now());
+      ctx.tagsRef.current = marks.tags;
       ctx.requestDraw(ctx.viewerRef.current!);
       ctx.markerRef.current = more ? window.requestAnimationFrame(tick) : 0;
     };
@@ -212,5 +215,5 @@ export function layersLogic(ctx: ViewportContext) {
       ? [{ color: BOX_EDIT_COLOR, opacity: CUT_SHEET_OPACITY, positions: new Float32Array(triangles), normals: new Float32Array(normals) }]
       : [], sharedUniforms(textures, settings));
   };
-return { showAround, endLeaving, runFades, standingLayers, drawCavities, sharedUniforms, boxFrame, sheetPolygon, cutSheet };
+return { showAround, endLeaving, runFades, standingLayers, layersOf, drawFar, drawMarks, sharedUniforms, boxFrame, sheetPolygon, cutSheet };
 }

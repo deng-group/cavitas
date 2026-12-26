@@ -5,8 +5,11 @@ them. A stream is registered under the token its page carries and answered for
 as long as the view holding it lives. A request is
 ``/frames/<token>/<chunk|frame|shifts|gaps|whole|boxes>/<a>/<b>``, under whatever path the
 server mounts it at. A large scene's columns are asked for the same way, as
-``/frames/<token>/scene/<piece>/<page>`` (`codec_blocks.ScenePieces`), and the
-polyhedra a live page was sent none of as ``/frames/<token>/polyhedra.json``.
+``/frames/<token>/scene/<piece>/<page>`` (`codec_blocks.ScenePieces`), an array
+its layers are drawn from as ``/frames/<token>/layer/<array>``, or one frame of
+it as ``.../<array>/<frame>``, and the
+polyhedra a live page was sent none of as ``/frames/<token>/polyhedra.json``. An array a feature's Python answered with
+is ``/frames/<token>/compute/<number>/0`` (`feature_requests.Works`).
 """
 
 from __future__ import annotations
@@ -40,6 +43,15 @@ def register_scene(pieces: Any) -> str:
     with _lock:
         _scenes[pieces.token] = pieces
     return pieces.token
+
+
+#: The answers of features' Python that the running process serves, by token, for as long as their view lives.
+_answers: "weakref.WeakValueDictionary[str, Any]" = weakref.WeakValueDictionary()
+
+
+def register_answers(works: Any) -> None:
+    with _lock:
+        _answers[works.token] = works
 
 
 def register(stream: FrameStream) -> str:
@@ -94,6 +106,8 @@ def _answer(path: str) -> tuple[int, bytes]:
     parts = [part for part in path.split("?")[0].split("/") if part]
     if len(parts) >= 3 and parts[-3] == "frames" and parts[-1] == "polyhedra.json":
         return _scene_polyhedra(parts[-2])
+    if (layer := _layer_array(parts)) is not None:
+        return layer
     # Whatever the server mounts it under -- a secret path, a scene's name --
     # the request ends in `frames/<token>/<kind>/<a>/<b>`.
     if len(parts) < 5 or parts[-5] != "frames":
@@ -101,6 +115,10 @@ def _answer(path: str) -> tuple[int, bytes]:
     token, kind, first, second = parts[-4:]
     if kind == "scene":
         return _scene_page(token, first, second)
+    if kind == "compute":
+        works = _answers.get(token)
+        array = works.array(int(first)) if works is not None and first.isdigit() else None
+        return (404, b"") if array is None else (200, array)
     stream = _streams.get(token)
     if stream is None or not (first.isdigit() and second.isdigit()):
         return 404, b""
@@ -128,6 +146,20 @@ def _scene_page(token: str, piece: str, page: str) -> tuple[int, bytes]:
     if int(page) >= pieces.pages(int(piece)):
         return 404, b""
     return 200, pieces.page(int(piece), int(page))
+
+
+def _layer_array(parts: list[str]) -> tuple[int, bytes] | None:
+    """An array a layer is drawn from, ``frames/<token>/layer/<array>``, or one frame of it, ``.../<array>/<frame>``."""
+    at = max((index for index in range(2, len(parts)) if parts[index] == "layer" and parts[index - 2] == "frames"), default=None)
+    if at is None:
+        return None
+    pieces, numbers = _scenes.get(parts[at - 1]), parts[at + 1 :]
+    if pieces is None or not 1 <= len(numbers) <= 2 or not all(one.isdigit() for one in numbers) or int(numbers[0]) >= len(pieces.arrays) or pieces.arrays[int(numbers[0])] is None:
+        return 404, b""
+    frame = int(numbers[1]) if len(numbers) == 2 else None
+    if frame is not None and frame >= len(pieces.arrays[int(numbers[0])][0]):
+        return 404, b""
+    return 200, pieces.layer(int(numbers[0]), frame)
 
 
 def _scene_polyhedra(token: str) -> tuple[int, bytes]:
@@ -168,8 +200,8 @@ def route(handler: Any) -> None:
     handler.send_response(status)
     handler.send_header("Content-Type", "application/octet-stream")
     # Said, so the browser's network process inflates it rather than the page's own thread. A whole frame is sent as
-    # it is kept: six bytes a site that nothing at either end codes (`stream_whole.py`).
-    if body and "/whole/" not in handler.path and "/boxes/" not in handler.path:
+    # it is kept: six bytes a site that nothing at either end codes (`stream_whole.py`). So is a feature's array.
+    if body and not any(kind in handler.path for kind in ("/whole/", "/boxes/", "/compute/")):
         handler.send_header("Content-Encoding", "gzip")
     handler.send_header("Content-Length", str(len(body)))
     handler.send_header("Access-Control-Allow-Origin", "*")

@@ -1,7 +1,7 @@
 import type { FramePoses, Pose, SceneDocument } from "../types";
 import { useScene } from "./store";
 import { posesAt } from "./pose-records";
-import { cavityTrack, pendingTrack } from "./cavity-track";
+import { homesOf } from "../document/followed";
 import { framePresence, poseFrames, sceneFrames, usePlayback } from "./playback";
 import { onlyRuntime, type Runtime } from "./runtime";
 
@@ -106,7 +106,7 @@ export function watchFramePoses(runtime: Runtime = onlyRuntime()): () => void {
  *
  * `home` is the run of frames around it in which the guest sits in the same
  * followed cavity, which exists once the cavities have been followed through
- * the frames (see `state/cavity-track.ts`): a pose set against one void means
+ * the frames (`document/followed.ts`): a pose set against one void means
  * the same thing wherever the guest is still in that void, and nothing where
  * it has left it. `piece` is the run of frames the sequence says are one
  * motion: every step between them found a correspondence, so no cut lies
@@ -119,7 +119,7 @@ export function relatedFrames(reach: FrameReach, frame: number, label?: string, 
   if (reach === "every") return all;
   if (reach === "home") {
     const document = useScene.of(runtime).getState().document;
-    const homes = label && !pendingTrack(document) ? cavityTrack(document)?.homes[label] : undefined;
+    const homes = label ? homesOf(document, label) : undefined;
     const here = homes?.[frame];
     if (!homes || !here) return [];
     let first = frame;

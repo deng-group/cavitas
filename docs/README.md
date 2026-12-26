@@ -18,6 +18,7 @@ One guide per topic. Each starts with the shortest call that works, then says wh
 | [cell-and-repeat.md](cell-and-repeat.md) | How many cells are drawn; the lattice box as a window anchored on atoms, slid by sliders, by drag or from Python; the cut plane; boundary copies and bonds across faces |
 | [parts.md](parts.md) | Naming atoms (`parts=`), adding their bonded neighbours, and the border drawn round them |
 | [polyhedra.md](polyhedra.md) | Coordination polyhedra on framework nodes: `show_polyhedra=`, how solid, and one colour for all of them (`polyhedra_color=`) |
+| [proteins.md](proteins.md) | Proteins and nucleic acids as ribbons: Bio beside the other ways of drawing atoms, its colours and settings, ligands and waters, runs |
 | [mixed-occupancy.md](mixed-occupancy.md) | Shared or partially vacant sites as occupancy-sized sectors in the viewer and stills |
 
 ## Pictures and figures
@@ -57,6 +58,8 @@ One guide per topic. Each starts with the shortest call that works, then says wh
 |---|---|
 | [desktop.md](desktop.md) | The cavitas app for macOS: tabs, splits and links, local files read natively, notebook views, export |
 | [cloud.md](cloud.md) | Cloud cavitas on a server and the Mac app as one Workspace: `cavitas link`, `cavitas sessions`, the service the crontab keeps up, and its queue of cavity searches with the runner you choose |
+| [build-a-feature.md](build-a-feature.md) | Write a feature of your own, from an empty folder to an installed zip: what it can draw, its settings, plots and Python, testing and debugging it |
+| [feature-reference.md](feature-reference.md) | Every type, option and default a feature meets, as the code declares it |
 | [library.md](library.md) | Embed the viewer in a web page: the `<cavitas-studio>` element, mounting, sources, React and settings search |
 | [static-export.md](static-export.md) | Freeze a scene, split or streamed run into a folder or small inline HTML file for offline viewing |
 

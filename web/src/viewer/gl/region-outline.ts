@@ -24,7 +24,7 @@ import { depthWindow } from "./edge-depth";
 import { FOG } from "./imposters";
 
 /**
- * The cavity regions' outline, found on the screen as a drawing outlines a 3-D shape (`spec/rendering/cavities.md`).
+ * The mark regions' outline, found on the screen as a drawing outlines a 3-D shape (`spec/rendering/marks.md`).
  *
  * The screen-space edge detection molecular viewers use (ChimeraX's silhouettes, Mol*'s outline pass), after Saito and
  * Takahashi's lines from discontinuities in screen buffers (SIGGRAPH '90, doi:10.1145/97880.97901):
@@ -106,7 +106,6 @@ export class RegionOutlinePass {
   };
   private readonly material: ShaderMaterial;
   private readonly geometry = new BufferGeometry();
-  private readonly quad = new BufferAttribute(new Float32Array(18), 3);
   /** The surface buffer: the regions' box on screen, not the window, rounded up to \`TARGET_STEP\`. */
   private target: WebGLRenderTarget | null = null;
   private readonly viewport = new Vector4();
@@ -121,7 +120,8 @@ export class RegionOutlinePass {
   private source: ShaderMaterial | null = null;
 
   constructor() {
-    this.geometry.setAttribute("position", this.quad);
+    // Stood on the regions' box by a uniform: a mesh's attributes are sent before its scene is drawn, so one set while the buffer is made would be a picture late.
+    this.geometry.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
     this.material = new ShaderMaterial({
       glslVersion: GLSL3,
       transparent: true,
@@ -132,6 +132,7 @@ export class RegionOutlinePass {
         surfaces: { value: null },
         tones: { value: null },
         window: { value: new Vector4(0, 0, 1, 1) },
+        box: { value: new Vector4() },
         radius: { value: 1 },
         folds: { value: 1 }, cutEdges:{value:0},
         foldDepth: { value: 1 },
@@ -144,7 +145,7 @@ export class RegionOutlinePass {
         fogNear: { value: 0 },
         fogFar: { value: 1 },
       },
-      vertexShader: /* glsl */ `void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      vertexShader: /* glsl */ `uniform vec4 box; void main() { gl_Position = vec4(mix(box.xy, box.zw, position.xy), 0.0, 1.0); }`,
       fragmentShader: /* glsl */ `
         ${FOG}
         uniform mat4 projectionMatrix;
@@ -360,13 +361,10 @@ export class RegionOutlinePass {
     const x1 = Math.min(width, across(right, width) + margin);
     const y1 = Math.min(height, across(top, height) + margin);
     if (x1 <= x0 || y1 <= y0) {
-      this.quad.array.fill(0);
-      this.quad.needsUpdate = true;
+      (this.material.uniforms.box.value as Vector4).set(0, 0, 0, 0);
       return;
     }
-    const [l, b, r, t] = [(2 * x0) / width - 1, (2 * y0) / height - 1, (2 * x1) / width - 1, (2 * y1) / height - 1];
-    this.quad.array.set([l, b, 0, r, b, 0, r, t, 0, l, b, 0, r, t, 0, l, t, 0]);
-    this.quad.needsUpdate = true;
+    (this.material.uniforms.box.value as Vector4).set((2 * x0) / width - 1, (2 * y0) / height - 1, (2 * x1) / width - 1, (2 * y1) / height - 1);
 
     // The buffer covers the box alone: drawn with the window's own projection, shifted so the box's corner is its own.
     const target = this.targetFor(x1 - x0, y1 - y0);

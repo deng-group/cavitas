@@ -24,6 +24,8 @@
   outlined.
 - **Look**: unlit, in the layer's hue with the surfaces' lightness by level (outermost lightest), depth-tested and
   opaque, clipped to the window and the cut plane on the card, at every drawn cell's lattice shifts.
+- A line thinner than a pixel is drawn one pixel wide, on the surface's side of its edge, so contours show at every zoom and
+  canvas size.
 - A hit pixel searches only the square containing its existing outline disk. Background pixels retain the full
   search, since their radius comes from a neighbouring hit. This removes only offsets the disk test rejects;
   neighbour order and the selected outline distance stay unchanged. Region outline programs retain their search.

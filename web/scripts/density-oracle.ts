@@ -88,9 +88,9 @@ async function checkDensity(records: Record<string, VolumeDocument>) {
   const rows=[];
   for(const [name,record] of Object.entries(records)){
     const shape=record.grid!,values=Float32Array.from(blockFloats(record.field!)),cell=record.cell;
-    const field=engine.field({key:record,data:values,format:"r32float",size:[shape[2],shape[1],shape[0]],volume:true,extrema:"none",version:0,name:"oracle density"});
+    const field=engine.field({key:record,data:values,format:"r32float",size:[shape[2],shape[1],shape[0]],volume:true,version:0,name:"oracle density"});
     const ranges=densityRanges(record);
-    const resident=(key:object,data:Float32Array<ArrayBuffer>,s:readonly number[])=>engine.field({key,data,format:"rg32float",size:[s[2],s[1],s[0]],volume:true,extrema:"none",version:0,name:"oracle ranges"});
+    const resident=(key:object,data:Float32Array<ArrayBuffer>,s:readonly number[])=>engine.field({key,data,format:"rg32float",size:[s[2],s[1],s[0]],volume:true,version:0,name:"oracle ranges"});
     const voxels=resident(ranges.voxelKey,ranges.voxels,shape),bricks=resident(ranges.brickKey,ranges.bricks,ranges.size);
     const frac=new Matrix4().setFromMatrix3(new Matrix3().set(...cell.flat() as [number,number,number,number,number,number,number,number,number]).transpose().invert());
     const bind=engine.bind({},layout,[{binding:0,resource:{buffer:frame}},{binding:1,resource:{buffer:group,size:256}},{binding:2,resource:{buffer:uniform}},

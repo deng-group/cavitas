@@ -5,7 +5,7 @@
 #: live in this package, so a record that names its settings and not its
 #: version cannot be reproduced. ``pyproject.toml`` reads this value, so there
 #: is one place to change it.
-__version__ = "0.3.2"
+__version__ = "0.4.0"
 
 # The root loads nothing until a name is asked for (user, 2026-11-04: "performance and speed is top priority ...
 # launching speed is also very important"), as scipy and scikit-image do (SPEC 1): `import cavitas.cavity.engine`
@@ -184,7 +184,7 @@ __all__ = [
 # module; bound here first, the name stays the function. The module imports nothing of cavitas.
 from .show import show  # noqa: E402
 
-_SUBPACKAGES = {"agent", "cavity", "studio", "guest", "figures", "export", "checks", "settings"}
+_SUBPACKAGES = {"agent", "cavity", "studio", "guest", "figures", "export", "checks", "settings", "shapes", "features"}
 
 
 def __getattr__(name):

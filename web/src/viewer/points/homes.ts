@@ -34,6 +34,7 @@ const sooner = (left: Move, right: Move): number => right.gain - left.gain || le
 /** The sites standing anywhere but the stored cell, and their images, three a site. */
 export function movedHomes(document: SceneDocument, settings: Pick<Settings, "window">): { sites: Uint32Array; images: Int32Array } {
   if (document.guestIndices.length) throw new Error("cavitas: the points path places no guest (it refuses a scene with guests)");
+  if (document.residues) return { sites: new Uint32Array(), images: new Int32Array() };
   const origin = cellOrigin(settings);
   const { inverse } = document.lattice;
   const coordinates = sitesOf(document).coordinates();

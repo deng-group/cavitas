@@ -82,6 +82,25 @@ and danger ink are then derived against that composite to their contrast floors.
 The same variables live on the document so portalled tooltips, popovers and the
 save dialog cannot fall out of the material surrounding them.
 
+### What a host may set
+
+A page that embeds the viewer sets its look with five CSS properties on the
+element. Each token below reads its property first and falls back to the value
+worked out from the background, so a property left out changes nothing, and a
+new background never writes over one that is set (`hostedChrome` in
+`web/src/lib/color.ts`).
+
+| Property | What follows it |
+|---|---|
+| `--cavitas-ink` | Text, icons, filled actions and focus; muted and faint ink are mixed from it |
+| `--cavitas-panel` | The panel, the glass, the opaque surface; raised, ash and sunken are mixed from it |
+| `--cavitas-line` | Every border and divider; the soft one is mixed from it |
+| `--cavitas-font` | The sans; numbers keep the monospace face |
+| `--cavitas-radius` | The panel pane's corner (24px), and the smaller radii in proportion; pills stay pills |
+
+The contrast floors hold for what the viewer works out. A host that sets the ink
+or the panel answers for the two reading against each other.
+
 ## What scene motion may and may not do
 
 **This is a standing rule. Any future motion proposal is checked against it before it is designed**, so that "it would look better" and "it would be a lie" are separated before anyone builds either.
@@ -197,6 +216,18 @@ and a full one. Everything else is the system as it stands — pill buttons, the
 one filled ink action, hairline dividers, `--color-ash` for the place that is
 current, `--color-danger` for the one sentence that says a save failed.
 
+### Reach under a finger
+
+Where the main pointer is a finger (`pointer: coarse`), every control answers
+within 44 × 44 CSS px, and no two reaches meet. Nothing is drawn larger: a button's reach is
+a box over its drawn one, a track is painted on the middle 4px of a box 44px
+tall, and a field's box around it takes the press. Rows that stood closer than
+that are given the height, two buttons of a corner's row stand 8px apart rather
+than 5, and a card's edge is dragged from the inset beside it. It is all in
+`web/src/touch.css`; a new control smaller than 44px gives the difference as its
+margin there. The orientation gizmo and the guest's are each one surface, their arms nearer than a finger can tell apart, and the line between two panes keeps its width. `web/scripts/panel-touch.check.mjs` measures every page of the
+panel, the list, the popovers and the buttons over the scene.
+
 ## Do's and Don'ts
 
 ### Do
@@ -256,7 +287,11 @@ and hiding is what the list is worked with. Framing the camera on a cavity was a
 second one beside it, held back until the row was hovered; it moved the camera
 so little on a cell this size that it read as a dead button, and a control whose
 effect cannot be seen is worse than the room it costs. A radius the whole group
-shares is printed on the group's line and not again on each of its rows. Groups open by
+shares is printed on the group's line and not again on each of its rows. The eye,
+and the tag beside it, say what is on screen: while the markers are off every eye
+is shut and every tag grey. Pressing a shut eye draws the markers with that
+cavity among them, and changing a colour or an opacity on this tab by hand draws
+them too, so no press here is without effect (`web/src/features/cavity/by-hand.ts`). Groups open by
 default, unlike every other fold: their contents are the list the tab was opened
 for.
 
@@ -372,7 +407,7 @@ the two sliders under the legend move either end by hand. Only the ends can be
 trimmed, so turbo's light middle stays on a white scene; the gradient is the one
 to use there. The bar under the scale is the
 legend, with a tick per cavity on show. Every reader of a cavity's colour asks
-`cavityPaint` (`web/src/viewer/cavity-paint.ts`); a new scheme is an entry
+`cavityPaint` (`web/src/features/cavity/paint.ts`); a new scheme is an entry
 there and an option in the fold, and no caller changes.
 
 **Every tag in the list stands on one vertical rail, whatever level it is on.**
@@ -524,7 +559,7 @@ The window is the scene. The panel is a floating pane inset `--panel-inset` (12p
 
 **A verb does not stop being the primary one because its surface was collapsed.** A set is usually shut to get the scene back rather than to stop walking it, so the stepper's two arrows remain on the top-left corner beside its own toggle — one row of controls in the popout button's 36px box and 5px gap, whether the pane is present underneath it or not. The scene's own caption gives way to them, since it is the one thing over the canvas that is part of the picture rather than part of the chrome — a caption with a button sitting on its first three characters is a caption nobody can read. **All four arrow keys step the set while the strip is open or closed**, because the list is read down and stepped across: which pair a hand reaches for depends on which of those two it was just looking at, and up is back for the reason the row above is the one before.
 
-**Playback is another persistent verb in that same top-left row, and it stands second.** A page with more than one frame adds one 36px Play button whether or not it also has a selection — and a set of independent structures is a page with more than one frame, so it gets one too. A set and a sequence are two ways of storing frames, taken from the data rather than asked for, and the reader is meant to know about neither: one index, one playhead, one transport over whichever the page holds. Pressing it changes the glyph in place to Stop — the two glyphs are stacked and cross-faded, because the button does not become a different button when it is pressed — and **the list's two arrows go faint and stop taking presses.** A step taken by hand against a running clock is a press the clock takes back a third of a second later, so the arrows are exactly the control that has nothing to do while it runs; the rail is the scrub instead. **They are disabled, not removed.** A control that leaves takes its neighbours' places with it, and a row that is a different row each time play is pressed tells a bigger lie about the interface than a pair of faded glyphs does: the row is a set of landmarks before it is a set of buttons, and the whole point of one fixed corner row is that a pointer, a finger and keyboard focus keep the same targets. So the row is 200px in every state, the caption starts at the same pixel whether the clock is running or not, and the arrows wear the faint weight every other spent control in this interface wears — the same weight they already take at either end of the list.
+**Playback is another persistent verb in that same top-left row, and it stands second.** A page with more than one frame adds one 36px Play button whether or not it also has a selection — and a set of independent structures is a page with more than one frame, so it gets one too. A set and a sequence are two ways of storing frames, taken from the data rather than asked for, and the reader is meant to know about neither: one index, one playhead, one transport over whichever the page holds. In a set whose members are runs of their own that index is inside the member that is open: a row opens its member, on its first frame, and the rail, the arrows and Play move within it. Pressing it changes the glyph in place to Stop — the two glyphs are stacked and cross-faded, because the button does not become a different button when it is pressed — and **the list's two arrows go faint and stop taking presses.** A step taken by hand against a running clock is a press the clock takes back a third of a second later, so the arrows are exactly the control that has nothing to do while it runs; the rail is the scrub instead. **They are disabled, not removed.** A control that leaves takes its neighbours' places with it, and a row that is a different row each time play is pressed tells a bigger lie about the interface than a pair of faded glyphs does: the row is a set of landmarks before it is a set of buttons, and the whole point of one fixed corner row is that a pointer, a finger and keyboard focus keep the same targets. So the row is 200px in every state, the caption starts at the same pixel whether the clock is running or not, and the arrows wear the faint weight every other spent control in this interface wears — the same weight they already take at either end of the list.
 
 **The playhead is one fixed track down the left edge of the window, and there is no other.** It stands in the column the row's buttons stand in — `--corner-x` from the edge, `--corner-btn` wide, on their own vertical line — and it is there whether the list is open or shut and whether the frames are playing or stopped. One fact, one indicator, one place: a thing that is always true should not be told by something that appears. **It is a cylinder with a thin bar inside it**: the same 36px box the buttons take, the same pill, the same frost and hairline, so it reads as one more control of that row rather than as a rule drawn down the window. The bar keeps a cap of its own at each end of the tube, and the grip sliding along it is the row's own button drawn small — 20px of white with the same hairline and the same lift, narrow enough that the bar is read either side of it rather than covered by it. **The bar it rides is one width and two weights** — a quarter of the column from end to end, dark above the handle for what has been played and faint below it for what is still ahead — so the position can be taken from the ink as well as from the handle and neither needs a number beside it. The part ahead is drawn in segments, one per gap, in the three weights the step track uses — hairline for a given correspondence, dashed for an inferred one, nothing at all for a cut — so a reaction path reads as a line and a filtered gallery reads as a column of gaps, which is the honest picture of each. Both stand on frost and nothing else: no fill and no edge, so over an empty corner of the canvas there is nothing to see, and a structure passing behind the bars is softened rather than covered. **While the frames run the handle travels rather than ticking** — the playback clock writes its position between frames as a custom property, which is why it moves at the rate the frames do without a render per animation frame. Holding it pauses the clock without ending the play session; letting go resumes from the frame chosen. The list's own scrollbar keeps the right edge and says how far down it is scrolled: two facts, an edge each, and neither borrowing the other's ten pixels. This is the one filling indicator in the interface, and it fills because a playhead is measured — unlike a search, which reports nothing until it answers, so no control fills while one runs. What it gives up is stated rather than hidden: a fixed track cannot follow a scrolling list, so the handle stands at its fraction of the whole rather than beside the row it names, and the row that is showing is the one wearing the fill. The handle travels the track less its own height, the way a slider's does, and the bar runs from its centre at one end to its centre at the other, so a handle at either end wears the bar's own end inside it. **Dragging it follows the pointer exactly** — it is not snapped frame by frame under the finger placing it, the scene follows the nearest frame meanwhile, and letting go settles it onto the frame it chose, on the curve a step by hand takes; under a running clock there is no transition at all, because the clock is already writing the position. **And the head does not lead the picture**: a set is one document per frame and the document arrives before the motion into it, so during that interval the scene is still travelling from the member before and the head says so, rather than reaching the last frame while the last frame's own slide has not begun. The rod runs the full height of the edge and the triad stands beside it rather than under it: the triad's rotation rings fill its whole 112px box, so a box beginning at the rod's own left edge would draw them straight through it. It begins where the rod's column ends, at the gap the corner row keeps, and the two feet are level. The rate button opens a single-setting non-modal popover with a typeable `fps` number and the four rates worth a press under it — 0.5, 1, 1.5 and 3, which is where a reaction path and a trajectory are actually read — and nothing else. A groove to hunt a number along was a drag for a value four presses covers; the limits are the field's own ends, and printing `0.5 fps` and `60 fps` under them describes a control instead of setting it. The popover is an opaque card rather than another frosted one — it opens over the list's own glass as often as over the scene, and frost on frost is two pale layers with nothing between them — and its four rates are pills on that card's ground rather than a segmented track, which at four short numbers reads as a grey slab with figures on it. It opens clear of the playhead rather than centred on its button: it comes down across the top of the rod's own column, so the rod's measured right edge is the floor its left edge may not cross. A press anywhere else shuts it, taken on the way down and before the canvas under it can claim the press.
 

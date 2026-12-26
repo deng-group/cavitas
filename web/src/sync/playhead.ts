@@ -1,5 +1,6 @@
 import { usePlayback } from "../state/playback";
 import { beginSeek, endSeek, seekTo } from "../state/seek";
+import { setFrame } from "../state/frame-list";
 import { windowRuntime, type Runtime } from "../state/runtime";
 
 /** The one owner through which a rail, plot or driver moves its scene. */
@@ -20,7 +21,7 @@ function ownFor(runtime: Runtime): PlayheadOwner {
       hold: () => beginSeek(runtime),
       to: (position) => seekTo(position, runtime),
       release: () => endSeek(runtime),
-      step: (frame) => usePlayback.of(runtime).getState().setIndex(frame),
+      step: (frame) => setFrame(frame, runtime),
       play: (playing) => usePlayback.of(runtime).getState().setPlaying(playing),
     };
     own.set(runtime, owner);

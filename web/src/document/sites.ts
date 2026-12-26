@@ -56,8 +56,14 @@ function recordSites(records: readonly SiteDocument[]): Sites {
   };
 }
 
+const point = (column: Floats, site: number): Vec3 => [column[3 * site], column[3 * site + 1], column[3 * site + 2]];
+
+/** The points `x y z` at `3 × site` of `column`, read there: no list of them is made. */
+export function pointsIn(column: Floats, length = column.length / 3): SitePoints {
+  return { length, at: (site) => (site < length ? point(column, site) : undefined), column };
+}
+
 function tableSites(table: SiteTable): Sites {
-  const point = (column: Floats, site: number): Vec3 => [column[3 * site], column[3 * site + 1], column[3 * site + 2]];
   // Built once and shared, as a document of records shares its own points:
   // every caller building its own list was a million points per caller. Built
   // only for a reader that wants a list: the ones a large scene goes through
@@ -69,11 +75,7 @@ function tableSites(table: SiteTable): Sites {
     cartesian: (site) => point(table.cartesian, site),
     fractional: (site) => point(table.fractional, site),
     cartesians: () => (listed ??= Array.from({ length: table.count }, (_, site) => point(table.cartesian, site))),
-    points: () => ({
-      length: table.count,
-      at: (site) => (site < table.count ? point(table.cartesian, site) : undefined),
-      column: table.cartesian,
-    }),
+    points: () => pointsIn(table.cartesian, table.count),
     coordinates: () => table.cartesian,
     symbols: () => Array.from(table.symbolOf, (index) => table.symbols[index]),
   };

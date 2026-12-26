@@ -17,6 +17,8 @@ export interface PeriodicContext {
   low: Vec3[] | Floats;
   high: Vec3[] | Floats;
   units: number[][];
+  /** The bodies of a fetched run that travel a cell or more, a list of sites each (`viewer/travelling.ts`). */
+  travels?: number[][];
   required: { site: number; image: CellIndex }[];
   incoming?: { mapping: number[]; turns: RigidMoveDocument[]; step: StepDocument } | null;
 }
@@ -129,12 +131,14 @@ import type { Settings } from "../settings/schema";
 
 export type { Settings };
 
-/** Per-cavity departures from the shared cavity settings. */
-export interface CavityOverride {
+/** What was set by hand on one named thing of the scene, in place of the shared settings. */
+export interface MarkOverride {
   color?: string;
   opacity?: number;
   hidden?: boolean;
 }
+/** Per-cavity departures from the shared cavity settings, as Python's `cavity_overrides=` names them. */
+export type CavityOverride = MarkOverride;
 
 /** A guest pose as the panel currently has it, in degrees and angstroms. */
 export interface Pose {

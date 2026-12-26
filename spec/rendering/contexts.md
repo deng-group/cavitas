@@ -23,6 +23,15 @@
   (`setHostDensity`), else the device's, at most 2 and 1.5 for a pane under half the screen, lowered where the
   browser's buffer will not hold the canvas (`sizeWithinBuffer`). The page refits and redraws every pane when the
   host's density changes. A pane drawn by WebGPU sizes its canvas from the same ratio (`spec/rendering/webgpu.md`).
+- **Embedded viewers hold at most two contexts a page** (`library/pool.ts`). The first mount of a document draws on a
+  canvas and a context of its own, as a viewer on its own page does, so it draws whatever a lone viewer draws, the
+  points path included (`webgpu.md`). Mounts made while it lives share one other canvas, off the page, and each copies
+  its own rectangle into the canvas of its host. A mount keeps the canvas it opened on: when the first is disposed the
+  others stay where they are, and the next one made takes the free place. The shared canvas goes with its last mount.
+  An embedded split keeps the one context every split has.
+- **An embedded viewer keeps its context out of sight**: `ready` resolves and a picture is given for one below the
+  fold. One the browser takes away is asked for again as any other is.
+- **A closed viewer never asks for its context back**: the browser reports the loss only after the viewer has gone.
 - **Served and notebook pages take one path.** Every pane runs in the split's
   own document, so it attaches to the page's `SharedCanvas` (keyed by the
   pane's `Runtime`) and hands it its own objects; nothing is copied or sent.
@@ -31,8 +40,9 @@
   origin does not make a context: the top window holds one canvas and one context (a plain record on `window.top`,
   never a frame's closures, so it outlives any frame), and each frame keeps its own three.js `WebGLRenderer` bound to
   it. The context handed to three is a wrapper: a call made while another frame last used the context first runs
-  `renderer.resetState()` (every renderer caches the GL state it believes is set), and every GL object the frame
-  creates is tracked so `pagehide` (or the page canvas's disposal) deletes them. The frame's `SharedCanvas` draws each
+  `renderer.resetState()` (every renderer caches the GL state it believes is set). Setting a render target makes
+  that claim before the target is noted, so a picture drawn after another frame's lands in its target. Every GL object
+  the frame creates is tracked so `pagehide` (or the page canvas's disposal) deletes them. The frame's `SharedCanvas` draws each
   pane into the corner of the shared buffer, as it does into its own, and copies that pane's rectangle into the
   frame's own canvas in the same task; a 2D canvas keeps what it was given, so the shared buffer need not. The
   buffer grows to the largest frame, shrinks back once it holds more than twice the pixels the largest frame needs (a
@@ -42,10 +52,14 @@
   once is asked for once (250 ms later, by the first frame to see it) and every frame's restored handlers then draw
   again. A page opened on its own, a frame of another origin (a notebook's sandbox) and a split in one document keep
   today's behaviour: their own context.
+  Every mount in such a frame shares the frame's canvas and none has one of its own; the frames' one context is beside
+  the two the page's own mounts may hold.
 - Refinement and exact pictures (`Renderer.snapshot`, a promise) are the page's
-  for every pane. Anything that reads a pane's picture goes through
+  for every pane. A pane's picture larger than its rectangle is drawn by the page's renderer into a target of its own,
+  tile by tile (`Renderer.tiledPicture`, `spec/figure/picture.md`): neither the page's canvas nor the pane's element
+  changes size. Anything that reads a pane's picture goes through
   `Viewer.pngURI`, which draws into a target of its own.
-- **A viewer with a context of its own holds it only while it is on screen**
+- **A viewer with a context of its own holds it only while it is on screen**, unless a page embeds it
   (`viewer/gl/visibility.ts`). Out of sight for 3 s, or opened out of sight, it
   gives the context back and leaves its last picture as the canvas background
   until it is back and has drawn. A context that comes back while the viewer is
@@ -86,6 +100,10 @@
 
 ## Checks
 
+- `web/scripts/embed-picture.check.mjs`: one, two and three mounts hold one, two and two contexts, through disposing
+  the first while others live and mounting again, and none once all are gone; mounts in same-origin frames share the
+  page's one; the first mount takes the points path and a later one is refused it by name; and every embedded picture's
+  size (`spec/figure/picture.md`). `web/scripts/library-pool.test.ts` holds the same rule without a browser.
 - `web/scripts/frames.test.mjs`: sixty exported views in sixty same-origin frames of one page: every viewer draws, one
   context in all and none lost, every frame holds the shared context, frames that go leave it, no page errors.
   `CAVITAS_FRAMES` sets the count, `CAVITAS_BACKEND` the backend.

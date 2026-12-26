@@ -7,7 +7,7 @@ import { groundOf, inkRuns, layoutLines, measureLabel, measureRuns, paintLeader 
 import { calloutsDue, placeCallouts, type CalloutMemory, type LiveCallout } from "./live-callouts";
 import type { Point } from "./label-geometry";
 import { planAtomText } from "./atom-text";
-import { planCavityText, type CavitySpot } from "./cavity-text";
+import { planMarkText, type MarkWords } from "./mark-text";
 import { shapeLabels } from "./placed-shapes";
 import { drawnBalls, sceneLens, targetOf, textWidth, together } from "./mark-scene";
 import type { Viewer } from "./gl/viewer";
@@ -17,7 +17,7 @@ import type { Viewer } from "./gl/viewer";
  * `cavity_text`, from the same scene fields and in the same look a picture inks them in.
  *
  * Each stands centred on its object's anchor -- a label on the middle of its atoms, a shape's on its centre (a line's
- * on its middle), an atom's on the atom, a cavity's on its marker -- facing the screen at its own type size in CSS
+ * on its middle), an atom's on the atom, a mark's on the mark -- facing the screen at its own type size in CSS
  * pixels, and follows its anchor as the camera turns, zooms and pans and as frames play. There is no search for an
  * empty place and no leader for these: that is the picture's (`labels.ts`). A callout (`callout=True`) is the one that
  * searches live: it stands out on its leader where the picture's planner puts it, kept steady from draw to draw
@@ -27,7 +27,8 @@ import type { Viewer } from "./gl/viewer";
 
 /** One text over the live canvas: its box in CSS pixels of the canvas, and how it is inked. */
 export interface ShownText {
-  kind: "label" | "shape" | "atom" | "cavity" | "callout";
+  /** `label`, `shape`, `atom`, `callout`, or what the layer it names calls its marks. */
+  kind: string;
   text: string;
   runs: LabelRun[];
   /** Its anchor on screen, CSS pixels. */
@@ -52,8 +53,8 @@ export interface LiveTextScene {
   settings: Settings;
   groups: readonly DrawnGroup[];
   positions: SitePoints;
-  /** Every cavity marker drawn, in the scene's own frame (`cavitySpots`). */
-  cavities: readonly { label: string; center: Vec3; radius: number; own: boolean }[];
+  /** The words on the scene layers' marks, and where those stand in the scene's own frame (`mark-text.ts`). */
+  onMarks: readonly MarkWords[];
   /** What the canvas remembers of its callouts between draws, and the page's clock now in ms; without them no callout is drawn. */
   callouts?: CalloutMemory;
   now?: number;
@@ -65,7 +66,7 @@ export function carriesText(document: SceneDocument): boolean {
 }
 
 /** Every text the live canvas shows for the camera as it stands. */
-export function planShownText({ viewer, document, settings, groups, positions, cavities, callouts, now = 0 }: LiveTextScene): ShownText[] {
+export function planShownText({ viewer, document, settings, groups, positions, onMarks, callouts, now = 0 }: LiveTextScene): ShownText[] {
   if (!carriesText(document)) return [];
   const { inCamera, behind, lens } = sceneLens(viewer);
   const face = getComputedStyle(window.document.body).fontFamily || "sans-serif";
@@ -124,17 +125,10 @@ export function planShownText({ viewer, document, settings, groups, positions, c
   if (document.atomText?.length) {
     printed("atom", planAtomText({ specs: document.atomText, home, lens, widthOf, symbols: new Map() }).texts);
   }
-  if (document.cavityText?.length) {
-    const spots: CavitySpot[] = [];
-    for (const { center, ...spot } of cavities) {
-      const at = inCamera(center);
-      if (!behind(at)) spots.push({ ...spot, at });
-    }
-    printed("cavity", planCavityText({ specs: document.cavityText, spots, lens, widthOf, marks: [] }).texts);
-  }
+  for (const text of planMarkText({ words: onMarks, lens, widthOf, marks: [], inCamera, behind }).texts) printed(text.kind, [text]);
   if (callouts && calloutSpecs.length) {
     const live: LiveCallout[] = [];
-    for (const { key, spec } of calloutSpecs) live.push({ key, spec, own: targetOf(spec, { home, copies, inCamera, behind, cavities }) });
+    for (const { key, spec } of calloutSpecs) live.push({ key, spec, own: targetOf(spec, { home, copies, inCamera, behind, spots: onMarks.flatMap(({ spots }) => spots) }) });
     const placed = placeCallouts(callouts, now, {
       callouts: live, balls, rods, lens, taken: shown.map((text) => text.box), measure: (spec) => measureLabel(spec, face, ruler),
     });

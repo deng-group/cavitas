@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Matrix4, OrthographicCamera, PerspectiveCamera, ShaderMaterial, Vector3 } from "three";
-import { effectsBudgetOf, effectsWords, isSceneContour, lensOf, ringReach, screenEffectsOf, DEFAULT_EFFECTS_BUDGET, RING_MAX_PIXELS }
+import { AO_BLOCK, AO_MAX_PIXELS, effectsBudgetOf, effectsReach, effectsWords, isSceneContour, lensOf, ringReach, screenEffectsOf, DEFAULT_EFFECTS_BUDGET, RING_MAX_PIXELS }
   from "../src/viewer/gpu/screen-effects-view";
 import type { Item } from "../src/viewer/gpu/drawer-context";
 
@@ -34,6 +34,18 @@ it("searches the contour's width in whole pixels, from one to the cap", () => {
   expect(ringReach(0.04, { near: 1, perspective: false, onePixel: 0.1 })).toBe(1);
   expect(ringReach(0.04, { near: 1, perspective: false, onePixel: 0.016 })).toBe(3);
   expect(ringReach(0.04, { near: 0.01, perspective: true, onePixel: 0.002 })).toBe(RING_MAX_PIXELS);
+  expect(ringReach(0.04, { near: 1, perspective: false, onePixel: 0.001 }, 4)).toBe(10);
+});
+
+it("says how far round a tile the stage reads, which grows with the contour and not with the occlusion", () => {
+  const camera = new OrthographicCamera(-1, 1, 0.75, -0.75, 0.5, 200);
+  camera.updateProjectionMatrix();
+  const fog = { near: 2, far: 40, level: 1, colour: [1, 1, 1] }, outline = { ink: [0, 0, 0], width: 0.04 };
+  const view = { projection: camera.projectionMatrix, width: 3200, height: 2400, cssHeight: 600, background: [1, 1, 1, 1] as const };
+  expect(effectsReach(view)).toBe(0);
+  expect(effectsReach({ ...view, effects: { outline, fog } })).toBe(11);
+  expect(effectsReach({ ...view, progressive: true, effects: { outline, fog } })).toBe(RING_MAX_PIXELS + 1);
+  expect(effectsReach({ ...view, effects: { ambientOcclusion: true, fog } })).toBe(AO_MAX_PIXELS + AO_BLOCK + 3);
 });
 
 it("hands the opaque scene contour to the stage and keeps every other edge as meshes", () => {

@@ -3,7 +3,8 @@
  * playhead left, playing waits while the frames ahead are missing and says so, the budget once full keeps
  * fetching ahead, and the rail's buffered band is the frames held exact.
  *
- * Usage: node scripts/stream-buffer.test.mjs <url> <expected.json>
+ * Usage: node scripts/stream-buffer.test.mjs   (its Python test builds the page and starts this again), or
+ *   node scripts/stream-buffer.test.mjs <url> <expected.json>
  *
  * `url` is a served page of a streamed run of tens of thousands of sites, played at 30 frames a second, and
  * `expected.json` says `{ "sites": N, "span": frames a chunk spans, "budget": bytes }`; the page's bound is
@@ -13,6 +14,9 @@
  */
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_streams.py", "test_a_streamed_run_buffers_ahead");
 
 const [url, expectedPath] = process.argv.slice(2);
 const { sites, span, budget } = JSON.parse(readFileSync(expectedPath, "utf8"));

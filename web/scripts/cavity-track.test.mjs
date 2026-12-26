@@ -15,6 +15,7 @@ import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
+import { searchSession } from "./search-session.mjs";
 
 const HERE = import.meta.dirname;
 const PAGE = resolve(HERE, "../../band.html");
@@ -67,20 +68,20 @@ await context.addInitScript(() => {
 let tracked = 0;
 let releaseTrack;
 const trackHeld = new Promise((resolve) => (releaseTrack = resolve));
+const session = searchSession(async (asked) => {
+  const document = structuredClone(answer.document);
+  if (asked.track) {
+    tracked += 1;
+    await trackHeld;
+    document.frames.cavityTrack = trackFor(document);
+  }
+  return { ok: true, document };
+});
 await context.route(`${ORIGIN}/**`, async (route) => {
   const request = route.request();
   const path = new URL(request.url()).pathname;
   if (path === "/") return route.fulfill({ contentType: "text/html", body: readFileSync(PAGE, "utf8") });
-  if (path === "/search") {
-    const asked = JSON.parse(request.postData() || "{}");
-    const document = structuredClone(answer.document);
-    if (asked.track) {
-      tracked += 1;
-      await trackHeld;
-      document.frames.cavityTrack = trackFor(document);
-    }
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, document, seconds: 0 }) });
-  }
+  if (path === "/compute") return route.fulfill({ json: await session(request.postDataJSON()) });
   if (path === "/pull") return route.fulfill({ contentType: "application/json", body: '{"pull":0}' });
   return route.fulfill({ contentType: "application/json", body: "{}" });
 });

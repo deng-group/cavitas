@@ -67,6 +67,8 @@
 
 ## Behaviour
 
+- **A file that holds a run opens as the run**, by its path alone, in Python, the shell and a feature's `dev`: every frame, in
+  order, each in its own cell where the cells differ. `kind="structure"` opens one frame. (`tests/test_open_run.py`)
 - **The playback curve is evaluated on the card** from four bound frames
   (the `weights` uniform). A data frame costs one upload of `sites × 4 × 4`
   bytes and a draw. **It is drawn on every display frame, however late the
@@ -249,6 +251,10 @@
   the wait, and a drag draws previews at once, as before. A playhead that was
   put on a preview by hand and then played waits on that frame until it is
   exact. *(decided 2026-10-21, for the demand above)*
+- **It waits for its layers the same way** (`state/layer-wait.ts`): a layer read a frame at a time (`../engine/layers.md`)
+  holds the playhead before a frame it has not got, and once held until the few read ahead have come too. The spinner says
+  so once such a wait has lasted 300 ms. In a run whose cell changes the layers stand on the frame whose scene is drawn, not
+  on the one the list has moved on to.
 - **The timing contract.** The clock still advances at the rate asked and
   drops frames rather than slowing when the renderer is late, but a fetched
   sequence moves on at most a data frame a present (above); the one thing it
@@ -331,7 +337,7 @@ atom, guest and framework alike, moves with it.
   [doi:10.1021/ac034173t](https://doi.org/10.1021/ac034173t)) of each lattice component, with
   lambda = (damping / 2 pi)^4, so a change of the cell faster than the damping, in frames, goes and a slower one stays.
   A cell that grows or shrinks is followed; a steady drift is kept exactly. The cell is not pinned to any one frame's.
-- Where: `rust/cavitas-desktop/src/smooth_frames.rs` (`fitted_cells`, `in_cell`); the app asks `seek_file` for a frame
+- Where: `rust/cavitas-scene/src/smooth_frames.rs` (`fitted_cells`, `in_cell`); the app asks `seek_file` for a frame
   with its damping (`web/src/lib/cell-damping.ts`), and the frame a run opens on is asked for again, so the loop back
   to it does not jump. A frame's box, periodic context and cavity spheres are in the fitted cell too.
 - **Structure › Motion**, last in the tab and shown only while a series of frames is drawn (a trajectory or an

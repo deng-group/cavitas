@@ -38,7 +38,6 @@ export interface Placement {
   readonly frames: boolean;
   /** Its frames are streamed and composed in a worker, packed at eight bytes a site (`FrameStream.offThread`). */
   readonly packed: boolean;
-  readonly atomChannels?: boolean;
 }
 
 /** The reasons the last scene past the threshold was refused, empty where it was drawn as points, null under it. */
@@ -52,7 +51,6 @@ export const pointsReport = (): { pointsFrom: number; pointsRefused: string[] | 
 /** Every reason the points path cannot draw this scene, by name; empty where it can. Asked only past the threshold. */
 export function pointsRefusals(document: SceneDocument, settings: Settings, placement: Placement): string[] {
   const reasons: string[] = [];
-  if (placement.atomChannels) reasons.push("active atom channels");
   if (placement.refusal) reasons.push(placement.refusal);
   // A run plays through the points path when its frames come packed from the composer's worker (`points/frames.ts`).
   const played = placement.frames || Boolean(document.frames);

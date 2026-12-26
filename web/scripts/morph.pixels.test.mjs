@@ -7,19 +7,23 @@
  * is its atom centre, which is the property the whole fast tier rests on, and
  * it is a property of a library this project does not own.
  *
- * Usage: node scripts/morph.pixels.test.mjs <page.html> <out-directory>
+ * Usage: node scripts/morph.pixels.test.mjs [page.html]
  */
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
-import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { pythonPage } from "./python-pages.mjs";
 
-const [page, outDir] = process.argv.slice(2);
-if (!page || !outDir) {
-  console.error("usage: node scripts/morph.pixels.test.mjs <page.html> <out-directory>");
-  process.exit(2);
-}
-mkdirSync(resolve(outDir), { recursive: true });
+const page = process.argv[2] ?? pythonPage("morph", `
+base = Structure.from_file("tests/data/Al_0co2_empty.cif")
+frames = []
+for index in range(5):
+    frame = base.copy()
+    frame.translate_sites(range(len(frame)), [0, 0, 0.15 * index], frac_coords=False)
+    frames.append(frame)
+view = cavitas.View(frames, transition="morph", transition_duration=900, chrome_on_hover=False)
+(out / "page.html").write_text(view.page_html())
+`);
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
 const tab = await (await browser.newContext({ viewport: { width: 900, height: 620 } })).newPage();
@@ -48,26 +52,17 @@ const at = async (from, to, phase) => {
   return { drawn, pixels: await shot() };
 };
 /**
- * Put the playhead on a frame and wait for the picture to stop moving.
- *
- * A step taken by hand is a morph, and this page asks for a long one so the
- * fold below has something to name. Waiting a fixed quarter second used to be
- * enough because the morph could not run at all: the fast tier had no cached
- * buffers to blend and refused, so every step landed outright. It runs now, so
- * a fixed wait would compare a frame against the middle of the transition into
- * it. Two identical screenshots in a row is the settled picture, whatever the
- * duration is set to.
+ * Put the playhead on a frame and wait for the picture to stop moving: a step
+ * taken by hand is a morph, and this page asks for a long one so the fold below
+ * has something to name.
  */
 const frame = async (index) => {
-  await tab.evaluate((i) => window.cavitas.setFrame(i), index);
-  let last = "";
-  for (let tries = 0; tries < 40; tries += 1) {
-    await tab.waitForTimeout(120);
-    const now = await shot();
-    if (now === last) return now;
-    last = now;
-  }
-  return last;
+  await tab.evaluate(async (i) => {
+    window.cavitas.setFrame(i);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await window.cavitas.settled();
+  }, index);
+  return shot();
 };
 
 check("the page carries a sequence", (await tab.evaluate(() => window.cavitas.frames)) > 2);

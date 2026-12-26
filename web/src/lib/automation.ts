@@ -1,13 +1,19 @@
 import type { CameraFrame } from "../viewer/frame";
 import { onlyRuntime, type Runtime } from "../state/runtime";
 import { startNow } from "./wake";
+import { pageFeaturesStarted } from "../feature/installed";
+import { contributedNamed, propertyRefusal, useContributed, writeContributed, type ContributedSetting } from "../feature/settings";
+import { SettingsSchema } from "../settings/schema";
 import { playheadOf } from "../sync/playhead";
 import { currentPlayback, drawBetween } from "../viewer/playback";
 import { usePlayback, sceneFrames, frameArrival } from "../state/playback";
 import { poseContact } from "./contacts";
 import { useSelection, selectionOf } from "../state/selection";
 import { PANEL_PLACES, useScene, type PanelPlace } from "../state/store";
+import { placeOf, useFeatures } from "../feature/registry";
+import { useLayerList } from "../state/layers";
 import { currentViewerHandle } from "../viewer/handle";
+import { useCamera } from "../state/camera";
 import { EMPTY_PLAN, type MarkPlan } from "../viewer/mark-scene";
 import { marksTaken, printTimeline, timelineRow, whenComplete, type TimelineRow } from "./timeline";
 import { inPane } from "../shell/protocol";
@@ -25,6 +31,7 @@ import type { Timing } from "../viewer/gpu/drawer";
 import type { FillReport } from "../state/stream-fill";
 import type { TargetItem } from "../viewer/covering";
 import type { CoveringOptions } from "../viewer/covering-live";
+import { hitAt, type Hit } from "../viewer/hit";
 
 /** What a capture may override; everything else is the Image fold's setting. */
 export interface CaptureOptions {
@@ -42,6 +49,9 @@ export interface CaptureOptions {
   /** `"all"`, `"scene"` (no axis display) or `"axes"` (the axis display alone); see `ScreenshotOptions.part`. */
   part?: "all" | "scene" | "axes";
 }
+
+/** The viewer's settings by name, and those of features. */
+export type SettingsPatch = Partial<Settings> & Record<string, unknown>;
 
 /**
  * The handle an outside driver works this page through.
@@ -81,16 +91,17 @@ export interface Automation {
    * Show or hide the settings panel, and, given a place, put it there as a tap on its tile would: `setPanel(true,
    * "properties")`. A place is one of `PANEL_PLACES` (`state/store.ts`): "home", a tile ("cavities", "structure",
    * "selection", "summary", "properties", "scene", "export", "settings") or a page under Settings ("preferences",
-   * "interaction", "cache", "cloud", "widgets"). Any other place is refused with an error naming them.
+   * "interaction", "cache", "cloud", "features", "widgets"), "layers" where a layer is drawn, or "feature:" and a running feature's
+   * id. Any other place is refused with an error naming them.
    */
   setPanel(open: boolean, place?: PanelPlace): void;
   /** The panel's settings as they stand. */
   settings(): Settings;
-  /** Move settings the way the panel's own controls do, so they travel as a hand's would. */
-  setSettings(patch: Partial<Settings>): void;
+  /** Move settings the way the panel's own controls do, so they travel as a hand's would. One of a feature is named `<id>.<name>`, or by its Python keyword. A name there is none of moves nothing and is refused. */
+  setSettings(patch: SettingsPatch): void;
   /** The camera as the Scene app's fields read it: angles in degrees, offset in ångström, zoom against the opening framing. */
   camera(): CameraFrame | null;
-  /** Move the camera as those fields do; a linked split moves its other panes with it. Partial: what is left out stays. */
+  /** Move the camera as those fields do; a linked split moves its other panes with it. Partial: what is left out stays. Asked before the scene is framed, it is where the scene opens. */
   setCamera(camera: Partial<CameraFrame>): void;
   /** Show or hide the list of members. */
   setList(open: boolean): void;
@@ -135,9 +146,9 @@ export interface Automation {
   capture(options?: CaptureOptions): Promise<string>;
   /**
    * Resolves once the picture has stopped changing: the scene built and
-   * framed, its programs compiled, the last draw at full detail and of a
-   * fetched frame's own coordinates rather than its preview, and no draw
-   * for `QUIET_FRAMES` frames and `QUIET_MS`. A driver waits on this before a
+   * framed, its programs compiled, the last draw at full detail, of a
+   * fetched frame's own coordinates rather than its preview and with its density
+   * marched whole, and no draw for `QUIET_FRAMES` frames and `QUIET_MS`. A driver waits on this before a
    * capture instead of sleeping for as long as the slowest scene might take.
    * A picture that never rests (playback, spin) resolves after `SETTLE_LATEST_MS`.
    */
@@ -149,7 +160,8 @@ export interface Automation {
    * false), whose opening framing is the picture's own. A still draws exactly,
    * whatever the live drawing has reached, so it need not wait for the picture
    * to stop changing. A page that opened with its panel is framed again when the
-   * panel goes, and waits on `settled()` instead.
+   * panel goes, and waits on `settled()` instead. The page's features have started by then, or failed to;
+   * one still at work after ten seconds is not waited for.
    */
   ready(): Promise<void>;
   opening(): Record<string, number>;
@@ -193,6 +205,8 @@ export interface Automation {
    * is built.
    */
   points(): readonly [number, number, number][];
+  /** The atom or the layer's piece drawn at a point of the canvas, in CSS pixels from its top left (`viewer/hit.ts`); null over neither. */
+  hit(x: number, y: number): Promise<Hit | null>;
   /** Molecules of a part with `edge_copies="one"` drawn with no whole copy, whose every piece therefore keeps the edge. */
   outlineFragments(): { part: string; sites: number[] }[];
   /**
@@ -371,15 +385,31 @@ export function automationFor(runtime: Runtime): Automation {
     setPanel: (open, place) => {
       const scene = useScene.of(runtime).getState();
       if (place !== undefined) {
-        if (!PANEL_PLACES.includes(place)) throw new Error(`setPanel: ${JSON.stringify(place)} is not a place of the panel; use one of ${PANEL_PLACES.join(", ")}`);
+        const places = [...PANEL_PLACES, ...useFeatures.of(runtime).getState().features.filter(({ tile }) => !tile).map(placeOf), ...(useLayerList.of(runtime).getState().layers.length ? ["layers" as const] : [])];
+        if (!places.includes(place)) throw new Error(`setPanel: ${JSON.stringify(place)} is not a place of the panel; use one of ${places.join(", ")}`);
         scene.setTab(place);
       }
       scene.patch({ panelOpen: open });
     },
     settings: () => useScene.of(runtime).getState().settings,
-    setSettings: (patch) => useScene.of(runtime).getState().patch(patch),
+    setSettings: (patch) => {
+      const own: Record<string, unknown> = {}, contributed: [ContributedSetting, unknown][] = [];
+      for (const [name, value] of Object.entries(patch)) {
+        const setting = name in SettingsSchema.shape ? null : contributedNamed(runtime, name);
+        if (setting === undefined) {
+          const features = [...useContributed.of(runtime).getState().settings.values()].map(({ python }) => python);
+          throw new Error(`setSettings: there is no setting ${JSON.stringify(name)}; settings() has the viewer's${features.length ? `, and the features' are ${features.join(", ")}` : ""}`);
+        }
+        const refused = setting && propertyRefusal(setting.property, value);
+        if (refused) throw new Error(`setSettings: ${name} takes ${refused}, not ${JSON.stringify(value)}`);
+        if (setting) contributed.push([setting, value]);
+        else own[name] = value;
+      }
+      useScene.of(runtime).getState().patch(own);
+      for (const [{ key }, value] of contributed) writeContributed(runtime, key, value);
+    },
     camera: () => currentViewerHandle(runtime)?.camera() ?? null,
-    setCamera: (camera) => currentViewerHandle(runtime)?.setCamera(camera),
+    setCamera: (camera) => (currentViewerHandle(runtime)?.setCamera ?? useCamera.of(runtime).getState().ask)(camera),
     setList: (open) => useSelection.of(runtime).getState().setOpen(open),
     setBoxPage: (open) => (open ? useScene.of(runtime).getState().openBox() : useScene.of(runtime).getState().leaveBox()),
     setCutPage: (open) => (open ? useScene.of(runtime).getState().openCut() : useScene.of(runtime).getState().leaveCut()),
@@ -426,6 +456,7 @@ export function automationFor(runtime: Runtime): Automation {
       while (!live()) await frame();
       await currentViewerHandle(runtime)!.viewer.compiled();
       await window.document.fonts?.ready;
+      await pageFeaturesStarted();
     },
     renderer: () => currentViewerHandle(runtime)?.viewer ?? null,
     primitives: chosenPrimitives,
@@ -436,6 +467,7 @@ export function automationFor(runtime: Runtime): Automation {
     webGpuBytes,
     testDevice,
     points: () => (currentViewerHandle(runtime)?.drawnPoints() ?? []) as [number, number, number][],
+    hit: (x, y) => hitAt(runtime, x, y),
     outlineFragments: () => currentViewerHandle(runtime)?.outlineFragments() ?? [],
     cellBox: () => {
       const handle = currentViewerHandle(runtime);
@@ -463,20 +495,20 @@ export function automationFor(runtime: Runtime): Automation {
     },
     cavityText: (which = "live") => {
       const plan = markPlanOf(runtime, which);
-      const beside = plan.cavityLabels.map(({ spec, box, leader, place, crowded }) => ({
-        label: spec.cavity!.label,
+      const beside = plan.markLabels.map(({ spec, box, leader, place, crowded }) => ({
+        label: spec.mark!.label,
         text: spec.text,
         at: [box.left + box.width / 2, box.top + box.height / 2],
         size: spec.size,
         color: spec.color,
-        copy: spec.cavity!.copy,
+        copy: spec.mark!.copy,
         box,
         leader,
         place,
         crowded,
       }));
-      const centred = plan.cavityText.map(({ runs: _runs, nudged, ...mark }) => ({ ...mark, place: nudged ? "nudged" : "centre" }));
-      return { texts: [...centred, ...beside], omitted: plan.cavitiesUnprinted };
+      const centred = plan.markText.map(({ runs: _runs, nudged, ...mark }) => ({ ...mark, place: nudged ? "nudged" : "centre" }));
+      return { texts: [...centred, ...beside], omitted: plan.marksUnprinted };
     },
     shownText: () => (currentViewerHandle(runtime)?.shownText() ?? []).map(({ runs: _runs, ...text }) => text),
     covering: (target, options) => {

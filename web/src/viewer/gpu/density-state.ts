@@ -2,10 +2,11 @@ import type { DensityDrawing } from "../gl/density-adapter";
 import type { Texture } from "three";
 import { drawnSize, type DrawerContext, type FrameView, type Item } from "./drawer-context";
 
-/** Exact dependencies of a retained density overlay. Unknown/moving GPU-only inputs disable reuse. */
-export function densityState(ctx: DrawerContext, items: readonly Item[], view: FrameView): unknown[] | null {
+/** Exact dependencies of a retained density overlay. Unknown/moving GPU-only inputs disable reuse. With `seen` false, of what is drawn alone, wherever it is seen from. */
+export function densityState(ctx: DrawerContext, items: readonly Item[], view: FrameView, seen = true): unknown[] | null {
   if (items.some(item => item.points)) return null;
-  const state: unknown[] = [view.finestFields, ...drawnSize(view), view.width, view.height, view.tile?.left, view.tile?.top, nearOnly(view), ...view.projection.elements];
+  const state: unknown[] = seen ? [view.finestFields, ...drawnSize(view), view.width, view.height, view.tile?.left, view.tile?.top, nearOnly(view), ...view.projection.elements] : [];
+  const placed = (item: Item) => (seen ? item.modelView.elements : []);
   const value = (v: unknown): boolean => {
     if (v === null || v === undefined || typeof v !== "object") { state.push(v); return true; }
     if ((v as Texture).isTexture) {
@@ -25,7 +26,7 @@ export function densityState(ctx: DrawerContext, items: readonly Item[], view: F
   for (const item of items) {
     if (item.kind === "density") {
       const drawing = item.material.userData.density as DensityDrawing;
-      state.push(item.material.userData.finestFields, drawing, drawing.mode, drawing.style.color, drawing.style.opacity, ...item.modelView.elements, ...drawing.place.origin);
+      state.push(item.material.userData.finestFields, drawing, drawing.mode, drawing.style.color, drawing.style.opacity, ...placed(item), ...drawing.place.origin);
       if (drawing.generic) state.push(drawing.place.record, drawing.generic.labels.key, drawing.generic.palette.key,
         drawing.generic.secondary.key, drawing.generic.labelsTo.key, drawing.generic.paletteTo.key, drawing.generic.mix, drawing.generic.level);
       for (const cell of drawing.place.cells) state.push(...cell.offset, cell.opacity);
@@ -35,7 +36,7 @@ export function densityState(ctx: DrawerContext, items: readonly Item[], view: F
     // Density is an overlay; other translucent objects never determine its opaque clipping.
     const m = item.material;
     if (m.transparent || !m.depthWrite || !m.depthTest || !m.colorWrite) continue;
-    state.push(m, m.version, item.kind, item.count, item.partsWriter, ...item.modelView.elements,
+    state.push(m, m.version, item.kind, item.count, item.partsWriter, ...placed(item),
       m.depthFunc, m.side, m.stencilWrite, m.stencilRef, m.stencilFunc, m.stencilFuncMask, m.stencilWriteMask,
       m.stencilFail, m.stencilZFail, m.stencilZPass);
     for (const [name, uniform] of Object.entries(m.uniforms)) {

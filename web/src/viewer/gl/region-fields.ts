@@ -25,7 +25,7 @@ const SLICE_MS = 6;
 /**
  * The most grid points a frame's field is drawn from. A larger grid is coarsened by a whole factor along every axis
  * first, each coarse cell taking the label most of its fine cells carry (empty counting as a label), so a large
- * structure's regions cost the page and the card a bounded amount whatever its grid (`spec/rendering/cavities.md`).
+ * structure's regions cost the page and the card a bounded amount whatever its grid (`spec/rendering/marks.md`).
  */
 export const FIELD_POINTS = 1_000_000;
 /**
@@ -92,7 +92,7 @@ export function fieldShape(grid: RegionGridDocument): [number, number, number] {
  * 5, a needle 2. A region under `SMALL_REGION` cells is left whole.
  */
 export const SPIKE_NEIGHBOURS = 8;
-/** A region of fewer cells than this is left whole, so a cavity barely wider than the probe still shows. */
+/** A region of fewer cells than this is left whole, so a mark barely wider than the probe still shows. */
 const SMALL_REGION = 27;
 
 /**

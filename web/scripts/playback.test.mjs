@@ -8,19 +8,24 @@
  * picture is the slow tier's picture — which is asserted by a pixel diff
  * rather than assumed from the argument that it must be.
  *
- * Usage: node scripts/playback.test.mjs <page.html> <out-directory>
+ * Usage: node scripts/playback.test.mjs [page.html] [out-directory]
  */
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { ownFolder, pythonPage } from "./python-pages.mjs";
 
-const [page, outDir] = process.argv.slice(2);
-if (!page || !outDir) {
-  console.error("usage: node scripts/playback.test.mjs <page.html> <out-directory>");
-  process.exit(2);
-}
-const out = resolve(outDir);
+const page = process.argv[2] ?? pythonPage("playback", `
+base = Structure.from_file("tests/data/Al_0co2_empty.cif")
+frames = []
+for index in range(5):
+    frame = base.copy()
+    frame.translate_sites(range(len(frame)), [0, 0, 0.15 * index], frac_coords=False)
+    frames.append(frame)
+(out / "page.html").write_text(cavitas.View(frames, fps=6, chrome_on_hover=False).page_html())
+`);
+const out = resolve(process.argv[3] ?? ownFolder("playback-shots"));
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
@@ -72,6 +77,11 @@ const goToFrame = async (frame) => {
   await tab.evaluate((index) => window.cavitas.setFrame(index), frame - 1);
   await tab.waitForTimeout(120);
 };
+/** The scene once the step onto it has ended, however long this machine takes to draw one. */
+const settled = async () => {
+  await tab.evaluate(() => window.cavitas.settled());
+  return shot();
+};
 check(
   "the rail reads the whole sequence",
   (await rail.getAttribute("aria-valuemax")) === String(carried.count),
@@ -81,7 +91,7 @@ check(
 /**
  * One PNG of the scene alone, for comparing two frames.
  *
- * Clipped to the window between the playhead and the panel rather than taken
+ * Clipped to the window between the list and the panel rather than taken
  * of the canvas element: both of those are DOM overlays laid on the canvas, so
  * a capture of the canvas takes them with it, and the panel's focus rings or
  * the playhead's own half-covered pixel then read as a pixel difference that
@@ -89,7 +99,7 @@ check(
  * way, but the frame field is in the panel and the keypress that closes it
  * would go into that field.
  */
-const SCENE = { x: 60, y: 0, width: 940, height: 800 };
+const SCENE = { x: 350, y: 0, width: 590, height: 800 };
 const shot = async () => (await tab.screenshot({ clip: SCENE })).toString("base64");
 
 // Stepping the index has to change the picture. Drawn atoms that did not move
@@ -110,14 +120,12 @@ await tab.screenshot({ path: join(out, "02-last-frame.png") });
 // word for word, so that is what it says: the picture of frame one is the same
 // whether it was reached directly or by going away and coming back.
 await goToFrame(1);
-await tab.waitForTimeout(1800);
-const reached = await shot();
+const reached = await settled();
 
 await goToFrame(Math.min(2, carried.count));
-await tab.waitForTimeout(1800);
+await settled();
 await goToFrame(1);
-await tab.waitForTimeout(1800);
-const returned = await shot();
+const returned = await settled();
 check("a frame drawn after a seek is the frame drawn in sequence", reached === returned);
 
 // Playback belongs to the persistent top-left control row, so it remains
@@ -240,6 +248,7 @@ const marked = await tab.evaluate(() => (window.__CAVITAS_SCENE__.cavities ?? []
 // Said among the cavities, because it is about the markers. It used to be under
 // the frame slider on the scene tab, which is the one place a reader of the
 // cavity list would not look.
+await pane.locator(".panel-home").click();
 await pane.locator('nav button:has-text("Cavities")').click();
 await tab.waitForTimeout(300);
 const note = await pane.innerText();

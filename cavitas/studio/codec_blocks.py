@@ -41,12 +41,19 @@ PAGE_LEVEL = 1
 _PIECES: contextvars.ContextVar["ScenePieces | None"] = contextvars.ContextVar("cavitas_scene_pieces", default=None)
 
 
+def _same(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether two arrays are one: the same memory read the same way."""
+    return a.dtype == b.dtype and a.shape == b.shape and a.strides == b.strides and a.__array_interface__["data"][0] == b.__array_interface__["data"][0]
+
+
 class ScenePieces:
     """A scene's large blocks, held as the arrays they are and served as gzipped binary pages under a token."""
 
     def __init__(self) -> None:
         self.token = secrets.token_hex(8)
         self.blocks: list[np.ndarray] = []
+        #: The arrays its layers are drawn from and the type each is sent as, asked for whole or a frame at a time (`layer`).
+        self.arrays: list[tuple[np.ndarray, str] | None] = []
         #: Where the page was told to ask (`record`), which a deferred polyhedra reply names again.
         self.urls: list[str] = []
         #: The polyhedra a live page was sent none of yet, and how many sites they stand on
@@ -60,6 +67,20 @@ class ScenePieces:
         with self._adding:
             self.blocks.append(array)
             return len(self.blocks) - 1
+
+    def serve(self, array: np.ndarray, dtype: str) -> int:
+        """Take one array of a layer, sent as ``dtype``; its number is what the page asks for it by."""
+        with self._adding:
+            known = next((at for at, held in enumerate(self.arrays) if held and _same(held[0], array) and held[1] == dtype), None)
+            if known is None:
+                self.arrays.append((array, dtype))
+            return len(self.arrays) - 1 if known is None else known
+
+    def layer(self, number: int, frame: int | None = None) -> bytes:
+        """Array ``number``, or one frame of it, as raw little-endian values, gzipped."""
+        array, dtype = self.arrays[number]
+        values = np.asarray(array if frame is None else array[frame]).astype(dtype, copy=False)
+        return gzip.compress(np.ascontiguousarray(values).tobytes(), compresslevel=PAGE_LEVEL, mtime=0)
 
     def pages(self, piece: int) -> int:
         return -(-len(self.blocks[piece]) // PAGE_ROWS)

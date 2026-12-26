@@ -168,12 +168,14 @@ export async function capturePng(
   host: HTMLElement,
   { scale, transparent, background, ground = 1, crop, title, margin = 8, overlay: display, centre = null, marks, room = 0, legend: key, density, part = "all", fill = false, fitScene: fitForCapture, tileSize = 2048 }: ScreenshotOptions,
 ): Promise<string> {
+  await viewer.pictureReady();
   const width = host.clientWidth;
   const height = host.clientHeight;
-  // A pane draws into the page's shared canvas at the density the page fitted it to, and its still is that canvas's
-  // pixels, so it is taken at that density rather than the screen's.
-  const inPane = density === undefined && viewer.paneRatio() !== null;
-  const ratio = density ?? viewer.paneRatio() ?? (window.devicePixelRatio || 1);
+  // A pane draws into the page's shared canvas at the density the page fitted it to, and its still is taken at that
+  // density rather than the screen's. A larger one is drawn in tiles off the page's canvas, so its host keeps its size.
+  const paneRatio = viewer.paneRatio();
+  const inPane = paneRatio !== null;
+  const ratio = density ?? paneRatio ?? (window.devicePixelRatio || 1);
   if (key) {
     // Measured in the face it is drawn in, so the face has to have arrived.
     await window.document.fonts?.ready;
@@ -183,7 +185,7 @@ export async function capturePng(
   if (part === "axes") return display ? axesAlone(display, scale * ratio) : "";
   const overlay = part === "scene" ? undefined : display;
   if (fill && crop) throw new Error("fill=True needs the fixed, uncropped picture box");
-  const enlarged = scale !== 1 && width > 0 && height > 0;
+  const enlarged = !inPane && scale !== 1 && width > 0 && height > 0;
 
   const words = title?.trim() ?? "";
   let marked: Marked | null = null;
@@ -204,6 +206,7 @@ export async function capturePng(
     if (enlarged) {
       host.style.width = `${width * scale}px`;
       host.style.height = `${height * scale}px`;
+      viewer.enlarged = scale;
       resize();
     }
     // Labels are measured in the face they are drawn in, so it has to have arrived.
@@ -212,7 +215,7 @@ export async function capturePng(
       viewer.resize(1);
       resized = true;
       fitForCapture?.();
-      await fillScene(viewer, width, height, margin, background, transparent);
+      await fillScene(viewer, () => (inPane ? viewer.tiledPicture(width, height, tileSize) : viewer.picture()), width, height, margin, background, transparent);
     }
     // Arrows are planned here, in the canvas the picture is shot from, not on the
     // live canvas before it: an enlarged capture is a larger canvas, with marks
@@ -227,13 +230,13 @@ export async function capturePng(
     const targetWidth = Math.round(width * scale * ratio);
     const targetHeight = Math.round(height * scale * ratio);
     // A pane at its own density and scale 1 is exactly its rectangle of the shared canvas, which is rounded to whole
-    // pixels already; it has no tiled path, and needs none.
-    const asDrawn = inPane && scale === 1;
-    const tiled = !asDrawn && (targetWidth > tileSize || targetHeight > tileSize ||
+    // pixels already.
+    const asDrawn = scale === 1 && ratio === paneRatio;
+    const tiled = !asDrawn && (inPane || targetWidth > tileSize || targetHeight > tileSize ||
       !Number.isInteger(width * scale * ratio) || !Number.isInteger(height * scale * ratio));
     // Even as drawn: the resize also fits the camera to the pane's size now, which a window behind other apps was
     // never told had changed (a picture skipping it came out stretched).
-    if (!tiled) resize();
+    if (inPane || !tiled) resize();
     captioned = words ? caption(host, words, background) : null;
     picture = await shoot(viewer, background, transparent ? 0 : 1, tiled ? { width: targetWidth, height: targetHeight, tileSize } : null);
     if (picture.width !== targetWidth || picture.height !== targetHeight)
@@ -245,6 +248,7 @@ export async function capturePng(
     if (enlarged) {
       host.style.width = "";
       host.style.height = "";
+      viewer.enlarged = 1;
     }
     if (resized) {
       viewer.resize();
@@ -486,7 +490,7 @@ function setCaption(painter: CanvasRenderingContext2D, words: Caption, scale: nu
  * background setting, not towards the ground, so they are the same over any
  * ground. This replaced solving the alpha from two opaque captures, over black
  * and over white, which cost a second render and agreed with this to one level
- * in 255 on the slide pictures it was measured on (cavity markers at half
+ * in 255 on the slide pictures it was measured on (markers at half
  * opacity, outlines, fog on and off).
  */
 async function shoot(
@@ -498,13 +502,13 @@ async function shoot(
 }
 
 /** Fit what the scene actually paints, including atom radii, lattice lines and repeats. */
-async function fillScene(viewer: Viewer, width: number, height: number, margin: number, background: string, transparent: boolean): Promise<void> {
+async function fillScene(viewer: Viewer, picture: () => Promise<HTMLCanvasElement>, width: number, height: number, margin: number, background: string, transparent: boolean): Promise<void> {
   if (!(width > 2 * margin + 2 && height > 2 * margin + 2)) throw new Error("the still box is too small for its margin");
   viewer.setBackgroundColor(background, transparent ? 0 : 1);
   const centreX = width / 2;
   const centreY = height / 2;
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const probe = await viewer.picture();
+    const probe = await picture();
     const box = drawnBounds(probe, { transparent, background });
     if (!box) throw new Error("the scene drew no content to fit");
     const leftGap = box.left;

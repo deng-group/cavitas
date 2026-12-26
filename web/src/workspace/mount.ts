@@ -1,5 +1,6 @@
 import type { WorkspaceEngine } from "./engine";
 import type { WorkspaceHandle, WorkspaceHost, WorkspaceOptions } from "./types";
+import { checkTiles } from "../feature/tile-names";
 import { EMPTY } from "./model";
 
 /**
@@ -11,6 +12,7 @@ import { EMPTY } from "./model";
 export function mountWorkspace(el: HTMLElement, host: WorkspaceHost, options: WorkspaceOptions = {}): WorkspaceHandle {
   if (typeof el.clientWidth === "number" && (el.clientWidth <= 0 || el.clientHeight <= 0))
     throw new Error(`cavitas: workspace host has size ${el.clientWidth} × ${el.clientHeight}; give the host an explicit nonzero width and height before mounting.`);
+  checkTiles(options.tiles);
   const abort = new AbortController();
   const events = new Map<string, Set<(event: unknown) => void>>();
   const emit = (type: string, event: unknown) => { for (const fn of events.get(type) ?? []) fn(event); };
@@ -32,6 +34,10 @@ export function mountWorkspace(el: HTMLElement, host: WorkspaceHost, options: Wo
   };
   return {
     ready,
+    features: {
+      add: async (feature) => { await ready; await live().features.add(feature); },
+      remove: async (id) => { await ready; await live().features.remove(id); },
+    },
     open: async (path, at) => { await ready; return live().open(path, at); },
     drop: async (paths, point) => { await ready; return live().drop(paths, point); },
     close: (pane) => live().close(pane),

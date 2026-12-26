@@ -8,6 +8,7 @@ import { positionsFor, shapeOf, SLICE_BYTES, type RowSender } from "../src/viewe
 import type { DataTexture } from "three";
 import { playbackFor } from "../src/viewer/playback";
 import { driveFrames } from "../src/viewer/drive-frames";
+import { stagingFor } from "../src/viewer/playback-staging";
 
 /**
  * A looping fetched run of `count` frames, every frame held, played at 30 frames a second through the real clock,
@@ -192,5 +193,23 @@ describe("a large composed frame reaches the card a slice a present", () => {
     const { fresh, advanced } = play({ sites: 1_107_392, count: 64, present: 16.7, composeMs: 12, presents: 600, send: card().send, packed: true });
     expect(advanced).toBeGreaterThan(200);
     expect(fresh).toBeLessThanOrEqual(16);
+  });
+
+  // A run stopped part way through a frame's slices: the stream lent the frame once, nobody sent the rest, and the pose at rest was never drawn.
+  it("sends the rest of a frame at once where it is drawn before its last slice", () => {
+    const sites = 65_536;
+    const { presents, send } = card();
+    const positions = positionsFor(sites, send);
+    const stream = { exact: () => true, ready: () => true, take: () => ({ data: new Float32Array(sites * 4), boxes: new Float32Array(6) }), recycle: () => undefined } as unknown as FrameStream;
+    let present = 0;
+    const staging = stagingFor(positions, stream, (frame) => frame, () => -1, () => present);
+    staging.trickle([5], 4);
+    expect(staging.whole(5)).toBe(false);
+    expect(staging.finish(5)).toBe(false);
+    present += 1;
+    expect(staging.finish(6)).toBe(false);
+    expect(staging.finish(5)).toBe(true);
+    expect(staging.whole(5)).toBe(true);
+    expect(presents.length).toBeGreaterThan(1);
   });
 });

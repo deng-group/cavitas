@@ -7,6 +7,7 @@ import numpy as np
 from scipy.spatial import ConvexHull, cKDTree
 
 from .native import kernels, worker_count, frame_engine, _partition_compatible
+from .stopping import checkpoint
 
 NEAREST_ATOMS = 24
 FEW_ATOMS = 6
@@ -41,6 +42,7 @@ class Clearance:
     def __call__(self, points):
         """The few nearest atoms first; points where a farther atom could still be nearer by surface get all
         NEAREST_ATOMS."""
+        checkpoint()
         points = np.asarray(points, float)
         flat = points.reshape(-1, 3)
         if len(flat) > QUERY_CHUNK:
@@ -57,6 +59,7 @@ class Clearance:
 
     def lines(self, points, counts):
         """The unchanged line samples, reusing certified candidates along each contiguous line."""
+        checkpoint()
         if self.frames is None or not hasattr(self.frames, "clearance_runs"):
             return self(points)
         if len(points) > QUERY_CHUNK:
@@ -82,6 +85,7 @@ class Clearance:
 
     def query(self, points, k):
         """Nearest atoms; threads only for batches large enough to pay for starting them."""
+        checkpoint()
         if self.frames is not None and k in (FEW_ATOMS, NEAREST_ATOMS) and np.isfinite(points).all():
             distances, indices, tied = self.frames.query(np.full(len(points), self.frame_id, dtype=np.int64),
                                                         np.asarray(points, float), k)

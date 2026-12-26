@@ -1,7 +1,8 @@
 import { releaseRegions } from "./region-stage";
 import { releaseScene, releaseViewport } from "./viewport-dispose";
 import { useEffect } from "react";
-import { CavityLayer } from "./gl/cavity-layer";
+import { poseOf } from "./frame-pose";
+import { MarkerLayers } from "./gl/marker-layers";
 
 import { Object3D } from "three";
 import { useScene } from "../state/store";
@@ -16,6 +17,7 @@ import { pickPoint } from "./points/pick";
 import { POINTS_TILE } from "./points/frame";
 
 import { usePicked } from "../state/picked";
+import { eventsOf } from "../feature/events";
 import { setCameraPreset } from "./camera";
 import { HOME_FRAME, homeFrom, viewFrom } from "./frame";
 import type { CameraFrame } from "./frame";
@@ -31,19 +33,23 @@ import { framePresence, sceneFrames, usePlayback, whenExact } from "../state/pla
 import { framesInScene } from "../state/frame-list";
 
 import { capturePng } from "./screenshot";
-import { arrowLegend, markInk, markPlan, wantsCavities, type MarkPlan } from "./mark-scene";
+import { arrowLegend, markInk, markPlan, type MarkPlan } from "./mark-scene";
 import { pagePen, pictureLegend } from "./legend/legend";
 import type { LegendReport } from "./handle";
-import { cavitySpots } from "./cavity-text";
+import { drawnMarks } from "./marks";
+import { markText } from "./mark-text";
 import { liveCovering } from "./covering-live";
-import { drawnMarkers } from "./shapes";
 import { carriesText, drawOverlay, overlayOf, planShownText, type ShownText } from "./live-text";
 import { CalloutMemory } from "./live-callouts";
+import { LiveKey } from "./live-key";
+import { atomRadius } from "./drawn";
+import { drawStyleFor } from "../lib/draw-style";
+import { sitesOf } from "../document/sites";
 import { axesOverlay, boxMiddle, cellBounds } from "./axes-picture";
 import { outlineColor, outlineWidth } from "./outline";
 import { timed } from "../lib/present-profile";
 
-import { rotate } from "./pivot";
+import { canvasBox, rotate } from "./pivot";
 
 import { viewerFor } from "./gl/viewer";
 import { cellOrigin, fractionalOf } from "./origin";
@@ -56,13 +62,14 @@ import { soleCopies } from "./periodic-context";
 import { atomCount, drawnBox } from "./fade";
 
 import { applyFog } from "./gl/imposters";
-import type { MarkFields, SceneDocument, Vec3 } from "../types";
+import type { MarkFields, SceneDocument, Settings, Vec3 } from "../types";
 
 import type { ViewportContext } from "./viewport-context";
 import { stepFog, MEASURED_BY_BRICKS, boxMover, drawnAtoms, channelsOf, edgeGrip, edgeHoverCursor } from "./viewport-helpers";
 import { EDGE_REACH_PX, EDGE_TOUCH_REACH_PX } from "./edge-repeat";
-import { currentPlayback } from "./playback";
+import { playheadTime } from "./playback";
 import { watchEngineLayers } from "./layers-adapter";
+import { paintKey } from "./layer-decoration";
 import { layersFor } from "../state/layers";
 import { watchPanelAside } from "./panel-aside";
 
@@ -81,7 +88,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     viewer.setBackgroundColor(opening.background, opening.showBackground ? 1 : 0);
     const markerRoot = new Object3D();
     ctx.markerRootRef.current = markerRoot;
-    ctx.cavityRef.current = new CavityLayer(markerRoot);
+    ctx.marksRef.current = new MarkerLayers(markerRoot);
     viewer.subject.add(markerRoot);
     const engineLayers = watchEngineLayers(ctx);
 
@@ -98,20 +105,29 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     // The canvas the objects' text is drawn on over the scene (`live-text.ts`), made when there first is some.
     let textOverlay: HTMLCanvasElement | null = null;
     let shownText: ShownText[] = [];
+    const liveKey = new LiveKey(host);
     // Callouts keep their places between draws, and ask for a draw of their own to glide or to settle (`live-callouts.ts`).
     const calloutMemory = new CalloutMemory();
     let calloutTimer = 0;
-    const marked = (document: SceneDocument): SceneDocument => ({ ...document, ...markFields });
+    // The same scene for the same document and fields, so what is worked out from it is worked out once and not at every draw.
+    let inked: { document: SceneDocument; fields: MarkFields; scene: SceneDocument } | null = null;
+    const marked = (document: SceneDocument): SceneDocument => {
+      if (inked?.document !== document || inked.fields !== markFields) inked = { document, fields: markFields, scene: { ...document, ...markFields } };
+      return inked.scene;
+    };
     const legendNow = (across?: number) => {
       const { settings, document } = useScene.of(ctx.runtime).getState();
       const shown = marked(document);
       if (!shown.legend) return null;
-      const { block, omitted, fit } = pictureLegend(shown, settings, currentMarks(across).marks, pagePen(settings.background));
+      const { block, omitted, fit } = pictureLegend(shown, settings, currentMarks(across).marks, pagePen(settings.background), ctx.layersOf(shown, settings).map(({ layer }) => layer));
       const report: LegendReport = { width: block?.width ?? 0, height: block?.height ?? 0, entries: block?.placed(0, 0) ?? [], omitted, ...(fit ? { fit } : {}) };
       return { block, report };
     };
+    const textOnMarks = (document: SceneDocument, settings: Settings, index: number) =>
+      markText(document, ctx.layersOf(document, settings).map(({ layer }) => layer), { document, settings, cells: ctx.cellsRef.current }, index,
+        () => ctx.marksRef.current?.shifts(poseOf(viewer).drawn()) ?? {});
     const currentMarks = (across?: number): MarkPlan => {
-      const { document, settings, cavityOverrides } = useScene.of(ctx.runtime).getState();
+      const { document, settings } = useScene.of(ctx.runtime).getState();
       const shown = marked(document);
       const index = usePlayback.of(ctx.runtime).getState().index;
       return markPlan({
@@ -123,9 +139,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         positions: ctx.positionsRef.current,
         frames: sceneFrames(ctx.runtime),
         index,
-        cavities: wantsCavities(shown)
-          ? cavitySpots(shown, settings, cavityOverrides, ctx.cellsRef.current, index, ctx.cavityRef.current?.shifts() ?? {})
-          : [],
+        onMarks: textOnMarks(shown, settings, index),
       });
     };
     /**
@@ -140,7 +154,9 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       // playback a pose on every display frame; a small one from its atoms.
       const bricks = detail && detail.atoms > MEASURED_BY_BRICKS ? (exact ? detail.depthRange : detail.boxRange) : null;
       const measured = timed(bricks ? "stand-bricks" : "stand-points", () => rangeOf(view, bricks ?? ctx.worldPoints));
-      const reached = bricks || !(ctx.aroundRef.current.value > 0) ? measured : rangeOf(view, ctx.reachPoints);
+      const atoms = bricks || !(ctx.aroundRef.current.value > 0) ? measured : rangeOf(view, ctx.reachPoints);
+      const shapes = rangeOf(view, engineLayers.reach);
+      const reached = atoms && shapes ? { front: Math.max(atoms.front, shapes.front), back: Math.min(atoms.back, shapes.back) } : atoms ?? shapes;
       const groups = ctx.sceneRef.current?.groups ?? [];
       timed("stand-reach", () => viewer.reach(frontOf(reached, largestRadius(groups, state.settings, state.document))));
       return { state, measured, groups };
@@ -148,7 +164,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     /** The text overlay planned and painted for this draw, when the document or a layer carries text. */
     const paintText = (state: ReturnType<ReturnType<typeof useScene.of>["getState"]>, groups: ReturnType<typeof standFor>["groups"]): void => {
       const shown = marked(state.document);
-      textOverlay = overlayOf(host, textOverlay, carriesText(shown) || engineLayers.hasDecoration());
+      textOverlay = overlayOf(host, textOverlay, carriesText(shown) || engineLayers.hasText());
       if (textOverlay) {
         const index = usePlayback.of(ctx.runtime).getState().index;
         shownText = planShownText({
@@ -157,9 +173,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
           settings: state.settings,
           groups,
           positions: ctx.positionsRef.current,
-          cavities: wantsCavities(shown)
-            ? cavitySpots(shown, state.settings, state.cavityOverrides, ctx.cellsRef.current, index, ctx.cavityRef.current?.shifts() ?? {})
-            : [],
+          onMarks: textOnMarks(shown, state.settings, index),
           callouts: calloutMemory,
           now: performance.now(),
         });
@@ -169,7 +183,6 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         drawOverlay(textOverlay, host, shownText);
         const painter = textOverlay.getContext("2d")!, pixels = window.devicePixelRatio || 1;
         extra.paint(painter, pixels);
-        const key = engineLayers.legend(); if (key) key.draw(painter, 12 * pixels, (host.clientHeight - key.height - 12) * pixels, pixels);
         shownText = [...shownText, ...extra.texts];
       }
     };
@@ -189,18 +202,23 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         for (const scene of drawnScenes) scene?.fog(band, state.settings.background, state.settings.fog);
         for (const layer of ctx.standingLayers()) applyFog(layer.materials, band, ground);
       });
-      timed("hook-text", () => paintText(state, groups));
+      timed("hook-text", () => {
+        paintText(state, groups);
+        // Not while the host is enlarged for a picture, which inks the key itself: the page's would be placed for that size.
+        if (viewer.enlarged === 1) engineLayers.drawKey(liveKey);
+      });
       timed("hook-badges", () => {
         // Where a badge stands off its marker, how large it is and how hazed are
         // worked out on the card (gl/labels.ts); only its fading in is said here.
         const now = performance.now();
         for (const tag of ctx.tagsRef.current) tag.fade(tag.arrival?.(now) ?? 1);
-        ctx.cavityRef.current?.layout(viewer.three, viewer.height());
+        ctx.marksRef.current?.layout(viewer.three, viewer.height());
       });
       timed("hook-outline", () => {
-        for (const scene of drawnScenes) scene?.outline(state.settings.showOutline, outlineColor(state.settings.background), outlineWidth(viewer.perPixel()));
+        for (const scene of drawnScenes) scene?.outline(state.settings.showOutline, outlineColor(state.settings.background), outlineWidth(viewer.perPixel() * viewer.enlarged));
         // Read by WebGPU's effects stage (`gpu/screen-effects-view.ts`); WebGL draws no occlusion.
         viewer.three.userData.screenEffects = { ambientOcclusion: state.settings.ambientOcclusion };
+        viewer.adaptiveResolution = state.settings.adaptiveResolution;
       });
       // The contour is here because its width is capped in pixels and so
       // depends on the camera about to draw. The guest edge is not: its width
@@ -213,6 +231,11 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       });
     });
 
+    const events = eventsOf(ctx.runtime);
+    const onCanvas = (x: number, y: number): [number, number] => {
+      const box = viewer.getCanvas().getBoundingClientRect();
+      return [x - box.left, y - box.top];
+    };
     const scrollHint = attachScrollHint(host);
     const detach = attachControls(viewer, host, {
       onFogStep: (steps) => stepFog(steps, ctx.runtime),
@@ -239,14 +262,22 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         const { settings, document: shown } = useScene.of(ctx.runtime).getState();
         const picked = usePicked.of(ctx.runtime).getState();
         if (isPointsScene(scene)) {
-          picked.click(pickPoint(scene.drawnPoints, viewer, viewer.getCanvas(), x, y, touch ? TOUCH_REACH : POINTER_REACH, ctx.positionsRef.current),
+          picked.click(pickPoint(scene.drawnPoints, viewer, viewer.getCanvas(), x, y, touch ? TOUCH_REACH : POINTER_REACH, ctx.positionsRef.current, engineLayers.sizes()),
             additive || picked.adding);
           return;
         }
         const present = framesInScene(ctx.runtime) ? framePresence(usePlayback.of(ctx.runtime).getState().index, ctx.runtime) : null;
         const drawn = drawnAtoms(scene, ctx.positionsRef.current, settings, shown, present);
-        const index = pickAtom(viewer, viewer.getCanvas(), x, y, drawn.points, drawn.radii, touch ? TOUCH_REACH : POINTER_REACH);
+        const sizes = engineLayers.sizes(), radii = sizes ? drawn.radii.map((radius, at) => radius * sizes.of(drawn.atoms[at].site)) : drawn.radii;
+        const index = pickAtom(viewer, viewer.getCanvas(), x, y, drawn.points, radii, touch ? TOUCH_REACH : POINTER_REACH);
         picked.click(index >= 0 ? drawn.atoms[index] : null, additive || picked.adding);
+      },
+      clicking: () => events.listening("click"),
+      onClick: (x, y) => events.click(...onCanvas(x, y)),
+      onHover: (at) => {
+        if (!events.listening("hover")) return;
+        const [x, y] = at ? onCanvas(at.x, at.y) : [0, 0];
+        events.hover(at && { x, y });
       },
     });
     // The viewer's one slot, owned here and handed on to every gizmo through
@@ -262,7 +293,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     });
     const moveCamera = (values: Partial<CameraFrame>) => {
       const home = ctx.homeRef.current;
-      if (!home) return;
+      if (!home) return useCamera.of(ctx.runtime).getState().ask(values);
       const next = { ...useCamera.of(ctx.runtime).getState().frame, ...values };
       viewer.setView(viewFrom(next, home, viewer.CAMERA_Z));
       // Reported straight away as well as on the next frame: a field that
@@ -274,18 +305,32 @@ export function useViewportLifecycle(ctx: ViewportContext) {
     setViewerHandle({
       viewer,
       host,
+      pointsAtom: (x, y) => {
+        const scene = ctx.sceneRef.current;
+        if (!isPointsScene(scene)) return null;
+        const { left, top } = canvasBox(viewer.getCanvas()), { looks, source } = scene.drawnPoints;
+        const atom = pickPoint(scene.drawnPoints, viewer, viewer.getCanvas(), left + x, top + y, 0, ctx.positionsRef.current, engineLayers.sizes());
+        return atom && { ...atom, centre: add(ctx.positionsRef.current.at(atom.site)!, atom.offset), radius: looks.elements[source.symbolOf[atom.site]].radius * (engineLayers.sizes()?.of(atom.site) ?? 1) };
+      },
+      drawnOnce: () => isPointsScene(ctx.sceneRef.current),
+      surfaceAt: engineLayers.surfaceAt,
+      radiusOf: (site) => {
+        const { settings, document } = useScene.of(ctx.runtime).getState();
+        const { radii, scale, stick } = drawStyleFor(settings, document, { guest: document.guestIndices.includes(site) });
+        return atomRadius(sitesOf(document).symbol(site), radii, scale, stick) * (engineLayers.sizes()?.of(site) ?? 1);
+      },
       screenshot: async (options) => {
         await whenExact(usePlayback.of(ctx.runtime));
-        const standing = currentPlayback(ctx.runtime)?.standing();
-        await layersFor(ctx.runtime).waitFrame(standing ? standing.from + (standing.to - standing.from) * standing.phase : usePlayback.of(ctx.runtime).getState().index);
+        await layersFor(ctx.runtime).waitFrame(playheadTime(ctx.runtime));
         const { title, settings, document } = useScene.of(ctx.runtime).getState();
         const shown = marked(document);
+        const axes = axesOverlay(viewer, host, settings, shown);
         return capturePng(viewer, host, {
           title: settings.showTitle ? title : "",
           ground: settings.showBackground ? 1 : 0,
           fitScene: () => ctx.fitScene(viewer, false),
           margin: settings.imageMargin,
-          overlay: axesOverlay(viewer, host, settings, shown),
+          overlay: axes,
           centre: settings.centerBox ? boxMiddle(viewer, settings, shown) : null,
           marks: (across) => {
             const plan = currentMarks(across);
@@ -296,7 +341,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
               ink: (painter, pixels) => {
                 ink?.(painter, pixels);
                 extra.paint(painter, pixels);
-                if (key) key.draw(painter, 12 * pixels, (viewer.height() - key.height - 12) * pixels, pixels);
+                if (key) paintKey(painter, key, viewer.height(), axes?.place() ?? null, pixels);
                 painted = plan;
               },
               legend,
@@ -333,14 +378,14 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       covering: (target, options) => {
         // A view set since the last draw still stands the camera where the last view's front put it.
         standFor(viewer.getView());
-        const { document, settings, cavityOverrides } = useScene.of(ctx.runtime).getState();
+        const { document, settings } = useScene.of(ctx.runtime).getState();
         return liveCovering(viewer, {
           document,
           settings,
           groups: ctx.sceneRef.current?.groups ?? [],
           positions: ctx.positionsRef.current,
-          markers: drawnMarkers(document, settings, cavityOverrides, ctx.cellsRef.current),
-        }, useCamera.of(ctx.runtime).getState().frame, target, options);
+          markers: drawnMarks(ctx.layersOf(document, settings).map(({ layer }) => layer), { document, settings, cells: ctx.cellsRef.current }),
+        }, engineLayers.covering, useCamera.of(ctx.runtime).getState().frame, target, options);
       },
       resetCamera: () => moveCamera(HOME_FRAME),
       camera: () => useCamera.of(ctx.runtime).getState().frame,
@@ -374,7 +419,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
         ctx.worldPoints.forEach((point) => listed.push([point[0], point[1], point[2]]));
         return listed;
       },
-      drawnShifts: () => ctx.cavityRef.current?.shifts() ?? {},
+      drawnShifts: () => ctx.marksRef.current?.shifts(poseOf(viewer).drawn()) ?? {},
       fading: () => ({
         arriving: atomCount((ctx.sceneRef.current?.groups ?? []).filter((group) => group.fade && ctx.fadesRef.current.arriving.has(group.fade))),
         leaving: ctx.fadesRef.current.leaving.reduce((sum, { layer }) => sum + atomCount(layer.groups), 0),
@@ -419,7 +464,7 @@ export function useViewportLifecycle(ctx: ViewportContext) {
       setViewerHandle(null, ctx.runtime);
       useCamera.of(ctx.runtime).getState().forget();
       ctx.stopStep();
-      ctx.cavityRef.current?.dispose();
+      ctx.marksRef.current?.dispose();
       ctx.frameRef.current?.dispose();
       ctx.dashesRef.current?.dispose();
       ctx.hullRef.current?.dispose();

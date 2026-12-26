@@ -241,7 +241,7 @@ def test_a_pose_hides_its_own_far_atom(chromium):
     seen = {}
     for name, extra in (("pose", {"trail": {"frames": [1], "frame": 0}}), ("plain", {})):
         view = cavitas.View(frames, cavities=(), theme="light", rendering="matte", camera_angles=(70, 0, 0),
-                            camera_zoom=2.0, remember_settings=False, title="", **extra)
+                            camera_zoom=2.0, remember_settings=False, title="", show_unit_cell=False, **extra)
         with cavitas.stills(view, size=(400, 400), frame=0) as page:
             seen[name] = grey_share(page.still(density=1.0))
     assert seen["pose"] >= 1.6 * seen["plain"]  # two poses, each showing its C as the plain molecule does

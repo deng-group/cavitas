@@ -56,10 +56,11 @@ export interface Holding {
   stop(): void;
 }
 
-/** Hold a context while `element` can be seen. */
-export function holdWhileSeen(element: Element, hold: Hold): Holding {
+/** Hold a context while `element` can be seen, or always with `kept`: one the browser takes is then still asked for again. */
+export function holdWhileSeen(element: Element, hold: Hold, kept = false): Holding {
   if (typeof IntersectionObserver === "undefined") return { restored() {}, lost() {}, stop() {} };
   let released = false;
+  let stopped = false;
   let seen = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let askedAt = -Infinity;
@@ -72,7 +73,7 @@ export function holdWhileSeen(element: Element, hold: Hold): Holding {
   };
   const release = () => {
     timer = undefined;
-    if (released || seen) return;
+    if (kept || released || seen) return;
     released = true;
     hold.release();
   };
@@ -106,13 +107,15 @@ export function holdWhileSeen(element: Element, hold: Hold): Holding {
       }
     },
     lost() {
-      if (released) return;
+      // A viewer closed gives its context up, and hears of the loss only afterwards.
+      if (stopped || released) return;
       released = true;
       if (!seen) return;
       clearTimeout(timer);
       timer = setTimeout(askAgain, Math.max(0, askedAt + AWAY - performance.now()));
     },
     stop() {
+      stopped = true;
       observer.disconnect();
       clearTimeout(timer);
     },

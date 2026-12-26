@@ -11,22 +11,22 @@ a localhost service. (User, 2026-10-23.)
 cavities": "cavity panel not displaying? make it default display", then "I mean the search cavity button u need to
 ahve"; asked where it runs, chose "Mac Python": the app runs the search in a Python on the Mac, works offline, and
 where none is found the button stays and says what to install.)* The Cavities app offers Find cavities in the app.
-That Python is started in the background as the app launches and kept running with the search already imported,
-`python -m cavitas.studio.app_search --serve`, which answers one JSON request a line on its input (nothing listens), so a
-search never waits for Python to start *(user, 2026-11-06: "cavity feature should be default imported in background in
-the app (thus alwaays hot loaded)")*; if it cannot be kept, each search runs `python -m cavitas.studio.app_search PATH
---frame N` in a process of its own. The Python is the first with cavitas: `CAVITAS_PYTHON`, the path in `~/.config/cavitas/python`, then the usual places
-(`rust/cavitas-desktop/src/cavity_search.rs`). It answers with the scene's cavity fields (`cavities`,
-`cavityRegions`, `search`, `grouping`), which the Workspace lays over the scene on screen
-(`WorkspaceHost.searchCavities`). The same resident search then follows a run's cavities through every frame, as a
+That Python is started in the background as the app launches and kept running with the search already imported
+*(user, 2026-11-06: "cavity feature should be default imported in background in the app (thus alwaays hot loaded)")*, as
+any feature's Python is (`spec/engine/workers.md`; `cavitas/studio/app_search.py` holds its commands); nothing listens. If
+it ends, the next search starts another. The Python is the first with cavitas: `CAVITAS_PYTHON`, the path in
+`~/.config/cavitas/python`, then the usual places (`rust/cavitas-features/src/python.rs`). The app hands it the run's coordinates,
+with any molecule where the hand put it, and it never opens the file. It answers with the scene's cavity fields (`cavities`,
+`cavityRegions`, `search`, `grouping`), which the Cavity feature lays over the scene on screen; it asks for them as any feature does
+(`api.compute`, `WorkspaceHost.compute`). The same process then follows a run's cavities through every frame, as a
 session does *(user, 2026-11-06: "in between md playing frames, it uses spline to smoothly go through frames, with
-smart connection of different frame cavities")*: it reads the run's frames from its file and, as soon as Find
-cavities has answered, hands every other frame to its frame workers at once, on the frame and settings the cavities
+smart connection of different frame cavities")*: as soon as Find
+cavities has answered, it hands every other frame to its frame workers at once, on the frame and settings the cavities
 on screen were found with *(user, 2026-11-06: "for a list of frames the search is always parallel in background and it
-must be fast")*; the Workspace's steps of 16 frames only wait for the frames they name, and the links go into the
-scene's `cavityTrack`
-(`WorkspaceHost.followCavities`, `app_search.follow`), so a streamed run is followed too; a run whose cell changes
-is followed the same way, each frame searched in its own cell (Changing-cell runs, below). Making the
+must be fast")*; its steps of 16 frames only wait for the frames they name, and the links go into the
+scene's `cavityTrack`, so a streamed run is followed too; a run whose cell changes
+is followed the same way, each frame searched in its own cell (Changing-cell runs, below). Closing the file's last tab
+stops the work on it, and following a tab's newer search stops following its older one. Making the
 search itself fast, in parallel and in Rust where it pays, is its own work (`spec/rust/cavity-search.md`).
 
 This explicitly extends the former Python-only encoder rule in rust/store.md:
@@ -35,7 +35,7 @@ the desktop native encoder is admitted only with Python-oracle checks.
 ### The Mac app (2026-11-03)
 
 - **The app is an import of the web interface.** *(user, 2026-11-03: "lets design a mac app for cavitas. the
-  mac app should be an import of the web interface")* It mounts `@cavitas/studio`'s Workspace
+  mac app should be an import of the web interface")* It mounts `cavitas`'s Workspace
   (`workspace.md`) and imports nothing from `web/src` directly.
 - **Several structures at once, in tabs, dragged into columns** (`workspace.md`). Opening a file adds a tab;
   closing a tab disposes its mount. This replaces "switching files disposes the previous mount" below.
@@ -102,8 +102,9 @@ the desktop native encoder is admitted only with Python-oracle checks.
 - Document resources and trajectory pieces have the same relative names and
   binary layouts as kernelSource/staticSource. Reads are confined to a session
   and validated numeric resource paths; arbitrary disk paths are never URLs.
-- IPC controls open/close, recents, image saving and static export. Resource
-  bytes travel through a custom protocol. No server and no Python process runs.
+- IPC controls open/close, recents, image saving, static export and a feature's
+  commands. Resource bytes travel through a custom protocol. No server runs, and
+  no Python but a feature's.
 - Export writes the existing cavitas-static/1 manifest, player and relative
   resource tree atomically. Image export captures the viewer's current image.
 - Graphics diagnostics state the actual renderer/adapter/backend and limits.
@@ -114,7 +115,7 @@ the desktop native encoder is admitted only with Python-oracle checks.
 ## Never
 
 A TCP listener of the app's own (the agent channel is a Unix socket), a second renderer, LGPL xdrfile, a network font/CDN, account signing,
-a Python sidecar, unbounded trajectory loading, silent format approximation,
+a bundled Python, unbounded trajectory loading, silent format approximation,
 or claim a platform window was tested on headless Linux.
 
 ## Checks and status
@@ -152,7 +153,8 @@ the data, so that maybe some in app optimization can be used")*
 - **The key is the name.** A notebook session's page is served at `http://127.0.0.1:<port>/cavitas-<ten hex>/`; the
   `cavitas-` prefix says the link is cavitas's (`cavitas/studio/link_session.py`, `session_token`, `is_token`).
 - **The page offers itself to the app**, as a meeting link offers itself to its own app, because a browser never
-  hands an `http` link to another program. Before the viewer starts, a page served by a session on loopback whose
+  hands an `http` link to another program. It asks once it has loaded and before the viewer starts, since going to
+  another program's address ends a load under way and drops its requests. A page served by a session on loopback whose
   path is exactly its name asks the system to open `cavitas-view://open?url=<the page>`
   (`web/src/link/app-handoff.ts`). If the app comes forward (the browser loses the focus within 2.5 s), the tab says
   "Opened in the cavitas app." and keeps nothing live; "Show here instead" draws the view in the browser, and marks
@@ -192,18 +194,18 @@ still loading.
 **Its cavities move smoothly too** *(user, 2026-11-06, asked whether to extend smooth MD cavities to NPT runs: "Yes")*.
 Each frame's scene is one of the run (`selectionRun`, `selectionIndex`), and a step between two of them slides the
 atoms across the change of cell rather than cutting. Find cavities on any frame searches that frame (the frame on
-screen, not the first), and the Workspace then follows the run through every frame in the same resident search,
+screen, not the first), and the feature then follows the run through every frame in the same resident search,
 each frame searched in its own cell (`frames.cells`); a frame whose region grid has another size is linked on the
 reference's grid. Until the track arrives every frame stands the searched frame's cavities and regions at the same
 place in its own cell, so no frame is searched alone; once it arrives, each frame reached carries its own tracked
-cavities and regions (`dressedFrame`, `web/src/state/cavity-track.ts`). A step carries each sphere by name, a split's
-parts from the cavity they divide (`cavityMoves`), and moves each region's surface from one frame's to the next's
+cavities and regions (`dressedFrame`, `web/src/features/cavity/track.ts`). A step carries each sphere by name, a split's
+parts from the cavity they divide (`markMoves`), and moves each region's surface from one frame's to the next's
 at full strength (`RegionStage.step`); only a cavity that opens or closes fades, over the step.
 
 **Its periodic context is the run's** *(user, 2026-11-06: "perodic context is locked no it should not be disabled and I
 should be able to enable it")*. A scene of one frame has no periodic context, but these scenes are frames of a run:
 the session reads the run once as it opens, unwraps it along the minimum image (each guest made whole on the first
-frame), and boxes each site over every frame in fractional coordinates (`rust/cavitas-desktop/src/run_context.rs`).
+frame), and boxes each site over every frame in fractional coordinates (`rust/cavitas-scene/src/run_context.rs`).
 Every frame's scene carries that context (`id` `run-…`, `index` the frame), moved by the whole cells between where its
 own scene places each site and the unwrapped run, so every frame draws the same copies. With periodic context on,
 each atom also keeps the run's image at every frame (`runHomes`, `web/src/viewer/origin.ts`) instead of the image its
@@ -213,10 +215,11 @@ before and none do now: `web/scripts/run-frames.test.ts` checks every frame of a
 own documents (`cargo run -p cavitas-desktop --example frame_documents -- RUN DIR`, then `RUN_FRAMES=DIR`). A run
 longer than 20 million site positions is read every few frames for it.
 
-**The resident search keeps its workers to itself.** Its answers go on a copy of standard output no child inherits,
+**The search's process keeps its workers to itself.** Its answers go on a copy of standard output no child inherits,
 so a frame worker never holds the app's end of the pipe; each worker runs one thread (a pool is already a process a
 core; eight threads a query in eight workers made the 61 frames of a 270-site run take 44 s, one each takes 20 s) and
-leaves once the search that started it is gone; and the app asks a resident search that has stopped no question.
+leaves once the search that started it is gone; frames nobody waits for any more are stopped, those already being
+searched included; and the app asks a process that has stopped no question.
 
 **A molecule's box is no lattice.** A file with no cell (a PDB's unit-cube CRYST1, a boxless XTC, an XYZ without
 `Lattice=`) is drawn in a box around the molecule, and nothing is ever wrapped or taken as the nearest image
@@ -249,7 +252,8 @@ of atom positions or molecule images per frame/block may not. A native check
 seeks far forward then backward and verifies both placement and checkpoint size.
 
 A fixed-cell streamed document's periodic context uses the kernel's reference
-frame envelope, including the conservative swept sphere around each finite
+frame envelope, widened to where the run takes each site (`rendering/lattice-window.md`),
+including the conservative swept sphere around each finite
 rigid unit. Per-site endpoints alone are insufficient: omitting that envelope
 changes camera framing and can clip rotated molecules. Its fractional bounds,
 required cross-bond images and unit membership follow the existing document.

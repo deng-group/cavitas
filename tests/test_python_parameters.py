@@ -24,7 +24,7 @@ FIXTURE = json.loads((REPO / "web/scripts/contacts.fixture.json").read_text(enco
 #: What `View.__init__` takes off `**options` itself before the builders see the rest.
 TAKEN_BY_VIEW = {"cavity_narrowing", "cavity_region_probe", "cavity_radii", "cavity_depth", "cavity_separation",
                  "cavity_event_frames", "trail", "volume", "volume_style", "box", "center_on", "theme", "vectors",
-                 "panel_place"}
+                 "panel_place", "feature_settings"}
 
 #: Builder parameters that are filled in by `View` itself, or by the band and trace readers, never by a caller.
 INTERNAL = {"structure", "guest_controls", "style", "camera", "items", "trajectory", "indexed"}
@@ -162,7 +162,7 @@ def changed_value(keyword):
 
 
 @pytest.mark.slow
-def test_the_panels_python_call_runs_back_into_the_same_scene(chromium, tmp_path):
+def test_the_panels_python_call_runs_back_into_the_same_scene(chromium, own_driver, tmp_path):
     """Change every simply-valued setting through the page's handle and a family's colour in the panel, copy the call, run it, compare."""
     from playwright.sync_api import sync_playwright
     from pymatgen.core import Structure

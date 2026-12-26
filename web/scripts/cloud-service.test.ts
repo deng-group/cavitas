@@ -30,7 +30,8 @@ function ask(body: Record<string, unknown>, secret = service.secret): Promise<Re
 }
 
 /** Watch the service's changes: `ready` once the service says it is watching, `seen` once `count` changes came. */
-function watch(peer: string, count: number): { ready: Promise<void>; seen: Promise<Change[]> } {
+/** The first `count` changes `peer` hears of, or of those to a field ending in `field`: a file's hash comes when it is ready. */
+function watch(peer: string, count: number, field = ""): { ready: Promise<void>; seen: Promise<Change[]> } {
   let ready!: () => void;
   const watching = new Promise<void>((done) => { ready = done; });
   const seen = new Promise<Change[]>((done, fail) => {
@@ -45,7 +46,7 @@ function watch(peer: string, count: number): { ready: Promise<void>; seen: Promi
         const line = JSON.parse(got.slice(0, end));
         got = got.slice(end + 1);
         if (line.event === "watching") ready();
-        if (line.event === "change") changes.push(line.change);
+        if (line.event === "change" && line.change.field.endsWith(field)) changes.push(line.change);
         if (changes.length >= count) {
           socket.destroy();
           done(changes);
@@ -163,7 +164,7 @@ describe("cloud cavitas", () => {
   it("picks atoms with view.show, passes the pick to a linked peer, and refuses a pick without sites", async () => {
     const opened = await ask({ route: "app", method: "tab.open", params: { path: join(root, "a.cif") } });
     await ask({ route: "link", method: "hello", peer: "app:mac", kind: "app", host: "mac", ws: "main", changes: [] });
-    const mac = watch("app:mac", 1);
+    const mac = watch("app:mac", 1, "/selection");
     await mac.ready;
     const shown = await ask({ route: "app", method: "view.show", params: { pane: opened.pane, picked: [{ site: 4 }, { site: 2, image: [1, 0, 0] }] } });
     expect(shown).toMatchObject({ ok: true, picked: 2 });

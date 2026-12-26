@@ -21,6 +21,36 @@ pub struct Sites {
     pub species: Vec<u16>,
     /// `3 * len` cartesian angstroms, row-major.
     pub cartesian: Vec<f64>,
+    /// Which residue and chain each site is of, where the file names them.
+    pub residues: Option<Box<Residues>>,
+}
+
+/// The residues of a protein or a nucleic acid file, a row each, and what each site is called in its own (`spec/figure/bio.md`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Residues {
+    /// The author's chain names, each once; `chain` indexes into them.
+    pub chains: Vec<String>,
+    pub chain: Vec<u32>,
+    /// Residue names, each once; `name` indexes into them.
+    pub names: Vec<String>,
+    pub name: Vec<u32>,
+    pub number: Vec<i32>,
+    /// The insertion code of the residues that have one.
+    pub insertion: Vec<(u32, String)>,
+    /// Whether the residue's rows are `HETATM`.
+    pub hetero: Vec<bool>,
+    /// Atom names, each once; `atom` indexes into them, a site each.
+    pub atoms: Vec<String>,
+    pub atom: Vec<u32>,
+    /// A site's residue.
+    pub of: Vec<u32>,
+    /// The alternate location of the sites that have one.
+    pub alternate: Vec<(u32, String)>,
+    /// A site's B factor in square angstroms; empty where the file gives none.
+    pub b: Vec<f32>,
+    /// The first and last residue of every helix and strand the file records.
+    pub helices: Vec<[u32; 2]>,
+    pub strands: Vec<[u32; 2]>,
 }
 
 impl Sites {

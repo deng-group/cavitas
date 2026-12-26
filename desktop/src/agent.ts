@@ -1,11 +1,11 @@
 import { measureDrag } from "./measure-drag";
-import type { WorkspaceHandle } from "@cavitas/studio";
+import type { WorkspaceHandle } from "cavitas";
 import { flushSync } from "react-dom";
 import { choose, invoke, tauri } from "./bridge";
 import { diagnostics, sharedCanvas } from "./diagnostics";
 import { refitPageCanvases } from "../../web/src/viewer/gl/shared";
 import { CloudLink } from "./link";
-import { provideCloud, type CloudCheck, type CloudSetup, type CloudStep } from "@cavitas/studio";
+import { provideCloud, type CloudCheck, type CloudSetup, type CloudStep } from "cavitas";
 
 /** The clouds this window is linked to, by host (`spec/desktop/cloud-link.md`). */
 const clouds = new Map<string, CloudLink>();

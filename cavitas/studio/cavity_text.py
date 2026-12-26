@@ -12,7 +12,7 @@
     cavity_text={"cavities": True, "leader": True}  # a text a nearer cavity's hides moves out on a leader
 
 A family is a label with its number dropped, as ``A`` for A1 and A2. A label
-named beside its own family keeps its own text. ``web/src/viewer/cavity-text.ts``
+named beside its own family keeps its own text. ``web/src/viewer/mark-text.ts``
 prints each one at its marker's centre, near-black in a white border as on
 atoms. A cavity behind another, whose centre the nearer one's text holds, is
 left out with a warning, or with ``leader=True`` has its text moved out on a

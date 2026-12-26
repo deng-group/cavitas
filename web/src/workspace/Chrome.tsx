@@ -8,7 +8,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import type { Rect } from "../shell/layout";
 import { useStore } from "zustand";
 import { FolderOpen, Plus, Trash2, X } from "lucide-react";
-import { adaptiveChrome } from "../lib/color";
+import { adaptiveChrome, hostedChrome } from "../lib/color";
 import { allTabs, entryGroups, type EntryRecord } from "./model";
 import { stripIndex, zoneAt, zoneLabel, zoneRect, type Zone } from "./zones";
 import type { Controller, TabView } from "./engine";
@@ -109,7 +109,7 @@ export function WorkspaceChrome({ controller }: { controller: Controller }) {
   };
 
   const style = useMemo(() => {
-    const variables: Record<string, string> = { ...tone.variables, "--color-canvas": view.background, colorScheme: tone.appearance };
+    const variables: Record<string, string> = { ...hostedChrome(tone), "--color-canvas": view.background, colorScheme: tone.appearance };
     return variables as CSSProperties;
   }, [tone, view.background]);
 

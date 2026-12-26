@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Iterable, Mapping
+from difflib import get_close_matches
 from pathlib import Path
 from typing import Any, Unpack
 
@@ -26,6 +27,7 @@ from .bundle import BUNDLE_PATH, _SCENE_MARKER, _new_instance_id, bundle_html, s
 from .document_codec import packed, packed_selection, unpacked, unpacked_selection
 from .page import Page
 from .embed import EMBED_LIMIT, embed_parts, write_embed
+from .feature_requests import FeatureRequests
 from .preview import PreviewKeeper, publish_between_cells
 from .scene_search import SEARCHES_KEPT, forget_searches, search_cavities  # noqa: F401 - re-exported for the split module's API
 from .style_arguments import (
@@ -36,6 +38,7 @@ from .style_arguments import (
     _split_style,  # noqa: F401 - re-exported for the split module's API
     settings_schema,  # noqa: F401 - re-exported for the split module's API
 )
+from .layer_binding import setting_keyword
 from .transport import WidgetTransport
 from .view_build import _build_web  # noqa: F401 - re-exported for the split module's API
 from .view_panel import PanelRequests, _Sites  # noqa: F401 - re-exported for the split module's API
@@ -43,6 +46,8 @@ from .view_search import SceneSearch
 from .view_extras import ViewOptions
 from .. import __version__
 from ..cavity.detection import Cavity
+from ..features.page import PageFeatures, features_block
+from ..features.settings import feature_settings, settings_by_keyword
 from ..queries import Busy
 
 
@@ -67,7 +72,28 @@ CAVITY_SHAPE = ("narrowing", "region_probe", "radii", "depth", "separation")
 
 from .layers import LayerMethods
 
-class View(SceneSearch, PanelRequests, LayerMethods, Page):
+
+def _settings_of_features(chosen: PageFeatures | None, options: dict[str, Any], layers: Mapping[str, Any] | None) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    """Where the settings of features stand, given as ``feature_settings=`` or as keywords, and the other options."""
+    given = options.get("feature_settings") or {}
+    others = {name: value for name, value in options.items() if name not in ViewOptions.__annotations__}
+    if not given and not others:
+        return {}, options
+    listed = (chosen or PageFeatures()).listed()
+    keywords = settings_by_keyword(others, listed)
+    settings = feature_settings({**given, **{id: {**given.get(id, {}), **values} for id, values in keywords.items()}}, listed)
+    # A layer a feature drew carries the feature's settings, so a keyword may name both.
+    taken = [name for name in others if settings_by_keyword({name: None}, listed)]
+    carried = {setting_keyword(held.get("namespace", ""), name) for layer in (layers or {}).values() if isinstance(layer, Mapping) and (held := layer.get("settings"))
+               for name in held.get("schema", {}).get("properties", {})}
+    for name in others:
+        if name not in taken and name not in carried:
+            near = get_close_matches(name, ViewOptions.__annotations__, 3)
+            raise TypeError(f"cavitas.View has no keyword {name!r}" + (f"; the nearest it has {'are' if len(near) > 1 else 'is'} {', '.join(near)}" if near else ""))
+    return settings, {name: value for name, value in options.items() if name != "feature_settings" and (name not in taken or name in carried)}
+
+
+class View(SceneSearch, PanelRequests, FeatureRequests, LayerMethods, Page):
     """A prepared Cavitas scene and the ways to present it.
 
     The document is kept beside the page so a caller can read what was sent —
@@ -101,11 +127,18 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
         link_group: str | None = None,
         link_scope: str | None = None,
         link: bool | str | Iterable[str] | None = None,
+        features: Iterable[str | Path] | None = None,
         **options: Unpack[ViewOptions],
     ) -> None:
         from ..show import _prepare
         from .volume_layer import with_volume
 
+        chosen = PageFeatures(features) if features is not None else None
+        settings_of_features, options = _settings_of_features(chosen, options, layers)
+        if layers is not None:  # the settings those layers declare are keywords too (cavitas/studio/layer_settings.py)
+            from .layer_settings import with_layer_settings
+
+            layers = with_layer_settings(layers, options)
         volume = with_volume(options)
         vectors = options.pop("vectors", None)
         # What one cavity is, for every search this view runs: ``cavity_narrowing``, ``cavity_region_probe`` and
@@ -150,6 +183,7 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
             options=options,
         )
         self.__dict__.update(prepared.__dict__)
+        self._features = chosen
         self._cavity_shape = shape
         self._event_frames = event_frames
         for layer_id, description in (layers if layers is not None else self.document.get("layers", {})).items():
@@ -160,6 +194,8 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
             from .scene_keywords import apply_scene_keywords
 
             apply_scene_keywords(self.document, **scene_keywords)
+        if settings_of_features:
+            self.document["featureSettings"] = settings_of_features
         if trail is not None:
             self.document["trail"] = trail
         if volume is not None:  # a probability density over the cell (spec/rendering/volume-data.md)
@@ -295,7 +331,19 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
 
     def page_html(self, *, return_url: str | None = None) -> str:
         """Return the whole application with this scene inside it."""
-        return scene_page(self.document, return_url=return_url, selection=self.selection)
+        return scene_page(self.document, return_url=return_url, selection=self.selection, features=features_block(self))
+
+    def _scene_pieces(self) -> Any:
+        """The large columns and layer arrays this view serves for its present document. An earlier document's stay
+        served while it had layers read a frame at a time, for the pages that still draw them."""
+        from .codec_blocks import ScenePieces
+
+        held = getattr(self, "_pieces", None)
+        if held is None or held[0] is not self.document:
+            if held is not None and held[1].arrays:
+                self.__dict__.setdefault("_earlier_pieces", []).append(held[1])
+            self._pieces = (self.document, ScenePieces())
+        return self._pieces[1]
 
     def _fetching_page(self, *, return_url: str | None = None, urls: list[str], live: bool = False) -> str:
         """The application with this scene's large columns left out, for a page that fetches them from this kernel at
@@ -303,18 +351,14 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
 
         ``live`` is the served page or the notebook widget, which may be sent a large scene's polyhedra as none yet
         and ask for them when shown (:data:`LAZY_LIVE_POLYHEDRA`); a synchronized window, a copy, gets them whole."""
-        from .codec_blocks import ScenePieces
         from .stream_serving import register_scene
 
-        held = getattr(self, "_pieces", None)
-        if held is None or held[0] is not self.document:
-            self._pieces = (self.document, ScenePieces())
-        pieces = self._pieces[1]
+        pieces = self._scene_pieces()
         page = scene_page(
             self.document, return_url=return_url, selection=self.selection, pieces=pieces, urls=urls,
-            defer_polyhedra=live and LAZY_LIVE_POLYHEDRA,
+            defer_polyhedra=live and LAZY_LIVE_POLYHEDRA, features=features_block(self),
         )
-        if pieces.blocks or pieces.deferred_polyhedra is not None:
+        if pieces.blocks or pieces.arrays or pieces.deferred_polyhedra is not None:
             register_scene(pieces)
         return page
 
@@ -323,16 +367,12 @@ class View(SceneSearch, PanelRequests, LayerMethods, Page):
         carry, its large columns fetched from this kernel at ``urls`` (absolute, since the app is not the page's
         origin), and the set it steps through, if any (``spec/desktop/app.md``, "Notebook links open in the app")."""
         from .bundle import scene_data
-        from .codec_blocks import ScenePieces
         from .document_codec import packed_selection
         from .stream_serving import register_scene
 
-        held = getattr(self, "_pieces", None)
-        if held is None or held[0] is not self.document:
-            self._pieces = (self.document, ScenePieces())
-        pieces = self._pieces[1]
+        pieces = self._scene_pieces()
         scene = scene_data(self.document, pieces=pieces, urls=urls)
-        if pieces.blocks or pieces.deferred_polyhedra is not None:
+        if pieces.blocks or pieces.arrays or pieces.deferred_polyhedra is not None:
             register_scene(pieces)
         selection = packed_selection(self.selection, display=True) if self.selection is not None else None
         return {"version": 1, "title": self._caption(), "scene": scene, "selection": selection}

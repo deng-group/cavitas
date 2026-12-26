@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { cavityMoves, memberStep } from "../src/viewer/step";
-import { cavitiesOnFrame, dressedFrame } from "../src/state/cavity-track";
+import { cavityMoves } from "./cavity-parts";
+import { memberStep } from "../src/viewer/step";
+import { cavitiesOnFrame, dressedFrame } from "../src/features/cavity/track";
 import { RegionStage, type RegionVolume } from "../src/viewer/gl/region-layer";
 import type { CavityDocument, CavityTrackDocument, SceneDocument, TrackedCavityDocument, Vec3 } from "../src/types";
 

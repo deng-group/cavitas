@@ -1,4 +1,4 @@
-import type { WorkspaceHandle } from "@cavitas/studio";
+import type { WorkspaceHandle } from "cavitas";
 import type { Viewer } from "../../web/src/viewer/gl/viewer";
 import { sharedCanvas } from "./diagnostics";
 import { refitPageCanvases } from "../../web/src/viewer/gl/shared";

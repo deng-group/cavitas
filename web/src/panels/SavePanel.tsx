@@ -193,7 +193,7 @@ export function SavePanel({
             <ArrowUp size={14} strokeWidth={2} aria-hidden />
           </button>
           {/* Every step of the path, each one a way back up to it. */}
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap">
+          <div className="save-crumbs flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap">
             {crumbs(listing?.path ?? "", separator).map((step, index) => (
               <span key={step.path} className="flex shrink-0 items-center gap-1">
                 {index > 0 && (
@@ -202,7 +202,7 @@ export function SavePanel({
                 <button
                   type="button"
                   onClick={() => void open(step.path)}
-                  className="rounded-full px-1.5 py-0.5 font-mono text-[11px] text-ink-muted hover:bg-whisper hover:text-ink"
+                  className="save-crumb rounded-full px-1.5 py-0.5 font-mono text-[11px] text-ink-muted hover:bg-whisper hover:text-ink"
                 >
                   {step.label}
                 </button>
@@ -241,7 +241,7 @@ export function SavePanel({
               <ul className="grid gap-px p-1">
                 {naming !== null && (
                   <li className="px-1 py-1">
-                    <input
+                    <label><input
                       autoFocus
                       value={naming}
                       spellCheck={false}
@@ -254,7 +254,7 @@ export function SavePanel({
                         if (event.key === "Escape") setNaming(null);
                       }}
                       className="field-input"
-                    />
+                    /></label>
                   </li>
                 )}
                 {(listing?.entries ?? []).map((entry) => (
@@ -366,7 +366,7 @@ function EntryRow({ entry, onOpen }: { entry: Entry; onOpen(): void }) {
       type="button"
       onClick={onOpen}
       aria-label={folder ? `Open ${entry.name}` : `Use the name ${entry.name}`}
-      className={`flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-[11px] transition-colors duration-100 hover:bg-whisper ${
+      className={`save-entry flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-[11px] transition-colors duration-100 hover:bg-whisper ${
         folder ? "text-ink" : "text-ink-faint"
       }`}
     >

@@ -664,6 +664,16 @@ def test_a_set_of_sequences_plays_each_member_at_the_rate_asked_for(series):
 
 
 @pytest.mark.heavy
+def test_a_run_in_a_set_plays_as_a_sequence_does(framework):
+    """A Trajectory carries a structure too, and was once drawn as that one still."""
+    def run(count):
+        return cavitas.Trajectory(framework, np.array([framework.cart_coords + [0, 0, 0.1 * at] for at in range(count)]))
+
+    shown = cavitas.show([(run(2), {"locator": "two"}), (run(3), {"locator": "three"})], query="every run", mode="notebook")
+    assert [document["frames"]["count"] for document in shown.selection["documents"]] == [2, 3]
+
+
+@pytest.mark.heavy
 def test_a_set_of_one_sequence_collapses_to_that_sequence(series):
     """A set of one is a detail view, and the detail view of a sequence plays."""
     frames = build_trajectory(series)

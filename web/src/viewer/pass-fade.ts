@@ -1,7 +1,7 @@
 import type { SceneDocument, Settings } from "../types";
 import type { DrawnScene } from "./gl/scene";
 import type { Viewer } from "./gl/viewer";
-import type { CavityLayer } from "./gl/cavity-layer";
+import type { MarkerLayers } from "./gl/marker-layers";
 import { paneSlot, type Runtime } from "../state/runtime";
 import { useScene } from "../state/store";
 import { copyOpacity } from "../lib/draw-style";
@@ -9,7 +9,7 @@ import { groupOpacity } from "./drawn";
 import { dimRegions } from "./region-stage";
 
 /**
- * How far in a pass loop has the guests and the cavity display (`state/pass-loop.ts`): 1 outside a pass's fades.
+ * How far in a pass loop has the guests and the scene layers (`state/pass-loop.ts`): 1 outside a pass's fades.
  * A factor on what the settings draw, never a setting itself, so the panel's sliders stay where they were set.
  */
 const faded = paneSlot(() => ({ value: 1 }));
@@ -38,14 +38,14 @@ export function writeOpacities(scene: DrawnScene, settings: Settings, document: 
 }
 
 /**
- * Fade the guests, their edges and the cavity display to `value` together, in the viewer `viewer` draws through.
+ * Fade the guests, their edges and the scene layers to `value` together, in the viewer `viewer` draws through.
  * Says whether anything changed, so the caller draws again only then.
  */
 export function showPassFade(
   runtime: Runtime,
   viewer: Viewer | null,
   scene: DrawnScene | null,
-  cavities: CavityLayer | null,
+  marks: MarkerLayers | null,
   value: number,
 ): boolean {
   const fade = Math.max(0, Math.min(1, value));
@@ -57,6 +57,6 @@ export function showPassFade(
     writeOpacities(scene, settings, document, fade);
   }
   dimRegions(viewer, fade);
-  cavities?.dim(fade);
+  marks?.dim(fade);
   return true;
 }

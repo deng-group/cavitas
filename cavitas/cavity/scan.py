@@ -28,6 +28,7 @@ from typing import Any, Callable, Iterable
 
 from .analysis import CavitySearchSettings
 from .detection import _included_sites, group_cavities_by_symmetry, labels_for_families
+from .engine.stopping import checkpoint
 
 #: The ladder scanned by default: a geometric run of tolerances in angstroms, wide
 #: enough to hold both of the package's own defaults -- ``label_symprec`` at 1e-3 and
@@ -118,6 +119,7 @@ def grouping_ladder(structure: Any, cavities: Iterable[Any], *,
     cavities = list(cavities)
     rungs = []
     for symprec in sorted({float(tolerance) for tolerance in tolerances}):
+        checkpoint()
         families = group_cavities_by_symmetry(
             structure, cavities, excluded_indices=excluded_indices,
             symprec=symprec, position_tolerance=position_tolerance,

@@ -155,7 +155,7 @@ WebGL counts its slot textures, and WebGPU includes the acceleration textures.
   `region-outline.ts` and `region-types.ts` in that directory;
   `web/src/viewer/region-stage.ts`.
 - WebGPU field residency and traversal: `web/src/viewer/gpu/surface-engine.ts`,
-  `surface-bricks.ts`, `shader-surface.ts`; density scalar ranges and exact overlay dependencies:
+  `region-bake.ts`, `shader-surface.ts`, `shader-cubes.ts`; density scalar ranges and exact overlay dependencies:
   `density-ranges.ts`, `density-rect.ts`, `density-state.ts`; adapter and consumers: `regions.ts`,
   `shader-region.ts`, `shader-region-field.ts`, `shader-region-edge.ts`.
 - Density: `cavitas/volume.py`, `cavitas/studio/volume_layer.py`,
@@ -169,14 +169,14 @@ WebGL counts its slot textures, and WebGPU includes the acceleration textures.
   triclinic and disordered fixtures, including categorical patches and seams.
 - `web/scripts/field-pyramid.test.ts` fixes odd wrapping, deterministic ties,
   scalar sample origins, levels built only as far as asked and conservative projection.
-  `surface-bricks.test.ts` requires the separable brick extrema (`surface-bricks.ts`:
-  minimum and maximum over a brick's wrapped box taken along x, then y, then z)
-  to equal each brick's whole box byte for byte.
+  `field-cubes.test.ts` and `region-bake.check.mjs` require that no block of
+  clear cubes reaches one the surface passes through
+  ([how regions and channels are marched](../rendering/cavity-march.md)).
   `field-detail.check.mjs` finds the first subpixel transition, compares two
   smaller distances, and requires exact zoomed-in and saved pixels against
   frozen finest bundles, on both projections and marches.
   `field-storage.test.ts` checks shared sample accounting, separate WebGL
-  slots, acceleration bytes and stable reservations across camera changes.
+  slots and stable reservations across camera changes.
 - Compare every pixel against the default march on the base revision: spheres,
   regions and Channels, all fill/outline modes, cuts, hidden labels, moving
   fields, triclinic and disordered structures, split panes, captures and
@@ -196,6 +196,8 @@ WebGL counts its slot textures, and WebGPU includes the acceleration textures.
   is an estimate, not a speed claim.
 - Engine boundary checks, unit and quick Python suites, frontend and library
   builds pass. Rebuild the shipped HTML and settings schema.
+- `web/scripts/field-surface-webgl.check.mjs`: a layer's field surface raises no WebGL error, leaves nothing of the frame
+  before, and is WebGPU's picture at every pose, across the cell's faces too.
 - Existing region checks: `web/scripts/region-webgpu.check.mjs`,
   `surface-engine.check.mjs`, `periodic-surface.test.ts`, `region-curve.test.ts`,
   `tests/test_region_periodic.py`. Retain the CPU reference check scripts.

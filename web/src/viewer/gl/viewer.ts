@@ -2,6 +2,7 @@ import { mark } from "../../lib/timeline";
 import { finestFieldPicture, fieldDetails, type FieldDetail } from "../field-detail";
 import { yieldPage } from "../../lib/yield-page";
 import { Object3D, Vector3, type Camera, type OrthographicCamera } from "three";
+import type { Runtime } from "../../state/runtime";
 import type { Detail } from "./detail";
 import { exactUnder, type RowSender } from "./positions";
 import { timed } from "../../lib/present-profile";
@@ -73,6 +74,8 @@ export interface Viewer {
   /** Take the canvas's size from its container again. */
   /** Match the drawing buffer to the host; `ratio` in place of the one live drawing uses. */
   resize(ratio?: number): void;
+  /** How many times the page's own box the host is made for a picture (`screenshot.ts`), read by `resize`; 1 on screen. */
+  enlarged: number;
   /**
    * The canvas drawn afresh and copied in the same task: the drawing buffer is
    * not kept past the frame it was shown in. A pane drawn by its page is read
@@ -80,6 +83,8 @@ export interface Viewer {
    */
   picture(): Promise<HTMLCanvasElement>;
   tiledPicture(across: number, down: number, tileSize: number): Promise<HTMLCanvasElement>;
+  /** Resolves once a picture would be drawn as every later one is; waited for before a host is enlarged for one. */
+  pictureReady(): Promise<void>;
   /** The density a pane draws at in the page's shared canvas; null for a viewer with a canvas of its own. */
   paneRatio(): number | null;
   /** `picture` as a PNG data URI. */
@@ -97,7 +102,7 @@ export interface Viewer {
    * `exact`, every atom at full detail whatever it costs.
    */
   draw(exact?: boolean): void;
-  /** Whether the last draw drew every row as it stands at rest: no detail plan left any out. */
+  /** Whether the last draw drew every row as it stands at rest: no detail plan left any out, and no density still marched in bands. */
   readonly drawnWhole: boolean;
   /** Send rows of a position texture to the card alone (`gl/positions.ts` `RowSender`). */
   sendSlice: RowSender;
@@ -114,12 +119,16 @@ export interface Viewer {
   compiled(): Promise<void>;
   /** Have a scene's detail planned before every frame; see `gl/detail.ts`. Returns the way to stop. */
   detail(detail: Detail): () => void;
+  /** The atom or piece drawn at a point of the canvas, in CSS pixels from its top left; null over neither. See `viewer/hit.ts`. */
+  numberAt: Renderer["numberAt"];
   /** Why this viewer cannot draw a points scene (`viewer/points/`), or null where it can. */
   readonly pointsRefusal: string | null;
   /** Whether a hand is on the camera, which is when the frame rate matters most. */
   hand(on: boolean): void;
   /** Hold the frame budget at a number of quads, or release it with null; see `Renderer.pin`. */
   pinBudget(quads: number | null): void;
+  /** Whether a moving draw may be made at the governor's lower density (`adaptiveResolution`); off, every draw is whole. */
+  adaptiveResolution: boolean;
   /**
    * Ask for a frame on the next tick, whoever else has already asked.
    *
@@ -163,7 +172,7 @@ export interface Viewer {
   project(point: readonly [number, number, number]): { x: number; y: number };
   /** The three.js camera, for the badges that have to be sized against it. */
   readonly three: Camera;
-  /** The canvas's height in pixels, which a badge's type size is measured in. */
+  /** The canvas's height in CSS pixels of the page, which a badge's type size is measured in: the page's own while the host is enlarged for a picture. */
   height(): number;
   /**
    * Run this when a context the GPU took away comes back.
@@ -180,15 +189,15 @@ export interface Viewer {
   dispose(): void;
 }
 
-export function viewerFor(host: HTMLElement, pane?: object, options?: { antialias?: boolean }): Viewer {
+export function viewerFor(host: HTMLElement, pane?: Runtime, options?: { antialias?: boolean }): Viewer {
   // WebGPU draws every viewer where it can, a pane of a page included; WebGL lays the frame and is the fallback.
   const onPage = Boolean(pane && pageCanvas(pane));
   const throughWebGpu = wantsWebGpu();
   // A pane on its page's canvas uploads again when that context comes back, without building its scene again.
-  const own = rendererFor(host, pane, { ...options, antialias: options?.antialias !== false && webGlMultisampled(onPage), keepRows: throughWebGpu || onPage });
+  const own = rendererFor(host, pane, { ...options, plainCanvas: !webGlMultisampled(onPage), keepRows: throughWebGpu || onPage });
   // Under `auto` a lone viewer asks for a WebGPU device only once it holds a points scene.
   const pointsRefusal = pointsRefusalOf(onPage);
-  const renderer: Renderer = throughWebGpu ? withWebGpu(own, host) : pointsRefusal === null ? withWebGpu(own, host, true) : own;
+  const renderer: Renderer = throughWebGpu || pointsRefusal === null ? withWebGpu(own, host, { lazy: !throughWebGpu, antialias: options?.antialias }) : own;
   const hooks = new Set<(view: View, exact: boolean) => void>();
   const written = new Set<(view: View) => void>();
   const tell = () => {
@@ -277,6 +286,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
       exactUnder(renderer.subject);
       return finestFieldPicture(renderer.camera, () => renderer.tiledPicture(across, down, tileSize, () => this.draw(true)), renderer.subject);
     },
+    pictureReady: () => renderer.pictureReady?.() ?? Promise.resolve(),
     async pngURI(): Promise<string> {
       return (await this.picture()).toDataURL("image/png");
     },
@@ -316,7 +326,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
     resize(ratio?: number): void {
       const width = host.clientWidth || 1;
       const height = host.clientHeight || 1;
-      renderer.resize(width, height, ratio ?? drawingRatio(width, height));
+      renderer.resize(width, height, ratio ?? drawingRatio(width, height), viewer.enlarged);
       laid = { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
       this.invalidate();
     },
@@ -390,7 +400,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
       if (renderer.frameCost !== undefined && renderer.paneRatio() === null) {
         const cost = renderer.frameCost;
         if (exact) governor.rest();
-        renderer.drawShare = exact || cost === null ? 1 : governor.moving(performance.now(), cost);
+        renderer.drawShare = exact || cost === null || !viewer.adaptiveResolution ? 1 : governor.moving(performance.now(), cost);
         recordWork(`share ${renderer.drawShare}`, 1);
         clearTimeout(resting);
         if (renderer.drawShare < 1) resting = setTimeout(() => { governor.rest(); viewer.draw(); }, governor.restAfter(cost ?? 0));
@@ -409,9 +419,16 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
     },
 
     detail: (detail) => renderer.detail(detail),
+    numberAt(x, y, lattice) {
+      // A frame asked for and not yet drawn is the one the answer has to be about.
+      if (pending) viewer.draw();
+      return renderer.numberAt(x, y, lattice);
+    },
     pointsRefusal,
     hand: (on) => renderer.hand(on),
     pinBudget: (quads) => renderer.pin(quads),
+    adaptiveResolution: false,
+    enlarged: 1,
 
     whenViewSet(listener): () => void {
       written.add(listener);
@@ -456,7 +473,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
     },
 
     height(): number {
-      return box().height;
+      return box().height / viewer.enlarged;
     },
 
     whenRestored: (handler) => renderer.whenRestored(handler),
@@ -473,6 +490,7 @@ export function viewerFor(host: HTMLElement, pane?: object, options?: { antialia
       compiling = null;
       hooks.clear();
       written.clear();
+      changed = null;
       renderer.dispose();
     },
   };

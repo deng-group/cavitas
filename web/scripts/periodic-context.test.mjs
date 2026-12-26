@@ -1,11 +1,18 @@
-/** Actual seven-frame band, served in memory as a selection and a trajectory.
- * Usage: node scripts/periodic-context.test.mjs <selection-url> <trajectory-url>
+/** A seven-frame band, served as a selection and as a trajectory.
+ * Usage: node scripts/periodic-context.test.mjs [selection-url] [trajectory-url]
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { TURNING_BAND, pythonServed } from "./python-pages.mjs";
 
-const [selectionUrl, trajectoryUrl] = process.argv.slice(2);
-if (!selectionUrl || !trajectoryUrl) throw new Error("pass selection and trajectory URLs");
+const served = process.argv[3] ? { selection: process.argv[2], trajectory: process.argv[3] } : await pythonServed("periodic-context", `${TURNING_BAND}
+selection = as_documents(band(), transition_duration=600)
+selection.serve()
+trajectory = cavitas.View(band(), cavities=(), chrome_on_hover=False)
+trajectory.serve()
+serving(selection=selection.url, trajectory=trajectory.url)
+`);
+const { selection: selectionUrl, trajectory: trajectoryUrl } = served;
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -39,8 +46,11 @@ try {
   assert.ok(moving > 0, "translation must interpolate, not cut to the destination");
   console.log(`PASS fixed ${count} instances, fixed camera, ${moving} interpolating instances`);
 
-  await page.getByRole("button", { name: "Scene", exact: true }).click();
-  await page.getByText("Periodic context", { exact: true }).click();
+  await page.getByRole("navigation", { name: "Panel sections" }).getByRole("button", { name: "Structure", exact: true }).click();
+  for (const id of ["structure.neighbours", "structure.periodic-context"]) {
+    const fold = page.locator(`button[aria-controls="${id}"]`);
+    if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
+  }
   await page.getByRole("radio", { name: "Manual", exact: true }).click();
   await page.waitForTimeout(450);
   const padded = (await points()).length;

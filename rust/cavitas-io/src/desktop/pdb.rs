@@ -3,6 +3,7 @@
 // Scientific numbers widened to f64; connectivity is built by cavitas-geometry.
 use super::atomic::{capitalize, symbol_to_atomic_num, element_from_atom_name_in_residue};
 use super::cell::cell_params_to_matrix;
+use super::residues::{Row, Span};
 /// A dummy atom: a site with no element (`X` in the element columns, or a water model's massless charge or lone-pair site), read as the symbol `X`, as ASE and Biopython name it.
 pub(super) const DUMMY: u8 = u8::MAX;
 
@@ -28,6 +29,9 @@ fn parse_element(line: &str) -> u8 {
         let elem_str = line[76..78].trim();
         if elem_str.eq_ignore_ascii_case("X") {
             return DUMMY;
+        }
+        if elem_str == "D" || elem_str == "T" {
+            return 1;
         }
         if !elem_str.is_empty() {
             // Capitalize: first char uppercase, rest lowercase
@@ -67,6 +71,43 @@ pub(super) fn parse_atom_line(line: &str) -> Option<(i32, Atom)> {
     let element = parse_element(line);
 
     Some((serial, Atom { x, y, z, element }))
+}
+
+/// What an `ATOM` or `HETATM` row says beside its element and place, by the columns of the wwPDB format 3.3. A blank
+/// chain takes the segment name MD programs write in columns 73 to 76, and a fourth letter of a residue's name column 21.
+pub(super) fn residue_row(line: &str) -> Row<'_> {
+    let field = |from: usize, to: usize| line.get(from..to.min(line.len())).unwrap_or("").trim();
+    let chain = field(21, 22);
+    Row {
+        chain: if chain.is_empty() { field(72, 76) } else { chain },
+        number: field(22, 26).parse().unwrap_or(0),
+        insertion: field(26, 27),
+        name: field(17, 21),
+        hetero: line.starts_with("HETATM"),
+        atom: field(12, 16),
+        alternate: field(16, 17),
+        b: field(60, 66).parse().unwrap_or(0.0),
+    }
+}
+
+/// The helices and strands a file's `HELIX` and `SHEET` records give.
+pub(super) fn elements(text: &str) -> [Vec<Span<'_>>; 2] {
+    let mut found = [Vec::new(), Vec::new()];
+    for line in text.lines().take_while(|line| !line.starts_with("ATOM  ") && !line.starts_with("HETATM")) {
+        let (kind, first, last) = match line.get(..6) {
+            Some("HELIX ") => (0, [19, 21, 25], [31, 33, 37]),
+            Some("SHEET ") => (1, [21, 22, 26], [32, 33, 37]),
+            _ => continue,
+        };
+        let field = |from: usize, to: usize| line.get(from..to.min(line.len())).unwrap_or("").trim();
+        let end = |[chain, number, insertion]: [usize; 3]| {
+            field(number, number + 4).parse::<i32>().ok().map(|parsed| (field(chain, chain + 1), parsed, field(insertion, insertion + 1)))
+        };
+        if let (Some(first), Some(last)) = (end(first), end(last)) {
+            found[kind].push([first, last]);
+        }
+    }
+    found
 }
 
 /// Parse CRYST1 record and convert cell parameters to a 3x3 matrix.

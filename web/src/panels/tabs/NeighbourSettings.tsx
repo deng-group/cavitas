@@ -5,6 +5,7 @@ import { Row, Segmented, SliderRow, Toggle } from "../../ui/controls";
 import { Fold } from "../../ui/Fold";
 import { contextShown, isSequence } from "../../document/context";
 
+import { FeatureParts } from "./FeaturePage";
 import { PERIODIC_CONTEXT_INFO } from "./StructureGeometry";
 import type { useStructureState } from "./StructureState";
 export function NeighbourSettings({ context }: { context: ReturnType<typeof useStructureState> }) {
@@ -30,11 +31,7 @@ return (<Fold
           value={settings.periodicGuestOpacity}
           onChange={(periodicGuestOpacity) => patch({ periodicGuestOpacity })}
         />
-        {/* The cavities' copies in the other cells: a shortcut to the pinned copy opacity (Cavities, Copies). */}
-        <SliderRow settingKey="periodicCavityOpacity" label="Cavities"
-          value={settings.periodicCavityOpacity ?? settings.cavityOpacity * settings.periodicOpacity}
-          onChange={(periodicCavityOpacity) => patch({ periodicCavityOpacity })}
-        />
+        <FeatureParts of="neighbours" />
         </div>
         <Row settingKey="completeBondsAcrossFaces"
         >

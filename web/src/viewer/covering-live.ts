@@ -27,10 +27,10 @@ export function liveCamera(viewer: Viewer): CoverCamera {
 }
 
 /** What covers `target` in the live view, measured against the camera, canvas and drawn scene the page holds now. */
-export function liveCovering(viewer: Viewer, scene: Omit<CoverScene, "inCamera">, frame: CameraFrame, target: TargetItem | TargetItem[], options: CoveringOptions = {}): Record<string, unknown> {
+export function liveCovering(viewer: Viewer, scene: Omit<CoverScene, "inCamera" | "pieces" | "sizes">, layers: (inCamera: CoverScene["inCamera"]) => Pick<CoverScene, "pieces" | "sizes">, frame: CameraFrame, target: TargetItem | TargetItem[], options: CoveringOptions = {}): Record<string, unknown> {
   const camera = liveCamera(viewer);
   const { inCamera } = sceneLens(viewer);
-  const objects = coverObjects({ ...scene, inCamera }, target);
+  const objects = coverObjects({ ...scene, ...layers(inCamera), inCamera }, target);
   const margin = marginPixels(objects, camera, options.margin ?? 0, options.marginAngstrom ?? 0);
   return { ...coveringReport(objects, camera, margin), camera: frame };
 }

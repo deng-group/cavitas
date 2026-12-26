@@ -124,13 +124,13 @@ def build_trajectory(
     chosen = (
         tuple(dict.fromkeys(int(index) for index in guest_indices)) if guest_indices else guests
     )
-    initial = _reference(structures[0].lattice, symbols, positions[0])
+    initial = _reference(structures[0].lattice, symbols, positions[0], structures[0])
     initial_units = _rigid_units(
         initial, bonding=bonding, bonds=supplied_bonds, separate_indices=chosen
     )
     positions = _unwrapped(lattice, positions, present, steps, initial_units)
     reference_index = int(np.argmax(present.sum(axis=1)))
-    reference = _reference(structures[0].lattice, symbols, positions[reference_index])
+    reference = _reference(structures[0].lattice, symbols, positions[reference_index], structures[0])
 
     units = _rigid_units(
         reference, bonding=bonding, bonds=supplied_bonds, separate_indices=chosen
@@ -194,7 +194,8 @@ class Trajectory:
         labels: Sequence[str] | None = None,
         stream: bool | None = None,
     ) -> "Trajectory":
-        """A trajectory file -- an XDATCAR, an extended XYZ, an ASE ``.traj``, an XTC or a DCD -- read where it lies.
+        """A trajectory file -- an XDATCAR, an extended XYZ, an ASE ``.traj``, an XTC or a DCD -- read where it lies,
+        or the models of a protein's or a nucleic acid's PDB or mmCIF file.
 
         The file is scanned once for where its frames start and a frame is
         parsed only when something asks for it. An XTC or a DCD holds positions

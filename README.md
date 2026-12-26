@@ -98,28 +98,29 @@ found.table          # one row per cavity: label, class, volume, widest point
 
 ## The web component
 
-The viewer is published as three packages:
+The viewer is one npm package, `cavitas`, with four imports:
 
-| Package | What it is |
+| Import | What it is |
 |---|---|
-| `@cavitas/core` | Scene documents and resource stores; runs in Node |
-| `@cavitas/studio` | `mount()` and the `<cavitas-studio>` element |
-| `@cavitas/react` | A React wrapper, with React 18 or 19 as a peer |
+| `cavitas/core` | Scene documents and resource stores; runs in Node |
+| `cavitas/io` | `open()`: a CIF, POSCAR, XYZ, PDB, LAMMPS or ASE file into a scene, in the page |
+| `cavitas` | `mount()` and the `<cavitas-studio>` element |
+| `cavitas/react` | A React wrapper, with React 18 or 19 as a peer |
 
 ```ts
-import { defineCavitasStudio } from '@cavitas/studio';
+import { defineCavitasStudio } from 'cavitas';
 
 defineCavitasStudio();
 const viewer = document.createElement('cavitas-studio');
 viewer.style.cssText = 'display:block;width:480px;height:360px';
-viewer.scene = scene;   // the scene document Python writes, or one you build with @cavitas/core
+viewer.scene = scene;   // the scene document Python writes, or one you build with cavitas/core
 document.body.append(viewer);
 ```
 
-Each element has its own settings, camera and playhead; a page shares one WebGL context across them. The packages are not on npm yet; `pnpm build:packages` in `web/` builds them, and [examples/npm/](examples/npm/README.md) has a working page for the element, React 18, React 19 and Node.
+Each element has its own settings, camera and playhead; a page holds at most two WebGL contexts however many it has. `npm install cavitas` installs it, `pnpm build:packages` in `web/` builds it, and [examples/npm/](examples/npm/README.md) has a working page for the element, a dropped file, React 18, React 19 and Node.
 
 - How to use it: [docs/library.md](docs/library.md).
-- What it must do: [spec/library/packages.md](spec/library/packages.md), [spec/library/element.md](spec/library/element.md), [spec/library/mount.md](spec/library/mount.md), [spec/library/react.md](spec/library/react.md), [spec/library/source.md](spec/library/source.md).
+- What it must do: [spec/library/packages.md](spec/library/packages.md), [spec/library/element.md](spec/library/element.md), [spec/library/mount.md](spec/library/mount.md), [spec/library/react.md](spec/library/react.md), [spec/library/source.md](spec/library/source.md), [spec/library/io.md](spec/library/io.md).
 
 ## For AI agents
 

@@ -34,7 +34,7 @@ export function SectionLink({
         openFold(fold);
         setTab(tab);
       }}
-      className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-whisper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      className="text-button inline-flex items-center gap-1 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-whisper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
     >
       {children}
       <ChevronRight size={12} strokeWidth={2} aria-hidden />

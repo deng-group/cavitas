@@ -107,7 +107,7 @@ export function layoutLines(runs: readonly LabelRun[], size: number, widthOf: (l
 
 /** A label's text box in CSS pixels, with its baseline and the middle of its main text from the top. */
 export function measureLabel(spec: LabelSpec, face: string, painter: CanvasRenderingContext2D): Measured & { baseline: number } {
-  const weight = spec.cavity ? PRINTED.weight : 400;
+  const weight = spec.mark ? PRINTED.weight : 400;
   const { width, height, baseline, middle } = layoutLines(spec.runs, spec.size, (line) => measureRuns(line, spec.size, face, painter, weight).width);
   return { width, height, baseline, middle };
 }
@@ -170,7 +170,7 @@ export function paintLabels(
       baseline: (label.box.top + label.baseline) * pixels,
       size: size * pixels,
       face,
-      weight: label.spec.cavity ? PRINTED.weight : 400,
+      weight: label.spec.mark ? PRINTED.weight : 400,
       color,
       ground: behind,
       halo,
@@ -217,8 +217,8 @@ export function paintLeader(
   painter.restore();
 }
 
-/** The colour of a label's border: its own `halo`, or else white on a cavity's text and the picture's ground on the rest; null for none. */
+/** The colour of a label's border: its own `halo`, or else white on a mark's text and the picture's ground on the rest; null for none. */
 export function groundOf(spec: LabelSpec, ground: string): string | null {
   if (spec.halo !== undefined) return spec.halo;
-  return spec.cavity ? PRINTED.ground : ground;
+  return spec.mark ? PRINTED.ground : ground;
 }

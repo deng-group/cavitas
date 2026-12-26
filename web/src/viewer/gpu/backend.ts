@@ -2,7 +2,6 @@ import { holdsPoints, isWithin, itemsOf, ordered, type Found } from "./scene-ite
 import { screenEffectsOf } from "./screen-effects-view";
 import { htmlBoot } from "../../state/html-boot";
 import { GOVERNOR_STEPS } from "../gl/governor";
-import { drawnPixels } from "../gl/density";
 /**
  * A WebGL renderer that hands a scene to WebGPU when WebGPU can draw all of it
  * (`spec/rendering/webgpu.md`).
@@ -11,7 +10,7 @@ import { drawnPixels } from "../gl/density";
  * framing and every hook keep reading it. Before each frame this asks whether
  * everything the frame would show is a mesh drawn with `sphereMaterial` or
  * `cylinderMaterial` (tagged `userData.imposter`, `gl/imposters.ts`) or a
- * cavity badge. If so, WebGL
+ * mark badge. If so, WebGL
  * clears its canvas and WebGPU draws those meshes, in three's own order, on a
  * canvas laid over it that lets the pointer through; if not, WebGL draws as it
  * always has and the WebGPU canvas is hidden. A group's opaque atoms and bonds
@@ -25,6 +24,7 @@ import {
   type Mesh, type ShaderMaterial, type Texture,
 } from "three";
 import type { Renderer } from "../gl/renderer";
+import { pointSeen, viewDepthOf } from "../gl/number-pass";
 import { drawerFor, type Drawer, type FrameView, type Item, type Timing } from "./drawer";
 import { CULLS } from "./backend-choice";
 import { record } from "./backend-drawn";
@@ -36,14 +36,17 @@ import { webGpuTiles } from "./backend-tiles";
 export { askedBackend, pointsRefusalOf, wantsWebGpu, webGlMultisampled, type Backend } from "./backend-choice";
 export { captureWebGpu, drawnBy, loseWebGpu, timeWebGpu, webGpuBytes, type Drawn } from "./backend-drawn";
 
+/** How many times an export reads the rows back before it gives up. */
+const RESTORES = 8;
 /** How many times a points scene's lost or failed device is asked for again before the viewer gives up on it. */
 const POINTS_RESTARTS = 2;
 
 /**
  * `gl` drawing through WebGPU wherever it can, on a canvas over `host`. A `lazy` one (`auto`) asks for a device only
- * once it holds a points scene, and draws everything else with WebGL as a viewer without WebGPU does.
+ * once it holds a points scene, and draws everything else with WebGL as a viewer without WebGPU does. `antialias: false`
+ * draws this viewer's frames at one sample a pixel, whatever else shares its device.
  */
-export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Renderer {
+export function withWebGpu(gl: Renderer, host: HTMLElement, { lazy = false, antialias = true }: { lazy?: boolean; antialias?: boolean } = {}): Renderer {
   const canvas = window.document.createElement("canvas");
   canvas.dataset.backend = "webgpu";
   Object.assign(canvas.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", pointerEvents: "none", display: "none" });
@@ -59,24 +62,28 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
   /** `window.__CAVITAS_WARM__ = false`, read once at boot, leaves the warming frame out: for checks. */
   const WARM = htmlBoot("__CAVITAS_WARM__") !== false;
   let warming: ReturnType<typeof setTimeout> | undefined;
+  let warmingNow = false;
   let failed = lazy ? "auto: no points scene" : "starting";
   // Until the device answers, WebGL lays each frame and draws nothing: a frame it drew would upload every row and
   // position texture to the card, where they would stay beside WebGPU's own copies for the life of the page.
   let starting = false;
+  /** Resolves once the device has answered, whatever it said. */
+  let begun = Promise.resolve();
   /** When the first frame with a points scene's atoms on it was drawn, in the page's milliseconds. */
   let pointsAt: number | null = null;
   let restarts = 0;
   const start = (): void => {
     starting = true;
     failed = "starting";
-    drawerFor(canvas, () => wrapped.draw()).then(
+    begun = drawerFor(canvas, () => wrapped.draw(), antialias).then(
       (made) => {
         if (disposed) { made?.dispose(); return; }
         drawer = made;
         // Over the host only once the device is up: a viewer whose device fails has no second canvas to leave behind.
         if (made && !canvas.parentElement) {
           if (window.getComputedStyle(host).position === "static") host.style.position = "relative";
-          host.appendChild(canvas);
+          // Under the words and the key, which may have been written before the device answered (`viewer/live-text.ts`, `viewer/live-key.ts`).
+          host.insertBefore(canvas, host.querySelector(":scope > :is([data-cavitas-text], [data-cavitas-key])"));
         }
         starting = false;
         failed = made ? "" : "no WebGPU adapter";
@@ -103,6 +110,12 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     copy.getContext("2d")!.drawImage(source, 0, 0);
     return copy;
   };
+  /** A picture waits for the device and for the rows on their way to it: until they are there WebGL draws the frame, and rounds it otherwise. */
+  const readyForPicture = async (): Promise<void> => {
+    await begun;
+    const found = drawer && !drawer.error ? itemsOf(gl.scene, gl.camera) : "";
+    if (typeof found !== "string") await drawer!.rowsSent(found);
+  };
   const show = (on: boolean) => (canvas.style.display = on ? "block" : "none");
   /** A points scene is pictured by WebGPU alone: WebGL holds none of its atoms. */
   const refusePoints = (): void => {
@@ -123,12 +136,13 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
   /** Whoever rebuilds the scene when WebGL's context comes back; asked as well when the rows WebGPU held are lost. */
   const rebuilds = new Set<() => void>();
   let rebuilding = false;
+  const rowsAway = (): boolean => Boolean(drawer?.holding(aliveRows()));
   /**
    * Whether WebGL can draw the subject now. Rows held only on the card are read back first, and the frame is drawn
    * again once they are; with the device gone they cannot be, and the scene is built again.
    */
   const rowsReady = (exact: boolean): boolean => {
-    if (!drawer?.holding(aliveRows())) return true;
+    if (!drawer || !rowsAway()) return true;
     if (drawer.error) {
       if (!rebuilding) for (const rebuild of rebuilds) rebuild();
       rebuilding = true;
@@ -137,21 +151,27 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     void drawer.restore().catch(() => undefined).then(() => wrapped.draw(exact));
     return false;
   };
-  /** The rows held only on the card given back before WebGL draws an export. */
-  const rowsBack = async (): Promise<void> => {
-    if (!drawer?.holding(aliveRows())) return;
-    if (drawer.error) {
-      rowsReady(true);
-      throw new Error("the GPU was lost and the scene is being built again; take the picture again");
+  /**
+   * Read the rows held only on the card back for an export WebGL draws, and call `take` in the task they are found there
+   * in: a frame WebGPU draws while the page waits lets them go again.
+   */
+  const withRows = async <T>(take: () => T): Promise<T> => {
+    for (let tries = 0; rowsAway(); tries += 1) {
+      if (drawer!.error) {
+        rowsReady(true);
+        throw new Error("the GPU was lost and the scene is being built again; take the picture again");
+      }
+      if (tries === RESTORES) throw new Error("the scene's rows did not come back off the card; take the picture again");
+      await drawer!.restore();
     }
-    await drawer.restore();
+    return take();
   };
-  const drawGl = (exact: boolean, reason: string) => {
+  const drawGl = (exact: boolean, reason: string, passing = false) => {
     if (!rowsReady(exact)) return;
     rebuilding = false;
     show(false);
     record.drawn = { backend: "webgl", reason, batches: 0 };
-    gl.draw(exact);
+    gl.draw(exact, false, exact, passing);
     glHasDrawn = true;
     glClear = true;
   };
@@ -161,6 +181,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
    */
   const releaseGl = (): void => {
     if (!drawer || exporting) return;
+    gl.releaseSamples();
     gl.subject.traverse((object) => {
       for (const material of [(object as Mesh).material ?? []].flat()) {
         material.userData.releaseRegionTarget?.();
@@ -169,6 +190,16 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         }
       }
     });
+  };
+  const exported = async (take: () => Promise<HTMLCanvasElement>): Promise<HTMLCanvasElement> => {
+    exporting += 1;
+    try {
+      return await take();
+    } finally {
+      exporting -= 1;
+      glClear = true;
+      releaseGl();
+    }
   };
   /**
    * Whether WebGL's canvas must be cleared by the next frame WebGPU draws: after a frame WebGL drew, a change of
@@ -200,7 +231,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
     },
     drawShare: 1,
     get drawnWhole() {
-      return gl.drawnWhole;
+      return gl.drawnWhole && !starting && !(canvas.style.display === "block" && drawer!.filling);
     },
     get camera() {
       return gl.camera;
@@ -280,19 +311,21 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
       // Large rows mirror in pages off the card; WebGL draws the frame until they are all on it.
       // While rows go to the card WebGL draws the frame once; a moving draw after it keeps that picture, as each WebGL
       // frame of a heavy scene held the card the upload waits on (seconds a frame on a slow card). A picture still draws.
-      if (!drawer.mirrorsReady(screen.items)) {
+      // A layer's pieces on their way are left out until they are there: the atoms never go back to WebGL for them.
+      const items = exact ? screen.items : screen.items.filter((item) => item.kind !== "pieces" || drawer!.mirrorsReady([item]));
+      if (!drawer.mirrorsReady(items)) {
         if (!exact && drawnWhileUploading) {
           record.drawn = { backend: "webgl", reason: "rows uploading", batches: 0 };
           return;
         }
         drawnWhileUploading = true;
-        return drawGl(exact, "rows uploading");
+        return drawGl(exact, "rows uploading", !exact);
       }
       drawnWhileUploading = false;
       for (const item of found) item.modelView.multiplyMatrices(gl.camera.matrixWorldInverse, item.mesh.matrixWorld);
-      const surface = drawnPixels(gl.canvas, gl.paneRatio());
+      const surface = gl.drawing();
       laid = {
-        items: timed("items", () => ordered([...screen.items], gl.camera)),
+        items: timed("items", () => ordered(warmingNow ? items.filter((item) => item.kind !== "density") : [...items], gl.camera)),
         view: {
           projection: gl.camera.projectionMatrix,
           width: exact ? surface.width : Math.max(1, Math.round(surface.width * (wrapped.drawShare ?? 1))),
@@ -300,6 +333,7 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
           share: exact ? 1 : wrapped.drawShare ?? 1,
           surface,
           progressive: !exact,
+          warming: warmingNow,
           farLattice: found.find((item) => item.mesh.userData.lattice)?.mesh.userData.lattice as number[][] | undefined,
           cssHeight: gl.camera.userData.cssHeight as number | undefined,
           background: [ground.color.r, ground.color.g, ground.color.b, ground.alpha],
@@ -330,7 +364,8 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         warming = setTimeout(() => {
           if (disposed || (wrapped.drawShare ?? 1) !== 1) return;
           wrapped.drawShare = GOVERNOR_STEPS[GOVERNOR_STEPS.length - 1];
-          try { wrapped.draw(false); } finally { wrapped.drawShare = 1; }
+          warmingNow = true;
+          try { wrapped.draw(false); } finally { wrapped.drawShare = 1; warmingNow = false; }
           wrapped.draw(false);
         }, 1000);
       }
@@ -340,7 +375,17 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         ...(points ? { points: true, pointsPending: drawer.pointsPending, pointsAt, restarts, played: drawer.pointsPlayed } : {}),
         drawnAt: performance.now() };
     },
+    async numberAt(x, y, lattice) {
+      if (record.drawn.backend !== "webgpu" || !drawer || !laid) return gl.numberAt(x, y, lattice);
+      const { width, height } = laid.view.surface ?? laid.view, box = gl.size();
+      const across = Math.floor(x * width / box.width), down = Math.floor(y * height / box.height);
+      const seen = pointSeen(gl.camera, gl.subject, 2 * (across + 0.5) / width - 1, 1 - 2 * (down + 0.5) / height);
+      const found = await drawer.numberAt(across, down, lattice.matrix);
+      return found && { mesh: (found.item as Found).mesh, number: found.number, image: found.image, point: seen(viewDepthOf(gl.camera, found.depth)) };
+    },
+    pictureReady: readyForPicture,
     async snapshot(drawExact?: () => void) {
+      await readyForPicture();
       drawExact?.();
       // The frame WebGPU draws, copied in the task it was drawn in as WebGL's is: the picture is the screen's, and
       // WebGL never uploads the scene for it.
@@ -349,18 +394,13 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         if (record.drawn.backend === "webgpu" && !record.drawn.pointsPending) return copyOf(canvas);
       }
       refusePoints();
-      await rowsBack();
-      exporting += 1;
-      try {
+      return withRows(() => exported(() => {
         gl.draw(true);
-        return await gl.snapshot();
-      } finally {
-        exporting -= 1;
-        glClear = true;
-        releaseGl();
-      }
+        return gl.snapshot();
+      }));
     },
     async tiledPicture(across, down, tileSize, draw) {
+      await readyForPicture();
       // Laid once with the size rule measured on the whole picture, as WebGL's tiles are, then drawn by WebGPU tile by
       // tile, each copied in the task it was drawn in.
       if (drawer && !drawer.error) {
@@ -375,20 +415,14 @@ export function withWebGpu(gl: Renderer, host: HTMLElement, lazy = false): Rende
         }
       }
       refusePoints();
-      await rowsBack();
-      exporting += 1;
-      try {
-        return await gl.tiledPicture(across, down, tileSize, draw);
-      } finally {
-        exporting -= 1;
-        glClear = true;
-        releaseGl();
-      }
+      return withRows(() => exported(() => gl.tiledPicture(across, down, tileSize, draw)));
     },
     dispose() {
       disposed = true;
       clearTimeout(warming);
       drawer?.dispose();
+      if (record.drawer === drawer) record.drawer = null;
+      laid = null;
       canvas.remove();
       gl.dispose();
     },

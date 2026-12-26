@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SettingsSchema, type Settings } from "../../settings/schema";
 import { SETTINGS_REGISTRY, type SettingDefinition } from "../../settings/registry";
-import { NOT_WIDGETS } from "../../settings/widget-names";
+import type { Property } from "../../feature/types";
 
 interface Shape { type?: string; enum?: string[]; anyOf?: Shape[]; pattern?: string }
 const shapes = z.toJSONSchema(SettingsSchema, { io: "input" }).properties as Record<keyof Settings, Shape>;
@@ -25,19 +25,12 @@ export function widgetForm(key: keyof Settings): WidgetForm {
   return "link";
 }
 
-/** The keys a `widgets` value names that this build can draw, in order: unknown keys are kept in the setting, not drawn. */
-export function drawnWidgets(keys: readonly string[]): (keyof Settings)[] {
-  const drawn: (keyof Settings)[] = [];
-  for (const key of keys) {
-    if (key in SETTINGS_REGISTRY && !NOT_WIDGETS.has(key as keyof Settings) && !drawn.includes(key as keyof Settings)) drawn.push(key as keyof Settings);
-  }
-  return drawn;
-}
+/** The same for a setting a feature or a layer declared. */
+export const contributedForm = (property: Property): WidgetForm =>
+  property.type === "boolean" ? "toggle" : property.type === "string" && !property.enum && property.format !== "color" ? "link" : "card";
 
 /** The value a capsule shows beside its name; a switch shows none, its fill is its state. */
-export function widgetValue(key: keyof Settings, value: unknown): string {
-  const definition: SettingDefinition = SETTINGS_REGISTRY[key];
-  if (typeof value === "boolean") return "";
+export function widgetValue(definition: SettingDefinition, value: unknown): string {
   if (typeof value === "string") return definition.kind === "colour" ? "" : value;
   if (typeof value === "number") {
     const decimals = definition.decimals ?? (Number.isInteger(value) ? 0 : 2);

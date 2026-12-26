@@ -1,3 +1,4 @@
+import type { Waiting } from "./layer-wait";
 import type { PlaybackMode, PlaybackDirection } from "./playback-mode";
 
 /**
@@ -54,8 +55,8 @@ export interface PlaybackState {
   nextFrame(): number | null;
   /** Whether the playhead waits for its frames now: says so in `buffering` and in the probe when that changes. */
   waits(): boolean;
-  /** Whether it waits, decided elsewhere (a split's page, for every pane together). */
-  hold(buffering: boolean): void;
+  /** What it waits for, decided elsewhere (a split's page, for every pane together), said again for as long as it waits. */
+  hold(waiting: Waiting): void;
   setFps(fps: number): void;
   setSeeking(seeking: boolean): void;
   setPlaying(playing: boolean): void;

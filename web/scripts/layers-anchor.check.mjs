@@ -29,7 +29,7 @@ tube = {"id": "tube", "primitive": "tube", "points": [{"site": 0, "image": [0, 0
 pages = {}
 for name, shown, primitives in [("tube", [0, 0, 0, 0], [tube]), ("gold", [1, 0, 0, 0], []), ("copper", [0, 1, 0, 0], [])]:
     channel = {"target": "visibility", "values": shown, "threshold": 0.5}
-    layer = {"engineApi": "0.1.0", "periodicity": "none", "time": {"mode": "static", "data": {"primitives": primitives, "atomChannels": [channel]}}}
+    layer = {"engineApi": "0.2.0", "periodicity": "none", "time": {"mode": "static", "data": {"primitives": primitives, "atomChannels": [channel]}}}
     view = cavitas.View(frames, layers={"anchor": layer})
     pages[name] = {"scene": view.document, "selection": view.selection}
 print(json.dumps(pages))

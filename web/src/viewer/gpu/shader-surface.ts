@@ -1,5 +1,5 @@
 /**
- * Shared first-hit engine. Programs supply surfaceConfig, surfaceWithin (how far past its level a point is, zero or more inside) and surfaceEmptyUntil.
+ * Shared first-hit engine. A program supplies surfaceConfig; surfaceWithin, how far past its level a point is, zero or more inside; surfaceCrossing, where a march along a ray first stands inside what is drawn (inward) or outside it, by steps of a length, onWall where it begins on the wall it came in by and so on the other side, whichever way that point's own read rounds (cubeCrossing of shader-cubes.ts); and surfaceBeside, surfaceWithin for a point beside a crossing.
  *
  * A ray that meets nothing comes back with `met` false and is discarded by the entry point, which returns at once: by the language's rules `discard` only stops a fragment's writes, and whether the rest of the program still runs for it is the compiler's choice.
  */
@@ -9,6 +9,8 @@ struct SurfaceHit {
   f: vec3f, dir: vec3f, origin: vec3f, o: vec3f, d: vec3f,
   t: f32, far: f32, entry: bool, view: vec3f, met: bool,
 };
+// Where a march changes sides: the samples either side of the change and how far past the level each is; first, the march began on the side looked for. held: cube and offset are the grid cube the later sample stands in and its place there (shader-cubes.ts).
+struct Crossing { met: bool, first: bool, before: f32, at: f32, pastBefore: f32, past: f32, held: bool, cube: vec2u, offset: vec3f };
 fn traceSurface(position: vec4f) -> SurfaceHit { return traceSurfaceFrom(position, 0.0); }
 // start: the view depth before which the ray is known to meet nothing (0: from the box). A start inside a body falls back to the box, so a wall is never mistaken for a cut face.
 fn traceSurfaceFrom(position: vec4f, start: f32) -> SurfaceHit {
@@ -45,38 +47,19 @@ fn traceSurfaceFrom(position: vec4f, start: f32) -> SurfaceHit {
       if (begin > near && begin < far && surfaceWithin(o + d * begin) < 0.0) { near = begin; }
     }
   }
+  let met = surfaceCrossing(o, d, near, far, config.step, true, false);
+  if (!met.met) { return missed; }
+  let entry = met.first;
   var t = near;
-  var before = t;
-  var past = surfaceWithin(o + d * t);
-  var pastBefore = past;
-  var beforeRead = true;
-  let entry = t == near && past >= 0.0;
-  var hit = entry;
-  let steps=i32(ceil((far-near)/config.step))+1;
-  for (var i = 0; i < steps && !hit; i++) {
-    // Skip volume reads, preserving EVERY rounded addition of the reference sample lattice.
-    // Multiplication by jump shifts a few hit/outline pixels even though the real-valued lattice is the same.
-    let jump = i32(min(f32(steps - 1 - i), max(0.0, floor(surfaceEmptyUntil(o + d * t, d) / config.step) - 1.0)));
-    for (var skipped = 0; skipped < jump; skipped++) { t += config.step; }
-    i += jump;
-    before = t;
-    pastBefore = past;
-    beforeRead = jump == 0;
-    t += config.step;
-    if (t > far) { break; }
-    past = surfaceWithin(o + d * t);
-    hit = past >= 0.0;
-  }
-  if (!hit) { return missed; }
   if (!entry) {
     // The crossing between the last sample outside and the first inside. A field of flat pieces is a straight line along the ray within a piece, so the chord through the two samples lands on the crossing where they share one; two reads, each replacing the end on its own side, close on it where they do not. Six halvings read six times to come within a sixty-fourth of a step.
-    var a = before;
-    var b = t;
-    // After a jump over empty space the sample before the hit was never read.
-    if (!beforeRead) { pastBefore = surfaceWithin(o + d * a); }
+    var a = met.before;
+    var b = met.at;
+    var pastBefore = met.pastBefore;
+    var past = met.past;
     for (var k = 0; k < 2; k++) {
       let m = a + (b - a) * clamp(pastBefore / (pastBefore - past), 0.0, 1.0);
-      let pastM = surfaceWithin(o + d * m);
+      let pastM = surfaceBeside(met, o, d, m);
       if (pastM >= 0.0) { b = m; past = pastM; } else { a = m; pastBefore = pastM; }
     }
     t = a + (b - a) * clamp(pastBefore / (pastBefore - past), 0.0, 1.0);
@@ -115,17 +98,6 @@ struct SurfacePresent { @location(0) colour: vec4f, @builtin(frag_depth) depth: 
   let hit = surfaceSample(ray);
   if (hit.distance == 0.0) { discard; return SurfacePresent(vec4f(0.0), 1.0); }
   return SurfacePresent(hit.colour, clamp(depthOf(vec3f(0.0, 0.0, -abs(hit.distance))), 0.0, 1.0));
-}
-`;
-
-/** Brick geometry shared by scalar and multi-frame field policies. Texture sampling supplies extrema. */
-export const SURFACE_BRICKS = /* wgsl */ `
-fn brickCell(f: vec3f, shape: vec3f) -> vec3i { return vec3i(clamp(floor(fract(f.zyx) * shape / 8.0), vec3f(0.0), ceil(shape / 8.0) - 1.0)); }
-fn brickExit(f: vec3f, d: vec3f, shape: vec3f) -> f32 {
-  let cell = vec3f(brickCell(f, shape));
-  let boundary = floor(f.zyx) + min((cell + select(vec3f(0.0), vec3f(1.0), d.zyx >= vec3f(0.0))) * 8.0 / shape,vec3f(1.0));
-  let distance = select((boundary - f.zyx) / d.zyx, vec3f(1e30), abs(d.zyx) < vec3f(1e-12));
-  return min(min(distance.x, distance.y), distance.z);
 }
 `;
 
@@ -179,7 +151,9 @@ fn surfaceOutline(p: vec2i, size: vec2i) -> f32 {
   let q=p+vec2i(x,y);if(any(q<vec2i(0))||any(q>=size)){continue;}
   let other=outlineDistance(q);
   let distance=select(other,centre,centre>0.0);
-  if(distance<=0.0 || f32(x*x+y*y)>pow(outlineRadius(distance),2.0)){continue;}
+  let reach=pow(outlineRadius(distance),2.0);
+  // A line thinner than a pixel is still one pixel wide, on the surface's side of its edge.
+  if(distance<=0.0 || f32(x*x+y*y)>${boundHitPixels ? "select(reach,max(reach,1.0),centre>0.0)" : "reach"}){continue;}
   if((centre==0.0)!=(other==0.0) && outlineVisible(p,distance)){outlinePixel=select(q,p,centre>0.0);return distance;}
   if(centre>0.0 && other>centre+outlineFold(centre) && outlineVisible(p,centre)){outlinePixel=p;return centre;}
  }}

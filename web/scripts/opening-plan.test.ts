@@ -42,6 +42,7 @@ describe.each(["triclinic", "disordered"])("yielded opening plan: %s", kind => {
     original.solve(coordinates);
     const source = buildScene(document, settings, original);
     const data = prepareScene(source);
+    for (const { sticks } of data.rows) expect(Boolean(sticks.texels)).toBe(true);
     const positions = positionsFor(sitesOf(document).length, undefined, undefined,
       { data: data.geometry.referencePositions!, boxes: data.geometry.referenceBounds });
     expect(positions.data[1]).toBe(data.geometry.referencePositions);
@@ -53,4 +54,22 @@ describe.each(["triclinic", "disordered"])("yielded opening plan: %s", kind => {
     }
     scene.dispose(); source.dispose(); positions.dispose(); original.dispose();
   });
+});
+
+it("draws no group at no opacity, and draws it again above it", () => {
+  const positions = positionsFor(sitesOf(fixture).length);
+  positions.put(1, sitesOf(fixture).coordinates());
+  const scene = buildScene(fixture, settings, positions);
+  const each = (work: (key: string) => void) => { for (const { key } of scene.groups) work(key); };
+  scene.outline(true, "#000000", 0.05);
+  const drawn = () => scene.batches.map(({ material }) => material.visible);
+  const whole = drawn();
+  expect(whole).toContain(true);
+  each((key) => scene.opacity(key, 0));
+  expect(drawn()).not.toContain(true);
+  each((key) => { scene.shown(key, false); scene.opacity(key, 0.4); });
+  expect(drawn()).not.toContain(true);
+  each((key) => scene.shown(key, true));
+  expect(drawn()).toEqual(whole);
+  scene.dispose(); positions.dispose();
 });

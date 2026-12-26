@@ -63,14 +63,14 @@ describe("layer payload review candidate", () => {
     expect(LayerDescriptionSchema.safeParse({ ...example(), time: { mode: "series", frames } }).success).toBe(false);
   });
   it("permits only versioned top-level replacement patches and layer operations", () => {
-    expect(LayerPatchSchema.parse({ engineApi: "0.1.0", window: null, time: { mode: "static", data: { primitives: [] } } }))
-      .toEqual({ engineApi: "0.1.0", window: null, time: { mode: "static", data: { primitives: [] } } });
-    for (const bad of [{ window: null }, { engineApi: "0.2.0" }, { engineApi: "0.1.0", primitives: [] }, { engineApi: "0.1.0", time: null }]) {
+    expect(LayerPatchSchema.parse({ engineApi: "0.2.0", window: null, time: { mode: "static", data: { primitives: [] } } }))
+      .toEqual({ engineApi: "0.2.0", window: null, time: { mode: "static", data: { primitives: [] } } });
+    for (const bad of [{ window: null }, { engineApi: "0.3.0" }, { engineApi: "0.2.0", primitives: [] }, { engineApi: "0.2.0", time: null }]) {
       expect(LayerPatchSchema.safeParse(bad).success).toBe(false);
     }
     for (const operation of [
       { operation: "set", id: "path", description: example() },
-      { operation: "update", id: "path", patch: { engineApi: "0.1.0", charts: [] } },
+      { operation: "update", id: "path", patch: { engineApi: "0.2.0", charts: [] } },
       { operation: "remove", id: "path" },
     ]) expect(LayerOperationSchema.parse(operation)).toEqual(operation);
   });

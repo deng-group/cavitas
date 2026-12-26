@@ -9,11 +9,12 @@
  * yet is laid along the foot from the trailing corner on a tall scene, and down the trailing edge on a short one. When
  * the scene is too small for some, they fold into a "+N" capsule.
  */
+import { CORNER_GAP } from "../../lib/pointer";
 import type { Widget, WidgetCorner } from "../../settings/widget-sets";
 
 /** The corner row's button and the gap between its buttons, in CSS pixels: the grid's cell is their sum. */
 export const SLOT = 36;
-export const GAP = 5;
+export const GAP = CORNER_GAP;
 export const PITCH = SLOT + GAP;
 /** Columns are a quarter of a cell, so capsules of any width stand a gap apart; every fourth column is a button's. */
 export const QUARTERS = 4;

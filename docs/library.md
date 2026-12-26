@@ -1,7 +1,7 @@
 # Embed the viewer
 
-The viewer is the studio component: `@cavitas/studio` (`<cavitas-studio>`, `CavitasStudio`). The names
-`@cavitas/viewer`, `<cavitas-viewer>`, `defineCavitasViewer` and `CavitasViewer` still work and mean the same thing.
+The viewer is the studio component: `cavitas` (`<cavitas-studio>`, `CavitasStudio`). The names
+`<cavitas-viewer>`, `defineCavitasViewer` and `CavitasViewer` still work and mean the same thing.
 
 The Python viewer still ships as one HTML file. The separate browser library is
 built from the same viewer:
@@ -12,16 +12,15 @@ pnpm build:lib
 ```
 
 `dist-lib/index.js` is the ESM entry and `dist-lib/types/index.d.ts` describes
-its public API. The legacy build remains available. The npm workspace builds three packages:
-`@cavitas/core` (Node-safe documents and resource stores), `@cavitas/studio`
-(mount and element, bundling React/React DOM), and `@cavitas/react` (the wrapper,
-with only `react >=18` as a peer). Use a bundler to resolve the module worker asset.
+its public API. The legacy build remains available. The npm package `cavitas` has four imports: `cavitas` (mount and element, bundling React and React DOM), `cavitas/io`
+(files opened without Python), `cavitas/react` (the wrapper, with `react >=18` as its peer) and `cavitas/core`
+(Node-safe documents and resource stores). It has no dependencies. Use a bundler to resolve the module worker asset.
 
 Give the viewer a host with an explicit size and a scene document in the same
 format Python writes into its HTML page:
 
 ```ts
-import { mount } from '@cavitas/studio';
+import { mount } from 'cavitas';
 
 const handle = mount(host, scene, {
   theme: 'dark',
@@ -37,14 +36,15 @@ handle.dispose();
 ```
 
 Each host has its own settings, camera, playhead, focused shortcuts and shadow
-styles. A document shares one WebGL context across library mounts. Dispose a
+styles. A document's first viewer has a canvas of its own and the others share one, so
+a page holds at most two WebGL contexts. Dispose a
 handle when its host is removed; this also stops fetches and composer workers.
 The snapshot is an immutable record of camera, frame and settings.
 
 For an element, register it explicitly and pass data as properties:
 
 ```ts
-import { defineCavitasStudio } from '@cavitas/studio';
+import { defineCavitasStudio } from 'cavitas';
 defineCavitasStudio();
 const viewer = document.createElement('cavitas-studio');
 viewer.style.cssText = 'display:block;width:480px;height:360px';
@@ -59,10 +59,26 @@ The element releases its handle on disconnect and mounts again on reconnect.
 The React entry exports the same element as a thin wrapper:
 
 ```tsx
-import { CavitasStudio } from '@cavitas/react';
+import { CavitasStudio } from 'cavitas/react';
 <CavitasStudio scene={scene} options={{ theme: 'light' }}
   style={{ width: 480, height: 360 }} />
 ```
+
+## Features, runs, tiles and the look
+
+More of what `mount`'s options take:
+
+| Option | What it does |
+|---|---|
+| `features: [feature, ...]` | Runs features in this viewer ([build-a-feature.md](build-a-feature.md)). `handle.features.add(feature)` and `.remove(id)` change them later |
+| `compute(request)` | Answers the commands features ask of their Python. `request` has `feature`, `command`, `parameters`, `first`, `last`, `run`, `snapshot`, `progress(done, total)` and an `AbortSignal` as `signal`; the answer has any of `values`, `arrays` (each `{ data, shape }`) and `layers` |
+| `run: { frames, scene(frame) }` | Plays a run whose cell changes: each frame is a scene of its own, and the mounted scene is the first |
+| `tiles: ["structure", "layers", ...]` | The tiles of the panel's home, in order: `cavities`, `structure`, `selection`, `summary`, `properties`, `scene`, `export`, `settings`, `layers`, or a feature's id |
+
+`handle.layers.set(id, description)`, `.update(id, patch)` and `.remove(id)` draw layers of your own.
+`handle.on` also hears `click`, `hover`, `time`, `setting` and `run`, as a feature does.
+Five CSS properties on the element set the look: `--cavitas-ink`, `--cavitas-panel`, `--cavitas-line`, `--cavitas-font`
+and `--cavitas-radius`.
 
 ## The Workspace: tabs, splits and links
 
@@ -71,7 +87,7 @@ dragged together form a split of rows and columns drawn as one tab, and a split 
 share frames and the camera. The host reads files; the Workspace never does:
 
 ```ts
-import { mountWorkspace } from '@cavitas/studio';
+import { mountWorkspace } from 'cavitas';
 
 const workspace = mountWorkspace(host, {
   async open(path) { const { id, title, scene, source } = await readFile(path); return { id, title, scene, source }; },
@@ -122,7 +138,7 @@ workspace.on('change', (event) => console.log(event));  // the state, or {reques
   and `automation`.
 
 A document holds one Workspace, mounted once, and none beside a split page. `<cavitas-workspace>`
-(`defineCavitasWorkspace()`, with `host` and `options` properties) and `CavitasWorkspace` in `@cavitas/react`
+(`defineCavitasWorkspace()`, with `host` and `options` properties) and `CavitasWorkspace` in `cavitas/react`
 wrap it.
 
 A streamed scene accepts a `source`. `kernelSource('/frames/TOKEN')` reads the
@@ -154,9 +170,10 @@ pnpm build:packages
 node scripts/pack-packages.mjs
 ```
 
-The three version-matched tarballs are in `web/artifacts/`. The examples in
-`examples/npm/` install those files directly and use pnpm overrides to resolve
-unpublished transitive package dependencies locally. For the element, from the
+`build:packages` compiles the file readers for the browser, which needs Rust with its browser target
+(`rustup target add wasm32-unknown-unknown`).
+
+The packed package is `web/artifacts/cavitas.tgz`, which the examples in `examples/npm/` install. For the element, from the
 checkout root:
 
 ```sh
@@ -168,11 +185,9 @@ pnpm exec vite --host 127.0.0.1 --port 9700
 ```
 
 Use `examples/npm/react18` or `react19` for the host React versions, or `core`
-for a Node static-store reader. Each package README lists its public API and
-errors. The examples include the complete dependency/override declarations;
-no registry publication is needed.
+for a Node static-store reader. The package's README lists its public API and errors.
 
-`@cavitas/core` exports manifest/document validation and the existing codecs.
+`cavitas/core` exports manifest/document validation and the existing codecs.
 `loadDocumentPieces(scene, source)` reads external columns before decodeDocument;
 a Node Source can read the same relative resource files from disk. No DOM globals
 are needed. Unsupported document versions and manifest formats name the found

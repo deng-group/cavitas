@@ -11,17 +11,18 @@
  * that cuts -- which is what one opens on unless it is asked otherwise -- has
  * nothing anywhere fading in, so there would be no landing to catch.
  *
- * Usage: node scripts/arrival.test.mjs <page.html>
+ * Usage: node scripts/arrival.test.mjs [page.html]
  */
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { pythonPage } from "./python-pages.mjs";
 
-const page = process.argv[2];
-if (!page) {
-  console.error("usage: node scripts/arrival.test.mjs <page.html>");
-  process.exit(2);
-}
+const page = process.argv[2] ?? pythonPage("arrival", `
+base = Structure.from_file("tests/data/Al_0co2_empty.cif")
+view = cavitas.View(base, show_cavities=True, transition="morph", transition_duration=2000)
+(out / "page.html").write_text(view.page_html())
+`);
 
 const checks = [];
 const check = (name, passed, detail = "") =>

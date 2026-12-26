@@ -60,7 +60,7 @@ pub fn folder(session: &Session, destination: &Path, player: &[u8]) -> Result<()
                     write(format!("shifts/{level}/{block}"))?;
                 }
             }
-            if s.source.sites() >= 2_000_000 {
+            if s.source.sites() >= cavitas_store::layout::WHOLE_FROM_SITES {
                 for frame in 0..frames {
                     write(format!("whole/{frame}/0"))?;
                 }

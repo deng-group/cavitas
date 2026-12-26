@@ -5,7 +5,7 @@ export { mountWorkspace } from "./workspace/mount";
 export { defineCavitasStudio, defineCavitasViewer, defineCavitasWorkspace } from "./library/element";
 export type { CavitasStudioElement, CavitasWorkspaceElement } from "./library/element";
 export { kernelSource, staticSource } from "./library/source";
-export type { Resource, SourceInfo, Source, Options, Handle, SceneDocument, Settings, ViewState } from "./library/types";
+export type { Resource, SourceInfo, Source, Options, MountedRun, Handle, HandleEvents, SceneDocument, Settings, ViewState } from "./library/types";
 export type {
   ChangingRun, LinkState, Question, WorkspaceHandle, WorkspaceHost, WorkspaceOptions, WorkspacePane, WorkspaceState,
 } from "./workspace/types";
@@ -34,3 +34,14 @@ export { colorBar as legend, swatches as categoryLegend } from "./engine/legend"
 export type { ColorBarEntry, LegendTick, Swatch as LegendSwatch } from "./engine/legend";
 export type { LayerDescription, LayerPatch, LayerOperation } from "./engine/layers/schema";
 export type { Layers } from "./engine/layers/set";
+export { ENGINE_API } from "./feature/version";
+export { readComputeAnswer } from "./feature/answer";
+export { runInstalled as runInstalledFeatures } from "./feature/installed";
+export type { FeatureProvider, InstalledFeature, InstalledRunner } from "./feature/installed";
+export type {
+  ComputeArray, ComputeHost, ComputeOptions, ComputeRequest, ComputeResult, EventValues, Feature, FeatureApi, FeatureEvent, FeatureLayers, Features,
+  FeatureSettings, Hit, Property, Residues, Run, RunChanges, SettingReference, Shapes,
+} from "./feature/types";
+
+/** What a feature is written with, built in or outside (`feature/public.ts`). */
+export * from "./feature/public";

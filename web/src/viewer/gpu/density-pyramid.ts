@@ -18,7 +18,7 @@ function prepare(record: VolumeDocument) {
       origin = origin.map((v, axis) => v + (previous[2 - axis] > 1 ? .5 / previous[2 - axis] : 0));
     }
     const ranges = scalarRanges(level.data as Float32Array<ArrayBuffer>, shape);
-    const common = { volume: true, extrema: "none", version: 0 } as const;
+    const common = { volume: true, version: 0 } as const;
     const sources: readonly SurfaceField[] = [
       { ...common, key: level.level ? level.data : record, data: level.data, size: level.size, format: "r32float", name: `density field level ${level.level}` },
       { ...common, key: ranges.voxelKey, data: ranges.voxels, size: level.size, format: "rg32float", name: `density voxel ranges level ${level.level}` },

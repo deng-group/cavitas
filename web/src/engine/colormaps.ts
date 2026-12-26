@@ -31,6 +31,8 @@ export const SIZE_SCALES = {
 } as const;
 
 export type SizeScale = keyof typeof SIZE_SCALES;
+/** A named map, or colours evenly spaced from one end to the other. */
+export type ColorScale = SizeScale | readonly string[];
 
 /** The smallest and largest values a scale spans. */
 export type SizeRange = readonly [number, number];
@@ -65,8 +67,8 @@ export function legibleWindow(scale: SizeScale, background: string): ColorWindow
 }
 
 /** The colour `fraction` of the way along a scale, clamped to its ends. */
-export function scaleColor(scale: SizeScale, fraction: number): string {
-  const stops = SIZE_SCALES[scale];
+export function scaleColor(scale: ColorScale, fraction: number): string {
+  const stops = typeof scale === "string" ? SIZE_SCALES[scale] : scale;
   const along = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 0)) * (stops.length - 1);
   const below = Math.min(stops.length - 2, Math.floor(along));
   const [low, high] = [channels(stops[below])!, channels(stops[below + 1])!];

@@ -51,6 +51,9 @@
   (`full-view.md`), as a drawn point does; the
   pass reads its rows through a list sorted by radius, so a frame spends no
   vertex on an atom drawn as an atom.
+- A group of atoms at no opacity is not drawn, on either renderer: a sphere nobody sees cost
+  what a seen one does, and its depth bit holes in the cavity markers, hulls and other
+  see-through things behind it.
 - `gl_FragDepth` makes a stick buried inside an atom draw as nothing, and is
   pixel-stable across redraws, turns, resizes and zooms.
 - A stick's ray–cylinder intersection is solved from beside the stick's middle,

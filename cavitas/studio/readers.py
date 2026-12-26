@@ -12,7 +12,7 @@ Two formats, the two a VASP or ASE run leaves behind, read here:
 - **XDATCAR**, VASP's molecular-dynamics trajectory, in one fixed cell. A
   variable-cell run (a header before every configuration) is refused: a scene
   is drawn in one cell.
-- **extended XYZ**, ASE's own, in one fixed cell, read through the
+- **extended XYZ**, ASE's own, in one fixed cell (another is refused), read through the
   ``Properties`` column that names the positions. Each frame's ``energy``,
   ``stress`` or ``virial`` and its ``forces`` column are read in the same scan
   (see :mod:`cavitas.studio.properties`).
@@ -36,6 +36,10 @@ And ASE's own binary trajectory, **.traj**, its frames read where they lie, by
 ``cavitas_native`` or else through ASE's ULM reader, each frame's calculator
 energy, forces and stress with them.
 
+And the models of a **PDB** or **mmCIF** file of a protein or a nucleic acid,
+with its chains and residues (:mod:`cavitas.residues`), which an XTC or a DCD
+takes from a PDB or mmCIF topology.
+
 Anything else -- a TRR, say -- is read by the library that knows it into an
 array, and a ``numpy.memmap`` of that array is read in place just the same.
 """
@@ -48,6 +52,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from ..residues import read_biomolecule
+from ..site_arrays import ArrayStructure
+from .run_files import in_one_cell
 
 
 class FrameFile:
@@ -109,6 +117,9 @@ def read_trajectory(path: str | Path, topology: str | Path | None = None) -> tup
         return (*_lammps_dump(location), None)
     if location.suffix.lower() == ".traj":
         return _traj(location)
+    models = read_biomolecule(location)
+    if models is not None:
+        return (*models, None)
     raise ValueError(
         f"{location.name} is not an XDATCAR, an extended XYZ, a LAMMPS dump, an ASE trajectory, an XTC or a DCD file. Read other formats into a "
         "(frames, sites, 3) array -- a numpy.memmap will do -- and pass cavitas.Trajectory(structure, array)"
@@ -171,17 +182,18 @@ def _md(path: Path, topology: str | Path | None) -> tuple[Any, MDFrames]:
         raise ValueError(f"{path.name} names no cell in its first frame; a periodic scene needs its cell")
     first = np.array(first, dtype=float)
     last = np.array(trajectory[len(trajectory) - 1].dimensions, dtype=float)
-    if not np.allclose(first, last, atol=1e-4):
-        raise ValueError(
-            f"{path.name} changes its cell between its first and last frames, which is a variable-cell run; a "
-            "scene is drawn in one cell. Show its frames as a set instead: cavitas.show(frames, query=...)"
-        )
+    in_one_cell(path, first, last, "its last frame")
     native_io = _native_io()
     if native_io is not None and path.suffix.lower() == ".xtc":
         frames = native_io.open_frames(str(path), str(topology))
     else:
         frames = MDFrames(universe, (path, Path(topology)))
     species = [str(element).capitalize() for element in universe.atoms.elements]
+    named = read_biomolecule(topology)
+    if named is not None and len(named[0]) == len(species):
+        structure = ArrayStructure.of(Lattice.from_parameters(*first), named[0].symbols, frames[0])
+        structure.residues = named[0].residues
+        return structure, frames
     structure = Structure(Lattice.from_parameters(*first), species, frames[0], coords_are_cartesian=True, to_unit_cell=False)
     return structure, frames
 
@@ -214,8 +226,8 @@ def _xdatcar(path: Path) -> tuple[Any, Any]:
                     handle.readline()
             elif line.strip():
                 raise ValueError(
-                    f"{path.name} holds a cell per configuration, which is a variable-cell run; a scene is drawn "
-                    "in one cell. Show its frames as a set instead: cavitas.show(frames, query=...)"
+                    f"{path.name} holds a cell per configuration, which is a variable-cell run; a Trajectory is drawn "
+                    "in one cell. Open it by its path, cavitas.View(path), or as a list of its frames, cavitas.View(frames)"
                 )
     if not starts:
         raise ValueError(f"{path.name} holds no configurations")
@@ -234,8 +246,6 @@ def _xdatcar(path: Path) -> tuple[Any, Any]:
 def _native_structure(native_io: Any, path: Path) -> Any:
     """A file's first frame as ``cavitas_native`` reads it: its elements, cell and positions."""
     from pymatgen.core import Lattice
-
-    from ..site_arrays import ArrayStructure
 
     read = native_io.read_structure(str(path))
     symbols = np.asarray(read["symbols"], dtype=object)[read["species"]].tolist()
@@ -322,6 +332,8 @@ def _traj(path: Path) -> tuple[Any, Any, Any]:
     present: list[bool] = []
     for index in range(len(reader)):
         record = reader[index]
+        if "cell" in record:
+            in_one_cell(path, structure.lattice.matrix, _stored(record.cell), f"frame {index}")
         calculator = record.get("calculator")
         energies.append(float(calculator.energy) if calculator is not None and "energy" in calculator else None)
         tensor = _stored(calculator.stress) if calculator is not None and "stress" in calculator else None
@@ -366,6 +378,9 @@ def _native_extxyz(path: Path) -> tuple[Any, Any, Any]:
     native_io = _native_io()
     frames = native_io.open_frames(str(path))
     structure = _native_structure(native_io, path)
+    last = _last_lattice(path)
+    if last is not None:
+        in_one_cell(path, structure.lattice.matrix, last, "its last frame")
     read = frames.summary()
     energies = [float(value) if present else None for value, present in zip(read["energy"], read["has_energy"])]
     kinds = {1: "stress", 2: "virial"}
@@ -386,6 +401,23 @@ def _native_extxyz(path: Path) -> tuple[Any, Any, Any]:
 
 _LATTICE = re.compile(r'Lattice="([^"]+)"', re.IGNORECASE)
 _PROPERTIES = re.compile(r"Properties=(\S+)", re.IGNORECASE)
+
+
+def _lattice_of(comment: str) -> np.ndarray | None:
+    found = _LATTICE.search(comment)
+    return None if found is None else np.array(found.group(1).split(), dtype=float).reshape(3, 3)
+
+
+def _last_lattice(path: Path) -> np.ndarray | None:
+    """The cell of an extended XYZ's last frame, read from the file's end."""
+    size, step = path.stat().st_size, 1 << 16
+    with path.open("rb") as handle:
+        while True:
+            handle.seek(max(0, size - step))
+            found = list(_LATTICE.finditer(handle.read().decode(errors="replace")))
+            if found or step >= size:
+                return _lattice_of(found[-1].group(0)) if found else None
+            step *= 4
 
 
 def _extxyz(path: Path) -> tuple[Any, FrameFile, Any]:
@@ -413,8 +445,12 @@ def _extxyz(path: Path) -> tuple[Any, FrameFile, Any]:
             if sites is None:
                 sites = count
                 comment = said
+                first_cell = _lattice_of(said)
             elif count != sites:
                 raise ValueError(f"{path.name} changes its atom count at frame {len(starts)}; one structure's frames keep theirs")
+            cell = _lattice_of(said)
+            if first_cell is not None and cell is not None:
+                in_one_cell(path, first_cell, cell, f"frame {len(starts)}")
             starts.append(at)
             fields = _comment_fields(said)
             energies.append(_number(_first_field(fields, ENERGY_KEYS)))

@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 import numpy as np
 from cavitas.cavity.engine import geometry
+from app_run import read_run
+from cavitas.feature import Job
 from cavitas.studio import app_search, scene_search
 
 
@@ -20,12 +22,13 @@ def main():
     paths = args.path or [os.environ.get('CAVITAS_RUN', 'md_N10.traj'), 'sample_data/Al_0co2-1.cif']
     for path in paths:
         rows = {mode: [] for mode in ('old', 'new')}
+        run = read_run(path)
         for repeat in range(args.repeats + 1):
             for mode in (('old', 'new') if repeat % 2 == 0 else ('new', 'old')):
                 geometry.frame_engine = (lambda _: None) if mode == 'old' else factory
                 scene_search.forget_searches()
                 start = time.perf_counter()
-                answer = app_search.cavity_fields(path, frame=0, accuracy='low')
+                answer = app_search.search(run, Job())['values']
                 row = dict(wall=time.perf_counter()-start, **answer['ms'])
                 if repeat:  # imports, native partition probe, and file parser are warm for both paths
                     rows[mode].append(row)

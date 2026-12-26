@@ -42,9 +42,9 @@ export function surfaceOf(view: FrameView): [number, number] {
   return view.tile || !view.surface ? drawnSize(view) : [Math.max(view.surface.width, view.width), Math.max(view.surface.height, view.height)];
 }
 
-/** Whether a frame may be drawn into the drawn rectangle of targets as large as its canvas. */
+/** Whether a frame may be drawn into the drawn rectangle of targets as large as its canvas; one drawn only for its pipelines makes none so large. */
 export function fixedTargetsFor(items: readonly Item[], view: FrameView, splatting: boolean): boolean {
-  return !view.tile && !splatting && !items.some((item) => OWN_SIZED.has(item.kind) || Boolean(item.points));
+  return !view.tile && !view.warming && !splatting && !items.some((item) => OWN_SIZED.has(item.kind) || Boolean(item.points));
 }
 
 export function drawerPresent(ctx: DrawerContext) {
@@ -132,6 +132,7 @@ export function drawerPresent(ctx: DrawerContext) {
       return;
     }
     const source = stageFor(capacity[0], capacity[1]);
+    if (view.warming) stageUsedAt = -Infinity;
     ctx.encode(items, view, ctx.bindCache.viewOf(source), whole, encoder);
     upscale(encoder, source, drawn, output);
     ctx.lastRan.push("present");

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, PanelLeft, X } from "lucide-react";
 import { useScene } from "../state/store";
 import { showMember } from "../state/member";
 import { selectionOf, useSelection } from "../state/selection";
-import { playable, setFrame, stepFrame, useFrameSelected, usePlayhead } from "../state/frame-list";
+import { openRow, playable, rowsAreMembers, stepFrame, useFrameSelected, usePlayhead } from "../state/frame-list";
 import { sceneFrames, usePlayback } from "../state/playback";
 import { rootElement, type Runtime, useRuntime } from "../state/runtime";
 import { IconButton } from "../ui/controls";
@@ -127,8 +127,6 @@ function Pane() {
     };
   }, [open, width]);
 
-  const count = members.length;
-
   return (
     <>
       <div className={`strip-frame ${open ? "strip-frame-open" : ""}`} aria-hidden={!open}>
@@ -141,8 +139,6 @@ function Pane() {
             visibility: open ? "visible" : "hidden",
           }}
         >
-          <StripResizer width={width} onWidth={setWidth} target={paneRef} />
-
           {/* The fixed corner controls stand over this space. The selected
               member names itself in its row below, so repeating that title in
               a header would make the same identifier compete with itself. */}
@@ -152,14 +148,15 @@ function Pane() {
             <MemberList members={members} open={open} playing={playing} />
           </div>
         </div>
+        {open && <StripResizer width={width} onWidth={setWidth} target={paneRef} />}
       </div>
 
-      {selectionOf(runtime) && !sceneFrames(runtime) && <SelectionSync />}
+      {selectionOf(runtime) && (!sceneFrames(runtime) || rowsAreMembers(runtime)) && <SelectionSync />}
 
-      {chrome && <FrameRail count={count} />}
+      {chrome && <FrameRail />}
 
       {chrome && (
-        <StripControls open={open} count={count} setOpen={setOpen} />
+        <StripControls open={open} setOpen={setOpen} />
       )}
     </>
   );
@@ -169,7 +166,7 @@ function Pane() {
  * whole pane subscribe to that cursor on every playback tick. */
 function SelectionSync() {
   const runtime = useRuntime();
-  const { index } = usePlayhead();
+  const index = useSelection((state) => state.cursor);
   useEffect(() => {
     showMember(index, runtime);
   }, [index]);
@@ -180,15 +177,13 @@ function SelectionSync() {
  * playhead changes. */
 function StripControls({
   open,
-  count,
   setOpen,
 }: {
   open: boolean;
-  count: number;
   setOpen(open: boolean): void;
 }) {
   const runtime = useRuntime();
-  const { index: cursor } = usePlayhead();
+  const { index: cursor, count } = usePlayhead();
   const playing = usePlayback((state) => state.playing);
   return (
     <div className="strip-controls left-controls" data-cursor={cursor}>
@@ -422,7 +417,7 @@ const Member = memo(function Member({
         <button
           type="button"
           aria-current={selected || undefined}
-          onClick={() => setFrame(index, runtime)}
+          onClick={() => openRow(index, runtime)}
           className="grid min-w-0 flex-1 gap-0.5 rounded-sm py-2 pr-1 text-left"
         >
           {/* Whole on the member that is showing, because a hash read to check

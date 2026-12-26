@@ -1,7 +1,8 @@
 //! Page-bound v10 numeric blocks, using the kernel's planar little-endian layout.
 use base64::{engine::general_purpose::STANDARD, Engine};
 use cavitas_core::Result;
-use cavitas_store::wire::gzip;
+use cavitas_store::wire::sent;
+use cavitas_io::parallel::each_slot;
 use crate::document::{BondColumns, Columns, PolyhedraColumns};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -26,41 +27,50 @@ fn planar(raw: &[u8], width: usize) -> Vec<u8> {
     (0..width).flat_map(|p| (0..count).map(move |i| raw[i * width + p])).collect()
 }
 
+/// The narrowest index that tells `names` names apart, and its width in bytes.
+pub fn index_dtype(names: usize) -> (usize, &'static str) {
+    if names <= 255 {
+        (1, "u8")
+    } else if names <= 65535 {
+        (2, "u16")
+    } else {
+        (4, "u32")
+    }
+}
+/// A column that travels inside the document.
+pub fn inline_block(bytes: Vec<u8>, dtype: &str, shape: &[usize], width: usize) -> Value {
+    let row_bytes = shape.iter().skip(1).product::<usize>() * width;
+    let chunks: Vec<_> = bytes.chunks(CHUNK_ROWS * row_bytes).map(|raw| STANDARD.encode(planar(raw, width))).collect();
+    let mut block = json!({"dtype":dtype,"shape":shape,"chunks":chunks});
+    if width > 1 {
+        block["planes"] = json!(true);
+    }
+    block
+}
+
 impl Pages {
     fn block(&mut self, bytes: Vec<u8>, dtype: &str, shape: Vec<usize>, width: usize) -> Result<Value> {
-        let rows = shape[0];
+        if bytes.len() < 65536 {
+            return Ok(inline_block(bytes, dtype, &shape, width));
+        }
         let row_bytes = shape.iter().skip(1).product::<usize>() * width;
-        let planes = |raw: &[u8]| planar(raw, width);
-        let mut block = json!({"dtype":dtype,"shape":shape});
+        let piece = self.pieces;
+        self.pieces += 1;
+        self.bytes += bytes.len();
+        for (page, raw) in bytes.chunks(PAGE_ROWS * row_bytes).enumerate() {
+            self.pending.push((format!("scene/{piece}/{page}"), raw.to_vec(), width));
+        }
+        let mut block = json!({"dtype":dtype,"shape":shape,"piece":piece});
         if width > 1 {
             block["planes"] = json!(true);
-        }
-        if bytes.len() >= 65536 {
-            let piece = self.pieces;
-            self.pieces += 1;
-            self.bytes += bytes.len();
-            for (page, raw) in bytes.chunks(PAGE_ROWS * row_bytes).enumerate() {
-                self.pending.push((format!("scene/{piece}/{page}"), raw.to_vec(), width));
-            }
-            block["piece"] = json!(piece);
-        } else {
-            let chunks = if rows == 0 {
-                Vec::new()
-            } else {
-                bytes.chunks(CHUNK_ROWS * row_bytes).map(|raw| STANDARD.encode(planes(raw))).collect::<Vec<_>>()
-            };
-            block["chunks"] = json!(chunks);
         }
         Ok(block)
     }
     /// Compress every page laid out so far, each on a worker of its own. A page is compressed alone, so the bytes are
     /// the ones one page after another gave; at a million sites that was half a second on one thread.
     fn seal(&mut self) -> Result<()> {
-        use rayon::prelude::*;
-        let compressed: Vec<(String, Result<Vec<u8>>)> = std::mem::take(&mut self.pending)
-            .into_par_iter()
-            .map(|(key, raw, width)| (key, gzip(&planar(&raw, width), 1, false)))
-            .collect();
+        let pages = std::mem::take(&mut self.pending).into_iter().map(|(key, raw, width)| ((key, width), raw)).collect();
+        let compressed = each_slot(pages, |(key, width), raw| (key, sent(planar(&raw, width), 1, false)));
         for (key, bytes) in compressed {
             self.resources.insert(key, bytes?);
         }
@@ -99,13 +109,7 @@ fn sites_block(
     cartesian: impl Iterator<Item = f64>,
     fractional: impl Iterator<Item = f64>,
 ) -> Result<Value> {
-    let (width, dtype) = if symbols.len() <= 255 {
-        (1, "u8")
-    } else if symbols.len() <= 65535 {
-        (2, "u16")
-    } else {
-        (4, "u32")
-    };
+    let (width, dtype) = index_dtype(symbols.len());
     let code_bytes = codes.flat_map(|c| c.to_le_bytes()[..width].to_vec()).collect();
     let mut sites =
         json!({"columns":1,"count":n,"symbols":symbols,"symbolOf":pages.block(code_bytes,dtype,vec![n],width)?});
@@ -169,6 +173,9 @@ fn pack_context(context: &mut Value, pages: &mut Pages) -> Result<()> {
     context["columns"] = json!(1);
     context["count"] = json!(count);
     for (low, high) in [("low", "high"), ("fractionalLow", "fractionalHigh")] {
+        if context[low].is_null() {
+            continue;
+        }
         let lower = serde_json::from_value::<Vec<[f64; 3]>>(context[low].take())
             .map_err(|e| cavitas_core::Error::Refused(format!("invalid context {low}: {e}")))?;
         let upper = serde_json::from_value::<Vec<[f64; 3]>>(context[high].take())

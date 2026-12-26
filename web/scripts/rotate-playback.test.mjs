@@ -2,8 +2,18 @@
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
 import { gpuLaunch } from './gpu-browser.mjs';
-const [url, reportPath] = process.argv.slice(2);
-if (!url) throw new Error('Usage: node scripts/rotate-playback.test.mjs <streamed URL> [report.json]');
+import { pythonServed } from "./python-pages.mjs";
+// Usage: node scripts/rotate-playback.test.mjs [streamed URL] [report.json]
+const url = process.argv[2] ?? (await pythonServed('rotate', `
+base = Structure.from_file("tests/data/Al_0co2_empty.cif")
+base.make_supercell([6, 6, 6])
+phase = np.arange(len(base))[:, None] * np.array([0.1, 0.2, 0.3])
+frames = np.array([base.cart_coords + 0.05 * np.sin(0.3 * index + phase) for index in range(32)], dtype=np.float32)
+view = cavitas.View(cavitas.Trajectory(base, frames, stream=True), cavities=[], fps=30)
+view.serve()
+serving(url=view.url)
+`)).url;
+const reportPath = process.argv[3];
 const results=[];
 for (let launch=0;launch<5;launch++) {
  const browser=await chromium.launch(gpuLaunch());

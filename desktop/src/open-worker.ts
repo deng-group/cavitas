@@ -1,4 +1,4 @@
-import type { SceneDocument } from "@cavitas/studio";
+import type { SceneDocument } from "cavitas";
 import { adoptPreparedScene, type PreparedScene } from "../../web/src/viewer/gl/prepared-scene";
 import { openingTimes } from "../../web/src/lib/open-timing";
 

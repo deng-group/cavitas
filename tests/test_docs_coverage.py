@@ -32,7 +32,7 @@ AGENT = ROOT / "docs" / "agent.md"
 AUTOMATION = ROOT / "web" / "src" / "lib" / "automation.ts"
 SPLIT_SHELL = ROOT / "web" / "src" / "html-main.tsx"
 #: The subpackages ``cavitas`` reaches by attribute, each with its own public list.
-SUBPACKAGES = ("agent", "cavity", "checks", "export", "figures", "settings", "studio")
+SUBPACKAGES = ("agent", "cavity", "checks", "export", "features", "figures", "settings", "studio")
 #: The handle a split page puts on ``window.cavitas``, beside each pane's own (``web/src/html-main.tsx``).
 SPLIT_HANDLE = ("panes", "start", "timeline")
 

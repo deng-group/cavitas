@@ -34,7 +34,7 @@ export function StripResizer({
       aria-valuemin={PANEL_MIN}
       aria-valuemax={PANEL_MAX}
       tabIndex={0}
-      className="panel-resizer group absolute inset-y-0 right-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center"
+      className="panel-resizer strip-resizer group relative z-10 -ml-3 w-3 shrink-0 cursor-ew-resize touch-none items-center justify-center"
       onPointerDown={(event) => {
         start.current = { x: event.clientX, width, latest: width };
         event.currentTarget.setPointerCapture(event.pointerId);

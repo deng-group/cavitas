@@ -8,7 +8,7 @@
  * happened to build, so the suite prepares one from the committed contact
  * fixture before it starts.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const HERE = import.meta.dirname;
@@ -43,10 +43,16 @@ document.grouping = {
   index: 4,
 };
 
+/** Put whole in its place, since suites run side by side and each prepares the page it opens. */
+const put = (path, text) => {
+  writeFileSync(`${path}.${process.pid}`, text, "utf8");
+  renameSync(`${path}.${process.pid}`, path);
+};
+
 if (!bundle.includes("<head>")) {
   throw new Error(`the committed viewer bundle is not an HTML page: ${BUNDLE}`);
 }
 
 const script = `<script>window.__CAVITAS_SCENE__=${JSON.stringify(document)};</script>`;
-writeFileSync(OUTPUT, bundle.replace("<head>", `<head>${script}`), "utf8");
+put(OUTPUT, bundle.replace("<head>", `<head>${script}`));
 console.log(`prepared ${OUTPUT}`);

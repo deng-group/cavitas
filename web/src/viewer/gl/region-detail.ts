@@ -1,11 +1,51 @@
-import { Matrix4, Vector4, type Mesh, type ShaderMaterial } from "three";
+import { ByteType, Data3DTexture, LinearFilter, Matrix4, NearestFilter, RedFormat, RepeatWrapping, RGBAFormat, RGIntegerFormat, UnsignedByteType, UnsignedIntType, Vector4, type Mesh, type ShaderMaterial } from "three";
 import { channels } from "../../lib/color";
 import type { RegionOutline } from "./region-outline";
-import { regionDetail } from "../region-detail";
+import { fieldReds } from "../field-cubes";
+import { regionCubes, regionDetail } from "../region-detail";
 import { reserveRegionPyramid } from "./region-pyramid";
 import type { RegionLevel } from "./region-pyramid";
 
 const viewport = new Vector4(), modelView = new Matrix4();
+/** What a draw whose field has no cubes and no walls binds in their place. */
+const noCubes = cubeTexture(new Uint32Array(2), [1, 1, 1]);
+const noWalls = filteredTexture(new Uint8Array(1), [1, 1, 1]);
+/** Each field's cubes, its walls, and the field alone out of its RGBA bytes, by their bytes; let go with the texture they were read from. */
+const made = new WeakMap<ArrayBufferView, Data3DTexture>();
+function heldTexture<Data extends ArrayBufferView>(data: Data, source: Data3DTexture, make: (data: Data) => Data3DTexture): Data3DTexture {
+  let texture = made.get(data);
+  if (!texture) {
+    const fresh = make(data);
+    source.addEventListener("dispose", () => { fresh.dispose(); made.delete(data); });
+    made.set(data, texture = fresh);
+  }
+  return texture;
+}
+
+function cubeTexture(data: Uint32Array<ArrayBuffer>, [width, height, depth]: readonly [number, number, number]): Data3DTexture {
+  const texture = new Data3DTexture(data, width, height, depth);
+  texture.format = RGIntegerFormat;
+  texture.type = UnsignedIntType;
+  texture.internalFormat = "RG32UI";
+  texture.minFilter = texture.magFilter = NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Unsigned bytes are one a sample, signed ones four. */
+function filteredTexture(data: Uint8Array<ArrayBuffer> | Int8Array<ArrayBuffer>, [width, height, depth]: readonly [number, number, number]): Data3DTexture {
+  const texture = new Data3DTexture(data, width, height, depth);
+  const signed = data instanceof Int8Array;
+  texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping;
+  texture.format = signed ? RGBAFormat : RedFormat;
+  texture.type = signed ? ByteType : UnsignedByteType;
+  texture.internalFormat = signed ? "RGBA8_SNORM" : "R8";
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Binding swaps last for one draw only; field preparation and export always see their finest sources. */
 export function installRegionDetail(mesh: Mesh): void {
   const before = mesh.onBeforeRender;
@@ -28,10 +68,20 @@ export function installRegionDetail(mesh: Mesh): void {
     (u.regionLine.value as Vector4).set(rgb ? rgb[0] / 255 : 0, rgb ? rgb[1] / 255 : 0, rgb ? rgb[2] / 255 : 0, rgb ? 1 : 0);
     u.regionLineOpacity.value = outline?.opacity ?? 1;
     const detail = regionDetail(material, modelView, camera.projectionMatrix, viewport.z, viewport.w, Boolean(camera.userData.finestFields));
+    const held = regionCubes(material, detail);
     const names = ["regionFieldA", "regionFieldB", "regionCurve"];
     const sources = names.map(name => u[name].value);
-    const levels = sources.map((source, i) => reserveRegionPyramid(renderer, source, i === 2 ? "curve" : "region", i === 1 ? detail.bi : detail.ai));
-    if (levels.some((p, i) => p !== tables[i])) {
+    const marched = sources[u.regionMix.value >= 1 ? 1 : 0] as Data3DTexture;
+    u.regionCubed.value = held ? 1 : 0;
+    u.regionStride.value = detail.stride;
+    u.regionCubes.value = held ? heldTexture(held.cubes, marched, data => cubeTexture(data, held.size)) : noCubes;
+    u.regionWalls.value = held ? heldTexture(held.walls.bytes, marched, data => filteredTexture(data, held.size)) : noWalls;
+    u.regionSteepest.value = held?.walls.steepest ?? 0;
+    // The channels' solid reads neither numbers nor shares, so where one field is marched it is held alone, a byte a sample.
+    const alone = held && u.regionInvert.value > 0.5 ? heldTexture(fieldReds(held.field), marched, data => filteredTexture(data, held.size)) : null;
+    const levels = alone ? names.map(() => [{ data: held!.field, size: held!.size, level: 0, texture: alone }])
+      : sources.map((source, i) => reserveRegionPyramid(renderer, source, i === 2 ? "curve" : "region", i === 1 ? detail.bi : detail.ai));
+    if (levels.some((p, i) => p[p.length - 1].texture !== tables[i]?.[tables[i].length - 1].texture)) {
       tables = levels;
       gpuBytes = Array.from({ length: Math.max(...levels.map(p => p.length)) }, (_, level) => {
         const textures = new Set(levels.flatMap(p => p[level] ? [p[level].texture] : []));

@@ -28,9 +28,9 @@ scene.frames = { count, sites: scene.sites.length, positions: Buffer.from(positi
 writeFileSync(join(work, "index.html"), '<!doctype html><html><body style="margin:0"><div id="view" style="width:640px;height:480px"></div><script type="module" src="./entry.ts"></script></body></html>');
 writeFileSync(join(work, "entry.ts"), `
   import { mount } from '../src/index';
-  import { CavityLayer } from '../src/viewer/gl/cavity-layer';
-  const original = CavityLayer.prototype.update;
-  CavityLayer.prototype.update = function (...args) { window.layer = this; return original.apply(this, args); };
+  import { MarkerLayer } from '../src/viewer/gl/marker-layer';
+  const original = MarkerLayer.prototype.update;
+  MarkerLayer.prototype.update = function (...args) { window.layer = this; return original.apply(this, args); };
   window.handle = mount(document.querySelector('#view'), ${JSON.stringify(scene)}, { settings: {
     panelOpen: false, showChrome: false, showCavities: true, labelCavities: true, cavityProbeRadius: 0,
     showPeriodicCavities: false, smoothMotion: true, smoothMotionDamping: 10 } });

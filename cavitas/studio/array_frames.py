@@ -76,7 +76,7 @@ def trajectory_frames(trajectory: Trajectory) -> FrameSet:
         else tuple(f"{index}" for index in range(len(positions)))
     )
     unwrapped = _unwrapped(np.asarray(lattice.matrix, dtype=float), positions, present, steps_tuple, units)
-    reference = _reference(lattice, symbols, unwrapped[0])
+    reference = _reference(lattice, symbols, unwrapped[0], structure)
     frames = FrameSet(
         reference=reference,
         reference_index=0,

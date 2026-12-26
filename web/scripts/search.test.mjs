@@ -7,8 +7,7 @@
  * swap in the scene that comes back. Five things have to be true for that to be
  * a feature rather than a button: the offer appears exactly where a scene has no
  * cavities, the press says it is working, the markers and the list arrive, the
- * panel says what was found and what it cost, and the second copy of this scene
- * is told — a window this page opened has no session of its own to ask, so a
+ * panel says what was found, and the second copy of this scene is told — a window this page opened has no session of its own to ask, so a
  * search that stayed in the window it was pressed in would leave the two copies
  * drawing different structures.
  *
@@ -21,25 +20,28 @@
  * paid for the moment it moves, the merge distance cannot and waits for the press —
  * and that the press comes back with a scene searched at what was asked for.
  *
- * Usage: node scripts/search.test.mjs <url> <out-directory>
+ * Usage: node scripts/search.test.mjs [url] [out-directory]
  */
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { ownFolder, pythonServed } from "./python-pages.mjs";
 
-const [url, outDir] = process.argv.slice(2);
-if (!url || !outDir) {
-  console.error("usage: node scripts/search.test.mjs <url> <out-directory>");
-  process.exit(2);
-}
-const out = resolve(outDir);
+const url = process.argv[2] ?? (await pythonServed("search", `
+view = cavitas.View(Structure.from_file("tests/data/Al_0co2_empty.cif"), cavities=(), show_cavities=True, chrome_on_hover=False)
+view.serve()
+serving(url=view.url)
+`)).url;
+const out = resolve(process.argv[3] ?? ownFolder("search-shots"));
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 860 } });
-const tab = await context.newPage();
+// In a frame, as a notebook holds it: the page's own window has the full-screen button where a frame has the synchronized
+// window's (`WindowButton`, `spec/design/design.md`).
+const holder = await context.newPage();
 const problems = [];
-tab.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+holder.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
 
 const checks = [];
 const check = (name, passed, detail = "") =>
@@ -51,10 +53,15 @@ const check = (name, passed, detail = "") =>
 // opens, since a popup of an intercepted page is intercepted with it.
 let asked = 0;
 context.on("request", (request) => {
-  if (new URL(request.url()).pathname.endsWith("/search")) asked += 1;
+  const { op, command } = new URL(request.url()).pathname.endsWith("/compute") ? request.postDataJSON().compute : {};
+  if (op === "run" && command === "search") asked += 1;
 });
 
-await tab.goto(url, { waitUntil: "networkidle" });
+const around = new URL("notebook", url).href;
+await holder.route(around, (route) => route.fulfill({ contentType: "text/html",
+  body: `<body style="margin:0"><iframe src="${url}" style="width:1440px;height:860px;border:0"></iframe></body>` }));
+await holder.goto(around, { waitUntil: "load" });
+const tab = holder.frames().find((frame) => frame !== holder.mainFrame());
 await tab.waitForSelector("canvas", { timeout: 20_000 });
 await tab.waitForTimeout(1500);
 
@@ -62,9 +69,10 @@ const opened = await tab.evaluate(() => window.__CAVITAS_SCENE__?.cavities.lengt
 check("the scene opens with no cavities", opened === 0, `${opened} cavities`);
 check("and nothing was searched for unasked", asked === 0, `${asked} searches`);
 
+await tab.locator('nav[aria-label="Panel sections"] button:has-text("Cavities")').click();
 const button = tab.getByRole("button", { name: "Find cavities" });
 check("the offer is on the cavity tab", await button.isVisible());
-await tab.screenshot({ path: join(out, "01-offered.png") });
+await holder.screenshot({ path: join(out, "01-offered.png") });
 
 // ------------------------------------------ a second copy, opened beforehand
 
@@ -110,12 +118,13 @@ const found = await tab.evaluate(() => ({
 check("the cavities arrive as a list", found.rows > 0, `${found.rows} rows`);
 check("one press is one search", asked === 1, `${asked} searches`);
 check("and the offer goes away with the emptiness it was for", !found.offering);
+// The count alone, and only while the markers are on (`cavitySearchNotice`, `state/cavities.ts`).
 check(
-  "the panel says what was found and what it cost",
-  /\d+ cavit(y|ies) in \d+\.\d+ s/.test(found.notice),
+  "the panel says what was found",
+  /^\d+ cavit(y|ies)$/.test(found.notice),
   found.notice,
 );
-await tab.screenshot({ path: join(out, "02-found.png") });
+await holder.screenshot({ path: join(out, "02-found.png") });
 
 let carried = 0;
 for (let attempt = 0; attempt < 100 && carried !== found.rows; attempt += 1) {
@@ -198,7 +207,7 @@ check(
   after.split(" ").length === before.split(" ").length || after.length > before.length,
   `${before} -> ${after}`,
 );
-await tab.screenshot({ path: join(out, "04-probe.png") });
+await holder.screenshot({ path: join(out, "04-probe.png") });
 
 check("no page errors", problems.length === 0, problems.slice(0, 3).join(" | "));
 

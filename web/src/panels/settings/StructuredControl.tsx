@@ -6,7 +6,7 @@ import { useRuntime } from "../../state/runtime";
 import { writeSetting } from "../../state/settings-write";
 import { SETTINGS_REGISTRY, type SettingDefinition } from "../../settings/registry";
 import { NumberField } from "../../ui/NumberField";
-import { Segmented, Toggle } from "../../ui/controls";
+import { Segmented, TextField, Toggle } from "../../ui/controls";
 
 interface Shape {
   type?: string; default?: unknown; enum?: string[]; anyOf?: Shape[]; properties?: Record<string, Shape>;
@@ -75,7 +75,7 @@ function Fields({ shape: declared, value, fallback, set, definition, path = "" }
         : typeof value === "number" ? <NumberField value={value} onChange={set} min={shape.minimum} max={shape.maximum}
           decimals={shape.type === "integer" ? 0 : 2} ariaLabel={aria} className="w-20 text-right" />
         : shape.enum ? <Segmented value={String(value)} options={shape.enum.map((option) => ({ value: option, label: option }))} onChange={set} ariaLabel={aria} />
-        : <input type="text" className="field-input setting-text" aria-label={aria} value={String(value ?? "")} onChange={(event) => set(event.target.value)} />}
+        : <TextField className="setting-text" ariaLabel={aria} value={String(value ?? "")} onChange={set} />}
     </div>
     {member?.help && <p className="setting-help">{member.help}</p>}
   </div>;

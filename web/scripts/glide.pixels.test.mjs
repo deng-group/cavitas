@@ -9,29 +9,12 @@
  * handle and compared against a Catmull-Rom worked out here from the frames
  * that same page drew.
  *
- * Usage: node scripts/glide.pixels.test.mjs <page.html>
+ * Usage: node scripts/glide.pixels.test.mjs [page.html]
  *
  * The page must carry a sequence of at least four frames with something in it
  * that moves on an arc, because an arc is where the curve and the chord are
- * different pictures. One:
- *
- *     import numpy as np
- *     from pathlib import Path
- *     from pymatgen.core import Lattice, Structure
- *     from cavitas import View
- *
- *     cell, centre = Lattice.cubic(20.0), np.array([10.0, 10.0, 10.0])
- *     fixed = [(3.0, 3.0, 3.0), (3.0, 3.0, 12.0), (12.0, 3.0, 3.0)]
- *     frames = []
- *     for degrees in np.linspace(0.0, 100.0, 6):
- *         angle = np.radians(degrees)
- *         moving = centre + 3.0 * np.array([np.cos(angle), np.sin(angle), 0.0])
- *         frames.append(Structure(cell, ["He", "C", "C", "C"],
- *                                 [moving.tolist(), *map(list, fixed)],
- *                                 coords_are_cartesian=True))
- *     page = View(frames, fps=6, autoplay=False,
- *                            transition="morph", transition_duration=300)
- *     Path("arc.html").write_text(page.page_html())
+ * different pictures. The one built where none is given turns one atom through
+ * a hundred degrees.
  *
  * `transition="morph"` matters for the rail checks at the bottom: a page set to
  * cut draws no in-between under a dragging hand, by design.
@@ -43,12 +26,19 @@
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { pythonPage } from "./python-pages.mjs";
 
-const [page] = process.argv.slice(2);
-if (!page) {
-  console.error("usage: node scripts/glide.pixels.test.mjs <page.html>");
-  process.exit(2);
-}
+const page = process.argv[2] ?? pythonPage("glide", `
+cell, centre = Lattice.cubic(20.0), np.array([10.0, 10.0, 10.0])
+fixed = [(3.0, 3.0, 3.0), (3.0, 3.0, 12.0), (12.0, 3.0, 3.0)]
+frames = []
+for degrees in np.linspace(0.0, 100.0, 6):
+    angle = np.radians(degrees)
+    moving = centre + 3.0 * np.array([np.cos(angle), np.sin(angle), 0.0])
+    frames.append(Structure(cell, ["He", "C", "C", "C"], [moving.tolist(), *map(list, fixed)], coords_are_cartesian=True))
+view = cavitas.View(frames, fps=6, autoplay=False, transition="morph", transition_duration=300, chrome_on_hover=False)
+(out / "page.html").write_text(view.page_html())
+`);
 
 const checks = [];
 const check = (name, passed, detail = "") =>

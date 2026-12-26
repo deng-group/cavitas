@@ -114,7 +114,8 @@
   frames a second. The probe records the presents, each slice's call time
   and bytes, and the missed deadlines (`lib/probe.ts`); `window.cavitas.playbackReport(from)`
   sums them with the clock's drift against the rate asked. A seek, or a frame drawn
-  at rest, is still uploaded whole in one present. `window.__CAVITAS_UPLOAD_SLICE__`
+  at rest, is still uploaded whole in one present, and one the run stopped part
+  way through sending has its other slices sent at once (`Staging.finish`). `window.__CAVITAS_UPLOAD_SLICE__`
   (bytes), read once at boot, sets another slice, for measuring. *(decided
   2026-10-22)*
 - *(2026-11-29)* While WebGPU draws, a slice's bytes are copied into mapped staging buffers and moved to the card by a
@@ -127,6 +128,9 @@
   Before, WebGPU took no slice and the whole frame went on the present that first drew it. Any other write to the
   texture drops the token and it is sent whole. With `__CAVITAS_CHECK_DECODE__` the buffer is read back when first
   drawn and its largest error recorded, as a whole upload's is.
+- A points scene takes no slices: its own path sends its frames packed and reads
+  them so (`points/frames.ts`), and a frame decoded ahead for it would stand on the
+  card at 16 bytes a site, read by nothing.
 - **A frame composed in a worker goes to the card at eight bytes a site.**
   *(coordinator, 2026-10-22: "per-frame integer quantization, 8 B a site
   instead of 16")* The packing rides in the frame's buffer after its floats

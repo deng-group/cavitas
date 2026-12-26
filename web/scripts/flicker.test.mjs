@@ -1,4 +1,14 @@
-/** Same-view Workspace pixel oracle. BURIAL=off builds a diagnostic without burial. */
+/**
+ * Same-view Workspace pixel oracle: two panes of files the app's reader opens, turned and panned under a small budget,
+ * each frame against the exact one. The fog is off: over 20,000 atoms a frame on screen measures its band from the brick
+ * boxes (`spec/rendering/md60.md`).
+ *
+ * Usage: node scripts/flicker.test.mjs
+ *
+ * It needs the headless app (`cargo build -p cavitas-desktop`, or READER or CAVITAS_DESKTOP naming a binary). It writes a
+ * structure of 35,672 atoms and a run of 22,464 itself; BENCH_DATA names a folder holding `million.extxyz` and
+ * `run-100k-50.extxyz` to use those instead. BURIAL=off builds a diagnostic without burial.
+ */
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -12,15 +22,34 @@ import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { hostname, cpus, loadavg } from 'node:os';
 import { gpuLaunch } from './gpu-browser.mjs';
+import { ownFolder, pythonPage } from './python-pages.mjs';
 const web = resolve(import.meta.dirname, '..');
-const output = resolve(process.env.OUT ?? '/tmp/cavitas-flicker');
-const data = process.env.BENCH_DATA;
-if (!data) throw new Error('set BENCH_DATA to the folder holding the bench scenes');
+const output = resolve(process.env.OUT ?? ownFolder('flicker'));
+const files = process.env.BENCH_DATA ? ['million.extxyz', 'run-100k-50.extxyz'] : ['structure.extxyz', 'run.extxyz'];
+const data = process.env.BENCH_DATA ?? resolve(pythonPage('flicker-files', `
+from ase.io import write
+from pymatgen.io.ase import AseAtomsAdaptor
+def cell(repeat):
+    structure = Structure.from_file("tests/data/Al_0co2_empty.cif")
+    structure.make_supercell([repeat] * 3)
+    return AseAtomsAdaptor.get_atoms(structure)
+write(out / "structure.extxyz", cell(7))
+run = cell(6)
+frames = []
+for index in range(6):
+    frame = run.copy()
+    frame.positions += 0.05 * np.sin(0.3 * index + np.arange(len(run))[:, None] * np.array([0.1, 0.2, 0.3]))
+    frames.append(frame)
+write(out / "run.extxyz", frames)
+`, 'structure.extxyz'), '..');
+const steps = Number(process.env.STEPS ?? (process.env.BENCH_DATA ? 120 : 24));
 mkdirSync(output, { recursive: true });
 const work = mkdtempSync(join(web, '.flicker-'));
-const reader = spawn(process.env.READER ?? resolve(web, '../rust/target/headless/release/cavitas-desktop'), [], {
+const reader = spawn(process.env.READER || process.env.CAVITAS_DESKTOP || resolve(web, '../rust/target/debug/cavitas-desktop'), [], {
   env: { ...process.env, RAYON_NUM_THREADS: '8' }, stdio: ['pipe', 'pipe', 'inherit'],
 });
+/** What git says of this checkout, or nothing on a machine without git. */
+const git = (...asked) => { try { return execFileSync('git', asked, { cwd: web, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
 const pending = [];
 createInterface({ input: reader.stdout }).on('line', line => {
   const next = pending.shift();
@@ -42,7 +71,7 @@ try {
         return execFileSync('git', ['show', process.env.BASELINE + ':' + path], { cwd: web }).toString();
       }
       if (process.env.BURIAL === 'off' && id.endsWith('/gl/detail-plan.ts')) {
-        const needle = 'const counting = price === undefined || worth.counts(shownAtoms, scale, shownQuads * price);';
+        const needle = 'const counting = ctx.buries && (price === undefined || worth.counts(shownAtoms, scale, shownQuads * price));';
         if (!code.includes(needle)) throw new Error('burial diagnostic did not find the production branch');
         return code.replace(needle, 'const counting = false;');
       }
@@ -70,16 +99,15 @@ try {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   writeFileSync(join(output, 'metadata.json'), JSON.stringify({
-    revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: web }).toString().trim(),
-    branch: execFileSync('git', ['branch', '--show-current'], { cwd: web }).toString().trim(),
+    revision: git('rev-parse', 'HEAD'), branch: git('branch', '--show-current'),
     baseline: process.env.BASELINE ?? null, machine: hostname(), cpu: cpus()[0]?.model, load: loadavg(), node: process.version,
-    launch: gpuLaunch(), steps: process.env.STEPS ?? 120, rounds: process.env.ROUNDS ?? 1,
+    launch: gpuLaunch(), steps, rounds: process.env.ROUNDS ?? 1,
     burial: process.env.BURIAL ?? 'on', dpr: process.env.DPR ?? 1,
-    sources: execFileSync('rg', ['--files', 'src', '../desktop/src'], { cwd: web }).toString().trim().split('\n').map(file => ({ file, sha256: createHash('sha256').update(readFileSync(resolve(web, file))).digest('hex') })),
-    inputs: ['million.extxyz', 'run-100k-50.extxyz'].map(file => ({ file,
+    sources: git('ls-files', 'src', '../desktop/src').split('\n').filter(Boolean).map(file => ({ file, sha256: createHash('sha256').update(readFileSync(resolve(web, file))).digest('hex') })),
+    inputs: files.map(file => ({ file,
       sha256: createHash('sha256').update(readFileSync(join(data, file))).digest('hex') })),
   }, null, 2));
-  writeFileSync(join(output, 'source.patch'), execFileSync('git', ['diff', '--', 'src', '../desktop/src'], { cwd: web }));
+  writeFileSync(join(output, 'source.patch'), git('diff', '--', 'src', '../desktop/src'));
   browser = await chromium.launch(gpuLaunch());
   for (let repeat = 0; repeat < Number(process.env.REPEATS ?? 1); repeat++) {
     const page = await browser.newPage({ viewport: { width: 960, height: 640 }, deviceScaleFactor: Number(process.env.DPR ?? 1) });
@@ -87,6 +115,7 @@ try {
     page.on('pageerror', error => { errors.push(String(error)); console.error('PAGE', String(error)); });
     page.on('console', msg => { if (msg.text().startsWith('STEP')) console.log(msg.text()); });
     await page.exposeFunction('checkpoint', rows => appendFileSync(join(output, 'steps.ndjson'), rows.map(row => JSON.stringify({ repeat, ...row })).join('\n') + '\n'));
+    await page.addInitScript(files => { window.files = files; }, files);
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(() => window.flicker || window.startError, null, { timeout: 120000 });
     const startError = await page.evaluate(() => window.startError);
@@ -98,7 +127,7 @@ try {
       for (const id of ids) for (const gesture of gestures) reports.push(await window.measureDrag(id, steps, gesture));
       return { reports, summary: { failures: reports.reduce((n, r) => n + r.pixels.flickers, 0) }, renderer: 'app.measure diagnostic' };
     }, {
-      steps: Number(process.env.STEPS ?? 120), rounds: Number(process.env.ROUNDS ?? 1), gestures: (process.env.GESTURES ?? 'rotate,pan').split(','), diagnostic: !!process.env.DIAGNOSTIC,
+      steps, rounds: Number(process.env.ROUNDS ?? 1), gestures: (process.env.GESTURES ?? 'rotate,pan').split(','), diagnostic: !!process.env.DIAGNOSTIC,
     });
     result.repeat = repeat; result.burial = process.env.BURIAL ?? 'on'; result.errors = errors;
     results.push(result);

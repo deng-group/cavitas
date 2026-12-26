@@ -10,6 +10,9 @@ defineCavitasViewer explicitly registers <cavitas-viewer>; importing never regis
 
 *(user, 2026-10-23)*
 
+`options` carries what `mount` takes, features, tiles and a run of scenes included. A host sets the look with the five
+`--cavitas-` properties of `../design/design.md` on the element itself.
+
 Since 2026-11-03 the element is `<cavitas-studio>` and its registration `defineCavitasStudio`; `<cavitas-viewer>`
 and `defineCavitasViewer` stay as aliases (`components.md`). `<cavitas-workspace>` wraps `mountWorkspace` the same way.
 

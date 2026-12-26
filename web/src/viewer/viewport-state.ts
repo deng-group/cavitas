@@ -1,9 +1,9 @@
 import { motionDamping } from "../lib/cell-damping";
 import { useMemo, useRef, useState } from "react";
-import { CavityLayer } from "./gl/cavity-layer";
+import type { MarkerLayers } from "./gl/marker-layers";
 import { GeometryVersion } from "./geometry-key";
 import { timeOpening } from "../lib/open-timing";
-import { useCavitySearch } from "../state/cavities";
+import { layersKey, sceneLayersFor, useSceneLayerRevision } from "../state/scene-layers";
 
 import { Object3D } from "three";
 import { useScene } from "../state/store";
@@ -24,9 +24,7 @@ import { useRuntime } from "../state/runtime";
 import { inPane } from "../shell/protocol";
 
 import { type MemberStep } from "./step";
-import { admitted } from "./shapes";
 import { pastThreshold } from "./points/eligible";
-import { cavityPaint } from "./cavity-paint";
 
 import { sizeKey } from "../lib/sizes";
 import { contextShown } from "../document/context";
@@ -72,9 +70,9 @@ export function useViewportState() {
 
   const tagsRef = useRef<Tag[]>([]);
 
-  const cavityRef = useRef<CavityLayer | null>(null);
+  const marksRef = useRef<MarkerLayers | null>(null);
 
-  const cavityContinuousRef = useRef(true);
+  const continuousRef = useRef(true);
 
   const builtRef = useRef("");
 
@@ -175,9 +173,10 @@ export function useViewportState() {
 
   // With periodic context off a moved box holds what is inside it at the frame
   // on screen, so a sequence is placed again at every frame, playing or not; a
-  // cut plane cuts at the frame on screen, so it does too.
+  // cut plane cuts at the frame on screen, so it does too. A chain stands where it is
+  // whatever the box holds.
   const placedFrame = usePlayback((state) =>
-    (!contextShown(settings, document) || settings.cut) && Boolean(document.frames) ? state.index : -1);
+    (!contextShown(settings, document) && !document.residues || settings.cut) && Boolean(document.frames) ? state.index : -1);
 
   const playing = usePlayback((state) => state.playing);
 
@@ -185,7 +184,10 @@ export function useViewportState() {
 
   const positionsRef = useRef(deferred(positions)).current;
 
-  const searchFailed = useCavitySearch(state => state.failed);
+  const layerRevision = useSceneLayerRevision((state) => state.revision);
+
+  /** What the features draw of this scene, asked for once a scene and a setting. */
+  const sceneLayers = useMemo(() => sceneLayersFor(runtime).of({ document, settings, overrides }), [runtime, document, settings, overrides, layerRevision]);
 
   const geometry = useRef<GeometryVersion | null>(null);
   geometry.current ??= new GeometryVersion();
@@ -241,50 +243,17 @@ export function useViewportState() {
     settings.guestOpacity,
   ]);
 
-  // Selection is deliberately absent: opening a cavity in the panel changes
-  // nothing about the picture, so it must not cost a rebuild of every shape.
-  //
-  // The markers and the frame around them are keyed apart. They change for
-  // unrelated reasons, and rebuilding the cell edges and every cross-boundary
-  // bond on each frame of a colour drag was most of what that drag cost.
-  const cavityKeys = JSON.stringify([
+  // The scene layers' marks and regions are keyed apart from the frame around them. They change for unrelated reasons,
+  // and rebuilding the cell edges and every cross-boundary bond on each frame of a colour drag was most of what that drag
+  // cost. A layer answers with the same marks for as long as nothing they are drawn from has changed.
+  const layerKeys = JSON.stringify([
+    layersKey(sceneLayers, "marks"),
+    layersKey(sceneLayers, "regions"),
     motionDamping(settings),
-    settings.showCavities,
-    // Which markers the filter leaves, rather than the settings it reads to
-    // decide. The floor and the count are one filter in two controls, and a
-    // list of its inputs is a second copy of that fact: the count was added to
-    // the filter and not to this list, so "Top k" moved the number the panel
-    // counted with while the picture kept every marker it already had -- the
-    // list said one of eight over a scene still drawing eight. Keying the
-    // answer cannot fall out of step with the question, and it keeps the
-    // property the floor was listed for in the first place: a drag that crosses
-    // no cavity's radius admits the same labels, so it rebuilds nothing.
-    admitted(document.cavities, settings).map((cavity) => cavity.label),
-    // What a marker is painted as, which is the whole of its appearance: left
-    // out of this list, the Style buttons moved the setting and nothing else.
-    settings.cavityStyle,
-    settings.cavityMode,
-    settings.cavityHidesBehind,
-    settings.cavityOpacity,
-    settings.cavityBorderMode,
-    settings.cavityBorderWidth,
-    settings.cavityBorderOpacity,
-    settings.cavityBlend,
-    settings.labelCavities,
-    settings.cavityLabelOpacity,
-    settings.labelsInFront,
-    settings.labelPeriodicCavities,
-    settings.showPeriodicCavities,
-    settings.showBoundaryCavityImages,
-    settings.periodicCavityOpacity,
-    settings.periodicCavityBorderWidth,
-    settings.periodicCavityBorderOpacity,
     settings.periodicOpacity,
     settings.saturation,
-    cavityPaint(document, settings).key,
     settings.window,
     Boolean(boxPage),
-    overrides,
   ]);
 
   const frameKey = JSON.stringify([
@@ -324,22 +293,8 @@ export function useViewportState() {
     // so it has to be rebuilt when that table is filtered or the solid and the
     // atom at the middle of it would disagree.
     settings.saturation,
-    // A cavity's region is drawn in this layer (`placed-shapes.ts`).
-    settings.showCavities,
-    settings.cavityMode,
-    settings.channelWallColor,
-    settings.regionOutline,
-    settings.regionOutlineWidth,
-    settings.regionOutlineColor,
-    settings.regionOutlineOpacity,
-    settings.regionCrease,
-    settings.cavityOpacity,
-    // The far cells' regions are painted as the near ones are, by the cavities' colour scheme.
-    cavityPaint(document, settings).key,
-    settings.showPeriodicCavities,
-    settings.periodicCavityOpacity,
-    document?.cavityRegions?.regions.length,
-    document?.frames?.cavityTrack?.regions?.length,
+    // The regions stand in this layer: one built for each set of them.
+    sceneLayers.filter(({ layer }) => layer.regions).map(({ id }) => id),
   ]);
 
   // The density layer stands in the cells, still while frames play: rebuilt only for its own settings and the box.
@@ -361,7 +316,7 @@ export function useViewportState() {
   // standing blank and the structure arriving in one cut. A pane's is the
   // page's to fade, with every other pane on screen.
   const [drawn, setDrawn] = useState(inPane(runtime));
-return { runtime, hostRef, viewerRef, sceneRef, fadesRef, unplanRef, unstreamRef, texturesRef, cellsRef, tagsRef, cavityRef, cavityContinuousRef, builtRef, markerRootRef, markerRef, frameRef, dashesRef, hullRef, volumeRef, sheetRef, builtCutRef, pendingRef, framedRef, homeRef, cameraRef, wasPlayingRef, playbackRef, cameFromRef, shownRef, stepRef, landsRef, runningStepRef, ready, setReady, restored, setRestored, compiledRef, document, settings, boxPage, cutPage, cutDraft, boxMoving, boxDraft, immersive, overrides, poses, framePoses, positions, playIndex, placedFrame, playing, seeking, positionsRef, searchFailed, structureKey, atomsKey, opacityKey, cavityKeys, frameKey, polyhedraKey, volumeKey, aroundRef, drawn, setDrawn };
+return { runtime, hostRef, viewerRef, sceneRef, fadesRef, unplanRef, unstreamRef, texturesRef, cellsRef, tagsRef, marksRef, continuousRef, builtRef, markerRootRef, markerRef, frameRef, dashesRef, hullRef, volumeRef, sheetRef, builtCutRef, pendingRef, framedRef, homeRef, cameraRef, wasPlayingRef, playbackRef, cameFromRef, shownRef, stepRef, landsRef, runningStepRef, ready, setReady, restored, setRestored, compiledRef, document, settings, boxPage, cutPage, cutDraft, boxMoving, boxDraft, immersive, overrides, poses, framePoses, positions, playIndex, placedFrame, playing, seeking, positionsRef, sceneLayers, structureKey, atomsKey, opacityKey, layerKeys, frameKey, polyhedraKey, volumeKey, aroundRef, drawn, setDrawn };
 }
 
 const revisions = new WeakMap<object, number>();

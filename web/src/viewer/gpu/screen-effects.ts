@@ -7,7 +7,7 @@
  * measurable. The shaders are `gpu/shader-effects.ts`; what a frame applies is decided on the page
  * (`gpu/screen-effects-view.ts`).
  */
-import { SAMPLES, type DrawerContext, type FrameView } from "./drawer-context";
+import type { DrawerContext, FrameView } from "./drawer-context";
 import type { PassName } from "./pass-timing";
 import { compositeShader, nearestShader, occludeShader } from "./shader-effects";
 import { effectsBudgetOf, effectsWords } from "./screen-effects-view";
@@ -138,7 +138,7 @@ export function screenEffectsFor(ctx: DrawerContext): EffectsStage {
       const drawn: [number, number] = view.tile ? [view.tile.width, view.tile.height] : [view.width, view.height];
       const words = effectsWords(view, effects, drawn, budget);
       device.queue.writeBuffer(uniforms, 0, words);
-      const made = pipelinesFor(SAMPLES);
+      const made = pipelinesFor(ctx.samples);
       const depthView = depthViewOf(depth);
       // One compute pass makes the occlusion (stamped `ao`) and, for an outline (word 19, its width), the nearest-depth blocks.
       const outlined = words[19] > 0;

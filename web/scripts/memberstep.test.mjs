@@ -26,15 +26,18 @@
  * And it must be *served*, because the cavities come from the session — the
  * two members are searched before the step, so both carry markers to match.
  *
- * Usage: node scripts/memberstep.test.mjs <url>
+ * Usage: node scripts/memberstep.test.mjs [url]
  */
 import { chromium } from "playwright";
+import { TURNING_BAND, pythonServed } from "./python-pages.mjs";
 
-const url = process.argv[2];
-if (!url) {
-  console.error("usage: node scripts/memberstep.test.mjs <url>");
-  process.exit(2);
-}
+const url = process.argv[2] ?? (await pythonServed("memberstep", `${TURNING_BAND}
+other = base.copy()
+other.translate_sites(range(len(other)), [0, 0, 0.4], frac_coords=False)
+view = as_documents([base, other], transition_duration=350, show_cavities=True)
+view.serve()
+serving(url=view.url)
+`)).url;
 
 /** How long to watch a step for, in milliseconds. Four times its duration. */
 const WATCH = 1400;
@@ -52,7 +55,7 @@ const checks = [];
 const check = (name, passed, detail = "") =>
   checks.push(`${passed ? "PASS" : "FAIL"}  ${name}${detail ? `  ${detail}` : ""}`);
 
-await tab.goto(url, { waitUntil: "networkidle" });
+await tab.goto(url, { waitUntil: "load" });
 await tab.waitForSelector("canvas", { timeout: 30_000 });
 await tab.waitForTimeout(2500);
 
@@ -243,7 +246,12 @@ const watching = tab.evaluate(async (watch) => {
 await home(tab);
 await section("Structure").click();
 await tab.waitForTimeout(400);
-const scale = tab.getByLabel("Sphere scale, as a number").first();
+for (const id of ["structure.atoms", "structure.atoms.spheres"]) {
+  const fold = tab.locator(`button[aria-controls="${id}"]`);
+  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+}
+await tab.waitForTimeout(400);
+const scale = tab.locator('[id="structure.atoms.spheres"]').getByLabel("Scale, as a number").first();
 await scale.fill("0.34");
 await scale.press("Enter");
 const pictures = await watching;

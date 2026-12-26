@@ -107,6 +107,7 @@ export const WIDGET_NAMES = {
   axes: "Axes",
   showOutline: "Atom outline",
   ambientOcclusion: "Occlusion",
+  adaptiveResolution: "Motion res",
   fog: "Fog",
   spin: "Spin",
   rememberSettings: "Auto-save",

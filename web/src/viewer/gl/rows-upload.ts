@@ -4,11 +4,10 @@
  * go too. A mesh every row of which is too small to draw (the whole structure at a million sites in a small canvas)
  * was never drawn, and its rows stayed on the page.
  */
-import type { Mesh, Object3D, ShaderMaterial, Texture } from "three";
+import type { DataTexture, Mesh, Object3D, ShaderMaterial, Texture } from "three";
+import { dropRows } from "./instances";
 
-const letGoOnceUploaded = (texture: Texture): void => {
-  (texture.image as { data: unknown }).data = new Float32Array(0);
-};
+const letGoOnceUploaded = (texture: Texture): void => dropRows(texture as DataTexture);
 
 const rowsHeld = (texture: Texture): boolean => ((texture.image as { data?: ArrayLike<number> }).data?.length ?? 0) > 0;
 

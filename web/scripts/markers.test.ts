@@ -15,7 +15,7 @@
 
 import { check } from "./harness";
 import { SettingsSchema } from "../src/settings/schema";
-import { markerShells, markersBlend, markersFor } from "../src/viewer/shapes";
+import { markerShells, markersBlend, markersFor } from "./cavity-parts";
 
 check("a marker hides the marker behind it by default", !markersBlend({ cavityBlend: false }));
 check("the blend toggle is honoured", markersBlend({ cavityBlend: true }));

@@ -170,7 +170,7 @@ export function SceneTab() {
           </div>
         </Row></div>
         <Row settingKey="background" label="Background">
-          <div className="flex items-center gap-1.5">
+          <div className="swatch-row flex items-center gap-1.5">
             {BACKGROUNDS.map((color) => (
               <button
                 key={color}
@@ -233,6 +233,13 @@ export function SceneTab() {
             checked={settings.ambientOcclusion}
             onChange={(ambientOcclusion) => patch({ ambientOcclusion })}
             ariaLabel="Ambient occlusion"
+          />
+        </Row>
+        <Row settingKey="adaptiveResolution">
+          <Toggle
+            checked={settings.adaptiveResolution}
+            onChange={(adaptiveResolution) => patch({ adaptiveResolution })}
+            ariaLabel="Lower the resolution while the scene moves"
           />
         </Row>
         <Row settingKey="showPanelToggle">

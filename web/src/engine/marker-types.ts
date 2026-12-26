@@ -1,10 +1,13 @@
 import type { Mat3, Vec3 } from "../types";
 
 /** Positions belong to the layer's run. Images are integer lattice shifts. */
-export type Anchor = { site: number; image: Vec3 } | { fractional: Vec3 } | { cartesian: Vec3 };
+/** Where a mark stands: at a site, in the copy `image` cells away, or, where that is left out, in the one that stands in the lattice box on each frame. */
+export type Anchor = { site: number; image?: Vec3 } | { fractional: Vec3 } | { cartesian: Vec3 };
 export interface AnchorFrame {
   matrix: Mat3;
   site?(index: number): Vec3;
+  /** The copy of a site that stands in the lattice box, in cells from where `site` has it; none where it is always that one. */
+  home?(index: number): readonly number[];
 }
 export interface MarkerElement<T = unknown> {
   id: string;
@@ -27,9 +30,8 @@ export function resolveAnchor(anchor: Anchor, frame: AnchorFrame): Vec3 {
     anchor.fractional[0] * frame.matrix[0][axis] + anchor.fractional[1] * frame.matrix[1][axis] +
     anchor.fractional[2] * frame.matrix[2][axis]) as Vec3;
   if (!frame.site) throw new Error("anchor.site requires the layer run's site positions");
-  const point = frame.site(anchor.site);
-  return [0, 1, 2].map(axis => point[axis] + anchor.image[0] * frame.matrix[0][axis] +
-    anchor.image[1] * frame.matrix[1][axis] + anchor.image[2] * frame.matrix[2][axis]) as Vec3;
+  const point = frame.site(anchor.site), image = anchor.image ?? frame.home?.(anchor.site) ?? [0, 0, 0];
+  return [0, 1, 2].map(axis => point[axis] + image[0] * frame.matrix[0][axis] + image[1] * frame.matrix[1][axis] + image[2] * frame.matrix[2][axis]) as Vec3;
 }
 export function prepareMarker<T>(element: MarkerElement<T>, frame: AnchorFrame): PreparedMarker<T> {
   const center = resolveAnchor(element.anchor, frame);

@@ -250,8 +250,8 @@ is drawn into costs. Pass `cavities=` to hand over a search of your own —
 `cavities=()` says the picture is the structure and nothing else.
 
 Where it is *not* on by default is where a single search would be a claim about
-more than one structure: a trajectory, whose markers would stand still while the
-atoms move, and a set of structures, where it would be one search per member
+more than one structure: a trajectory, where one frame's markers are carried to
+the others by the atoms around them, and a set of structures, where it would be one search per member
 before anybody has looked at any of them. Both offer it a structure at a time
 instead — **Find cavities**, on the cavity tab and beside **Cavity markers** on
 the structure tab, wherever a scene arrived with none. The search runs in the
@@ -285,7 +285,8 @@ The framework and the guests are each drawn from two layers that are turned on
 independently — **Spheres** and **Sticks** — rather than from a single mode, so
 both on is ball-and-stick, the spheres alone are space-filling and the sticks
 alone are licorice with their own joints capped. Four presets set the
-combination in one press: **Covalent**, **Whole**, **Ball** and **Stick**. The
+combination in one press: **Covalent**, **Whole**, **Ball** and **Stick**, and a
+structure with chains has a fifth, **Bio** ([proteins.md](proteins.md)). The
 spheres carry a **Radius** choice of their own, which is the table they are a
 fraction of — **Bonded** is the covalent radius, the size an atom has while
 joined to its neighbours, and **Whole** is the van der Waals radius, which is
@@ -318,11 +319,11 @@ Arrow keys step a focused field — by ten with shift, by a tenth with alt — a
 every drawn copy of it, so a guest repeated into the neighbouring cells stays
 consistent with the one being edited.
 The panel's left border drags to resize it and the button above it collapses it;
-pass `show_panel_toggle=False` to remove that button altogether. On a
-screen too narrow to hold both it starts collapsed so the scene is what opens;
-where a floating panel would take more than 45% of the viewer's width or need
-more than 85% of its height, it opens as the whole viewer rather than a card;
-`panel_open=True` overrides that as it does anywhere else.
+pass `show_panel_toggle=False` to remove that button altogether. Where
+a floating panel would take more than 45% of the viewer's width or need more
+than 85% of its height, it opens as the whole viewer rather than a card, and
+there it starts collapsed, even if it was open last time, so the scene is what
+opens; `panel_open=True` overrides that as it does anywhere else.
 
 **The scene stands beside the open panel.** Opening the panel glides the
 picture into the free space left of it, smaller where that space is narrower
@@ -2368,7 +2369,7 @@ each image's own: a cavity that splits is drawn as `A2a` and `A2b`, one that
 closes disappears, one that opens is `N1`. The images are searched side by side
 in worker processes the session spawns once and keeps, as many as the search
 queue allows (eight at most). A plain `python script.py` gets threads instead, because a spawned worker runs the parent's script again before it does anything else. With the switch
-off, the markers are the reference frame's cavities drawn over every image.
+off, the markers are the reference frame's cavities, carried to every other image by the atoms around them: they move and deform with the framework, and none opens or closes.
 Followed cavities move with the atoms, on the same curve and the same clock:
 between two images each cavity travels from its place on one to its place on
 the other, a cavity that splits divides into its halves, two that merge run
@@ -2778,8 +2779,9 @@ Four things, each invisible in the data and each therefore stated here:
 - **One lattice for the sequence.** The cell edges, the periodic images and the
   cavity markers are all drawn from one cell, so a sequence whose cell changes is
   refused by name rather than drawn against the wrong one. Show those as a set.
-- **Cavities are fixed, and no clearance is interpolated.** When the framework
-  moves, the markers are the reference frame's cavities and the panel says so. A
+- **Cavities move with the framework, and no clearance is interpolated.** Until
+  the frames are searched, the markers, regions and channels are the reference
+  frame's cavities carried by the atoms around them, and the panel says so. A
   margin on screen has to name the frame it was measured at.
 - **Bonds are perceived once, at load.** They do not pop in and out during
   playback. PyMOL and VMD behave the same way.
@@ -5271,6 +5273,95 @@ One structure as the bytes it came in, with the name to report it under.
 | `export.StructureBytes.from_path(path, *, root=None)` | Read one structure file, naming it relative to `root` when given. The locator is relative so that two files of the same basename in different subdirectories do not collide -- which is the bug a bare filename key has. Returns `StructureBytes`. |
 | `export.StructureBytes.to_structure()` | The bytes read as a pymatgen `Structure`, in `format`. |
 
+#### `features.Installed`
+
+```python
+features.Installed(
+    id: str,
+    name: str,
+    version: str,
+    next: str | None,
+    on: bool,
+    engine_api: str,
+    script: str,
+    author: str | None,
+    adds: str | None,
+    python: bool,
+)
+```
+
+One installed feature. `version` is the one in use and `next` a newer one installed beside it, which replaces it once it has started in a viewer; `on` is whether viewers run it. `engine_api`, `script`, `author` and `adds` are what its manifest says, `id` and `name` included, and `python` whether it runs Python.
+
+| Member | What it does |
+| --- | --- |
+| `features.Installed.as_dict()` | The same as JSON holds it, `engine_api` as `engineApi`. Returns `dict[str, Any]`. |
+
+#### `features.Refused`
+
+Raised, as a `ValueError`, when a feature cannot be installed, packed or found; its text is the reason.
+
+#### `features.install`
+
+```python
+features.install(path: str | Path, *, build: Callable[[Path], None] | None = None) -> Installed
+```
+
+Install the feature in the zip `path` and turn it on, for notebooks, the command line and the app alike. The zip is checked whole first: one with a path or a link that leaves its folder, a malformed manifest, another platform, a version of the feature interface this cavitas does not have, or an unreasonable size is refused by name and leaves nothing behind. Beside an older version the new one waits: the next viewer that starts it makes it the current one, and keeps the old one if it does not start. A feature that brings Python wheels gets an environment of its own, made with uv or Python's own tools and never from the network; `build` makes that environment in place of cavitas's own way. An installed feature can do anything you can do on this computer.
+
+Refuses: `Refused`, naming what is wrong.
+
+#### `features.installed`
+
+```python
+features.installed() -> list[Installed]
+```
+
+The features installed on this machine, by name.
+
+#### `features.new`
+
+```python
+features.new(name: str, into: str | Path = '.') -> Path
+```
+
+Write a feature called `name` that runs as it is, in a new folder of `into`, and return the folder: a manifest, one JavaScript file that draws the path of an atom, and a README.
+
+Refuses: `Refused` where the folder exists.
+
+#### `features.pack`
+
+```python
+features.pack(folder: str | Path, into: str | Path = '.') -> Path
+```
+
+Check the feature in `folder` as an installer would, write its zip into `into`, and return the zip. The same files make the same zip.
+
+Refuses: `Refused`, naming what an installer would refuse.
+
+#### `features.remove`
+
+```python
+features.remove(id: str) -> None
+```
+
+Remove the feature `id`: every version of it, its folder and its Python environment. Its Python running here is stopped.
+
+#### `features.turn_off`
+
+```python
+features.turn_off(id: str) -> None
+```
+
+Stop the feature `id`: its Python here ends, and no viewer opened from now on runs it.
+
+#### `features.turn_on`
+
+```python
+features.turn_on(id: str) -> None
+```
+
+Run the feature `id` in every viewer opened from now on.
+
 #### `figures.default`
 
 ```python
@@ -6332,9 +6423,10 @@ Refuses: `ValueError` a Split needs its panes: Split(View(neb), View(cineb)); `V
 | Member | What it does |
 | --- | --- |
 | `Split.agent_request(request)` | Called by the server a served page talks to, not by hand: answer one agent channel message for the pane the request names. Returns `dict[str, Any]`. |
+| `Split.compute_request(request)` | Called by the server a served page talks to, not by hand: run a feature's Python for the pane the request names. Returns `dict[str, Any]`. |
 | `Split.browse_request(request)` | Called by the server a served page talks to, not by hand: answer the save dialog's question about a directory, for the pane the request names. Returns `dict[str, Any]`. |
 | `Split.device_request(request)` | Called by the server a served page talks to, not by hand: keep the device profile the page measured, for every page opened on this machine after it. Returns `dict[str, Any]`. |
-| `Split.export(path, player=None)` | Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them. Returns `Path`. |
+| `Split.export(path, player=None, *, features=False)` | Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them. `features=True` puts in the scripts of the features this view runs too, without their Python; the layers a scene holds always go in. Returns `Path`. |
 | `Split.export_request(request)` | Called by the server a served page talks to, not by hand: write what a pane's Export tab asked for, and answer where it landed. Returns `dict[str, Any]`. |
 | `Split.item_request(request)` | Called by the server a served page talks to, not by hand: hand a pane one member of its set, by index. Returns `dict[str, Any]`. |
 | `Split.layout()` | The tree the page draws, with each pane named by its index. Returns `dict[str, Any]`. |
@@ -6511,6 +6603,7 @@ The interface a channel between one panel and the session that opened it impleme
 | `studio.PanelTransport.available()` | Whether this channel can carry state in the environment as it stands. Returns `bool`. |
 | `studio.PanelTransport.bind_agent(handler)` | Called by the server a served page talks to, not by hand: take the callable that answers the agent channel's messages. |
 | `studio.PanelTransport.bind_browse(handler)` | Called by the server a served page talks to, not by hand: take the callable that answers what the page asks about the filesystem. |
+| `studio.PanelTransport.bind_compute(handler)` | Called by the server a served page talks to, not by hand: take the callable that runs a feature's Python. |
 | `studio.PanelTransport.bind_device(handler)` | Called by the server a served page talks to, not by hand: take the callable that keeps the device profile the page measured. |
 | `studio.PanelTransport.bind_export(handler)` | Called by the server a served page talks to, not by hand: take the callable that writes what the page asks to have written. |
 | `studio.PanelTransport.bind_item(handler)` | Called by the server a served page talks to, not by hand: take the callable that hands over one member of a set on request. |
@@ -6547,6 +6640,7 @@ studio.scene_page(
     pieces: Any = None,
     urls: list[str] | None = None,
     defer_polyhedra: bool = False,
+    features: str = '',
 ) -> str
 ```
 
@@ -6558,7 +6652,9 @@ The document is written as JSON into a script tag ahead of the application's own
 
 `pieces` (a `cavitas.studio.codec_blocks.ScenePieces`) takes the document's large blocks out of the page, for a page that fetches them from this kernel at `urls`; without it the page carries everything. `defer_polyhedra` (with `pieces`) sends polyhedra not solved yet as none, for a live page that asks for them when it shows them (`document_codec.packed`).
 
-`selection` is a set of independent structures the page can step through, and it is written as its own global rather than inside the scene because it is not part of one: it holds a document per member, one of which is the scene already written here. A client that does not know about it still draws that scene. Returns `str`.
+`selection` is a set of independent structures the page can step through, and it is written as its own global rather than inside the scene because it is not part of one: it holds a document per member, one of which is the scene already written here. A client that does not know about it still draws that scene.
+
+`features` is the data block of the features the page runs (`cavitas/features/page.py`). Returns `str`.
 
 Refuses: `ValueError` the Cavitas viewer bundle has no <head> to attach the scene to.
 
@@ -6697,6 +6793,7 @@ View(
     link_group: str | None = None,
     link_scope: str | None = None,
     link: bool | str | Iterable[str] | None = None,
+    features: Iterable[str | Path] | None = None,
     **options: Unpack[ViewOptions],
 )
 ```
@@ -6705,13 +6802,13 @@ A prepared scene, and the ways to present it. In a notebook a `View` as a cell's
 
 | Parameter | What it does |
 | --- | --- |
-| `target` | A path pymatgen or ASE reads, a pymatgen `Structure`, an `ase.Atoms`, a list of them (frames of one sequence, or a set), a `Trajectory`, a frame card, or a saved `.cavitas.json` scene |
+| `target` | A path pymatgen or ASE reads (an extended XYZ, an ASE `.traj`, an XDATCAR or a LAMMPS dump of several frames opens as the run, `kind="structure"` as one frame), a pymatgen `Structure`, an `ase.Atoms`, a list of them (frames of one sequence, or a set), a `Trajectory`, a frame card, or a saved `.cavitas.json` scene |
 | `query`, `of`, `value`, `sort` | Make a list a set: what produced it (`"margin < 0.2 A"`), how many it was filtered out of, the column shown beside each member, and the column it is sorted by |
 | `fps`, `autoplay` | Frames a second for a sequence, and whether it starts playing as it opens (and loops) |
 | `labels` | One caption per frame or member |
 | `kind` | `"structure"` or `"frames"`, to settle by hand whether a list is a set or a sequence |
 | `structures` | A directory a set's members are read from on request rather than embedded |
-| `cavities` | `None` finds a single structure's cavities before it draws; `()` skips the search; a list of `Cavity` or a `CavityAnalysis` is drawn as given |
+| `cavities` | `None` finds a single structure's cavities before it draws, but for a protein or a nucleic acid; `()` skips the search; a list of `Cavity` or a `CavityAnalysis` is drawn as given |
 | `guest` | Size the cavity search to a guest such as `"CO2"` |
 | `embed` | Embed every member of a set in the page (`True`) or build each on request (`False`); `None` decides by size |
 | `guest_indices` | Site indices (from 0) to treat as guest atoms |
@@ -6720,7 +6817,9 @@ A prepared scene, and the ways to present it. In a notebook a `View` as a cell's
 | `width`, `height` | The notebook frame's size: CSS width and pixel height |
 | `repeat` | How many cells are drawn (`docs/cell-and-repeat.md`) |
 | `layers` | Engine layers by id (`spec/engine/layers.md`); `view.layers` changes them later |
+| `feature_settings` | Where the settings of features stand as the page opens, by a feature's id and a setting's name: `{"cavitas.bio": {"color": "structure"}}`; each is a keyword of its own too, `cavitas_bio_color="structure"` (`docs/proteins.md`) |
 | `link_group`, `link_scope`, `link` | Join pages exported apart into one group that turns and plays together: the group's name, a scope keeping two boards apart, and which channels travel (`docs/static-export.md`) |
+| `features` | The features this view runs: ids of installed ones, and `Path`s of folders where one is being written. `None` runs every installed feature that is on, `[]` none (`cavitas.features`) |
 | `**options` | Every panel keyword (`docs/python-keywords.md`, `cavitas keywords`) and every figure keyword (`docs/figures.md`) |
 
 A keyword it does not take, or a value it cannot use, is refused naming the spelling that works.
@@ -6735,13 +6834,14 @@ Refuses: `ValueError` link_scope= and link= say how a link group is shared; name
 | `View.box` | The lattice box the panel holds, a drag by hand included: `origin`, `offset`, `tolerance` and the `corner` they make. Returns `dict[str, Any]`. |
 | `View.browse_request(request)` | Called by the server a served page talks to, not by hand: say what is in one directory here, so the panel can offer a place to save. Returns `dict[str, Any]`. |
 | `View.cavities` | The cavities as they were serialized, in the order they were given. Returns `list[dict[str, Any]]`. |
+| `View.compute_request(request)` | Called by the server a served page talks to, not by hand: run a feature's Python (`cavitas.feature.command`), or say how far it is. Returns `dict[str, Any]`. |
 | `View.covering(target, *, margin=0, margin_angstrom=0)` | What stands in front of `target` in this view as its open page shows it now (`spec/figure/covering.md`). Asked over the agent channel, so the page measures its own camera, canvas and drawn scene; the target forms and the result are those of `cavitas.covering`, which works the same out without a browser. From inside a running notebook cell the widget cannot answer until the cell ends: ask from a shell (`cavitas covering`) or use `cavitas.covering` there. Returns `dict[str, Any]`. |
 | `View.cut` | The cut plane the panel holds, a drag by hand included: `hkl` and `distance`, or `None`. Returns `dict[str, Any] &#124; None`. |
 | `View.cuts(frame=None)` | Where this view's box cuts, as `cavitas.box_cuts` reports it, for the box and frame on screen. `frame` defaults to the frame the page last reported (0 before it has). Returns `dict[str, Any]`. |
 | `View.device_request(request)` | Called by the server a served page talks to, not by hand: keep the device profile the page measured, for every page opened on this machine after it. Returns `dict[str, Any]`. |
 | `View.embed(path=None, *, features='auto', exclude=(), limit=16000)` | This scene as one HTML fragment of at most `limit` characters, with no library and no network, to rotate, zoom and play inside a host's sealed embed such as a claude.ai Whiteboard; written to `path` when given. `features` is `"auto"` (what the scene uses) or a list of names; `exclude` leaves names out. `cavitas.embed_features()` lists them with their characters (`spec/library/embed.md`). Returns `str`. |
 | `View.embed_parts(*, features='auto', exclude=(), limit=16000)` | This scene's embed as a page and its data apart, each of at most `limit` characters: a host that keeps an embed's own state (a claude.ai Whiteboard's `html` element takes the page as `html` and the data as `state`) carries twice what one fragment can. `features` and `exclude` as for `embed`. Returns `tuple[str, str]`. |
-| `View.export(path, player=None)` | Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them. Returns `Path`. |
+| `View.export(path, player=None, *, features=False)` | Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them. `features=True` puts in the scripts of the features this view runs too, without their Python; the layers a scene holds always go in. Returns `Path`. |
 | `View.export_request(request)` | Called by the server a served page talks to, not by hand: write what the panel's Export tab asked for, and answer where it landed. Returns `dict[str, Any]`. |
 | `View.item_request(request)` | Called by the server a served page talks to, not by hand: build and hand over one member of the set, by index; the index is checked, not trusted. Returns `dict[str, Any]`. |
 | `View.layers` | The view's engine layers (`View(layers=...)`, `spec/engine/layers.md`) as a mapping of id to description: `view.layers[id] = description` sets one, `del view.layers[id]` removes one, `view.layers.update(id, patch)` changes part of one; an open page follows at once. A bad id or description is refused naming the field. |

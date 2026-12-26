@@ -77,6 +77,11 @@ pub struct RowCursor<'a> {
 }
 
 impl<'a> RowCursor<'a> {
+    /// The rows of `ncols` values in a stretch of `text`.
+    pub fn over(text: &'a str, stretch: std::ops::Range<usize>, ncols: usize) -> Self {
+        RowCursor { lex: Lexer::with_range(text, stretch.start, stretch.end), ncols, row: Vec::with_capacity(ncols) }
+    }
+
     /// The next complete row, or `None` at the end of the loop (a trailing
     /// incomplete row is not returned; see [`Loop::partial_row_len`]).
     pub fn next_row(&mut self) -> Option<&[Value<'a>]> {

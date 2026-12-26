@@ -28,7 +28,8 @@ frame card's `camera_angles`, `camera_offset` and `camera_zoom` (each the view's
 still of `size` CSS pixels frames the scene with nothing beside the canvas. The drawn scene is worked out by the
 page's own rules: the lattice box window with its tolerance and whole guests, the repeat, the atoms periodic context
 adds, the radii, sticks and shapes, orthographic or perspective. It refuses, by name, a sequence, a cut plane, cavity
-markers (give `cavities=[]` or `show_cavities=False`) and `camera_view`; ask the page for those.
+markers (give `cavities=[]` or `show_cavities=False`), a protein's ribbon, layers that draw shapes or resize atoms, and
+`camera_view`; ask the page for those.
 
 ## From the page
 
@@ -45,8 +46,8 @@ cavitas covering --target '[0, 1]' --margin 2
 window.cavitas.covering([0, 1], { margin: 2 })   // in the page; throws, naming it, on a bad target
 ```
 
-A `cavitas.stills` page answers too: `page.covering([0, 1])`. The page measures what it draws, cavity markers and cut
-planes included. From inside a running notebook cell, `view.covering` is refused as `view.agent.state()` is: the
+A `cavitas.stills` page answers too: `page.covering([0, 1])`. The page measures what it draws: cavity markers, cut
+planes, a protein's ribbon and the shapes of layers included. From inside a running notebook cell, `view.covering` is refused as `view.agent.state()` is: the
 widget answers only after the cell ends; use `cavitas covering` from a shell or `cavitas.covering`.
 
 ## The target
@@ -77,11 +78,12 @@ Each record says what the object is and how much of the target it covers:
 
 | Key | Meaning |
 |---|---|
-| `kind` | `"atom"`, `"bond"`, `"shape"` or `"cavity"` |
+| `kind` | `"atom"`, `"bond"`, `"shape"`, `"cavity"`, or `"piece"` for one a layer draws |
 | `site`, `image`, `element`, `part`, `copy` | an atom: its site, the lattice image of the copy, and whether the copy is the lattice box's own (`"box"`), added by periodic context (`"context"`) or a repeated cell (`"repeat"`) |
 | `sites`, `images`, `elements`, `attached` | a bond: its two atoms, and whether one of them is in the target |
 | `shape`, `label`, `text` | a shape |
 | `label` | a cavity marker |
+| `layer`, `shape`, `number`, `site`, `image` | a piece: its layer, the shape in it, its number there, and the atom it stands on (`None` for a fixed place) |
 | `opacity` | as drawn |
 | `pixels`, `fraction` | the target's footprint pixels it stands in front of, and that over the footprint |
 | `front_pixels` | of those, where it is the nearest surface; 0 means another coverer hides it there |

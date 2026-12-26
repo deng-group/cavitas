@@ -1,9 +1,10 @@
 import { REGION_FIELD } from "./shader-region-field";
 import { RESOLVE_COMMON, RESOLVE_COMPUTE, RESOLVE_FILL } from "./surface-resolve-wgsl";
-import { SURFACE_TRAVERSAL, SURFACE_OUTPUT, SURFACE_BRICKS } from "./shader-surface";
+import { SURFACE_TRAVERSAL, SURFACE_OUTPUT } from "./shader-surface";
+import { SURFACE_CUBES } from "./shader-cubes";
 /** The WebGL region march, on the drawer's linear depth scale. Explicit LOD keeps divergent rays legal. */
 import { FRAME_GROUP, VIEW } from "./shader-common";
-import { CREASE_WGSL, CREASE_REACH, CUBIC_WGSL, CUBIC_SLOPE_WGSL, OCCLUSION_WGSL, OCCLUSION_DARKEN, OCCLUSION_VEIL, OUTLINE_SHADE, RIM_POWER, RIM_VEIL, SECTION_LIGHTEN } from "../surface-shading";
+import { CREASE_REACH, CREASE_WGSL, CUBIC_WGSL, HELD_ENCLOSURE_WGSL, OCCLUSION_DARKEN, OCCLUSION_VEIL, OUTLINE_SHADE, RIM_POWER, RIM_VEIL, SECTION_LIGHTEN } from "../surface-shading";
 export const REGION_BASE = FRAME_GROUP + RESOLVE_COMMON + /* wgsl */ `
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> group: Group;
@@ -13,15 +14,17 @@ struct Region {
   toFrac: mat4x4f,
   normal: mat4x4f,
   shapeA: vec3f, across: f32,
-  shapeB: vec3f, curved: f32,
-  weights: vec4f,
+  // stride: how far the march steps (../region-detail.ts).
+  shapeB: vec3f, stride: f32,
+  // The baked field's samples along the fractional axes, and what one stands for in its walls' slopes (region-bake.ts).
+  grid: vec3f, steepest: f32,
   solid: vec4f,
   level: f32, fade: f32, step: f32, invert: f32,
   window: vec4f,
   // radius, folds, foldDepth, opacity
   line: vec4f,
   lineColour: vec3f, ownColour: f32,
-  crease: f32, brickSkip: f32,
+  crease: f32, padCrease: f32,
   // The view depths the region's box spans, nearest and farthest: a marched pixel's distance is kept in fifteen bits across them.
   depthNear: f32, depthFar: f32,
   gather: vec4f,
@@ -34,6 +37,8 @@ struct Region {
   // The drawn cells' first corner, which the cells' opacities are counted from; low is where the march starts, which a
   // moving frame drawn smaller narrows to the cell under study and its neighbours.
   opacityLow: vec3f, padOpacity: f32,
+  // What one count of the warp texture's bytes stands for along each cell axis, fractional; zero, the walls stand where they were searched.
+  moveScale: vec3f, padMove: f32,
 };
 @group(0) @binding(2) var<uniform> region: Region;
 @group(0) @binding(13) var opacities: texture_3d<f32>;
@@ -67,26 +72,25 @@ struct Pixel { @builtin(position) position: vec4f };
   return Pixel(vec4f(corners[index], 0.0, 1.0));
 }
 `;
-export const REGION_MARCH = REGION_BASE + SURFACE_BRICKS + /* wgsl */ `
-`;
 const REGION_FUNCTIONS = REGION_FIELD + /* wgsl */ `
 struct Hit {
   f: vec3f, dir: vec3f, origin: vec3f, o: vec3f, d: vec3f,
   t: f32, far: f32, entry: bool, colour: vec4f,
   first: f32, second: f32, own: bool, label: f32, view: vec3f,
 };
-fn surfaceConfig() -> SurfaceConfig { return SurfaceConfig(region.inverseView,region.toFrac,region.step,region.low,region.high,region.cut,region.cutOn); }
+fn surfaceConfig() -> SurfaceConfig { return SurfaceConfig(region.inverseView,region.toFrac,region.stride,region.low,region.high,region.cut,region.cutOn); }
 fn surfacePosition(p: vec4f) -> vec4f { return vec4f(p.xy * region.lowres.x + region.window.xy, p.zw); }
 fn surfaceWithin(f: vec3f) -> f32 { return within(f); }
-fn surfaceEmptyUntil(f: vec3f, d: vec3f) -> f32 { return emptyUntil(f, d); }
+fn surfaceCrossing(o: vec3f, d: vec3f, begin: f32, far: f32, step: f32, inward: bool, onWall: bool) -> Crossing { return cubeCrossing(o, d, begin, far, step, inward, onWall); }
+fn surfaceBeside(met: Crossing, o: vec3f, d: vec3f, t: f32) -> f32 { return cubeBeside(met, o, d, t); }
 fn sampleSurface(ray: SurfaceHit) -> Hit {
-  let f = ray.f;
   let across = smoothstep(0.0, 1.0, region.across);
   var firstAt = 1.0 / 255.0;
   var secondAt = 1.0 / 255.0;
   var first = vec4f(1.0);
   var second = vec4f(1.0);
   if (!CHANNELS) {
+    let f = atRest(ray.f);
     first = vec4f(0.0); second = vec4f(0.0);
     if (across < 1.0) { firstAt = smoothLabel(f, false); first = paletteAt(firstAt, false); }
     if (across > 0.0) { secondAt = smoothLabel(f, true); second = paletteAt(secondAt, true); }
@@ -97,67 +101,56 @@ fn sampleSurface(ray: SurfaceHit) -> Hit {
   if (CHANNELS) { colour = region.solid; }
   colour.a *= region.fade;
   let own = first.a < 0.004 || (second.a >= 0.004 && region.across >= 0.5);
-  return Hit(f, ray.dir, ray.origin, ray.o, ray.d, ray.t, ray.far, ray.entry, colour,
+  return Hit(ray.f, ray.dir, ray.origin, ray.o, ray.d, ray.t, ray.far, ray.entry, colour,
     floor(select(secondAt, firstAt, across < 1.0) * 255.0 + 0.5),
     floor(select(firstAt, secondAt, across > 0.0) * 255.0 + 0.5),
     own, select(firstAt, secondAt, own), ray.view);
 }
-fn surfaceSolid(g: vec3f) -> f32 {
-  let solid = smoothstep(region.level - 0.12, region.level + 0.12, softField(g));
-  if (CHANNELS) { return 1.0 - solid; }
-  return solid;
-}
-fn surfaceOpen(g: vec3f, point: vec3f) -> bool {
-  if (any(g < region.low) || any(g > region.high)) { return true; }
-  if (region.cutOn > 0.5 && dot(region.cut.xyz, point) - region.cut.w > 0.0) { return true; }
-  return HOLES && cellOpacity(g) <= 0.0;
-}
-` + CUBIC_WGSL + CUBIC_SLOPE_WGSL + /* wgsl */ `
-const INSIDENESS = vec4f(1.0, 0.0, 0.0, 0.0);
+` + CUBIC_WGSL + /* wgsl */ `
 // The field as the crease line reads it: smooth (surface-shading.ts), so the wall is lined as a smooth body.
-fn surfaceField(g: vec3f) -> f32 {
-  if (CURVE) { return clamp(cubicRead(curve, linear, g.zyx, vec3f(textureDimensions(curve)), region.weights), 0.0, 1.0); }
-  if (PAIR == 0u) { return cubicRead(fieldA, linear, g.zyx, region.shapeA.zyx, INSIDENESS); }
-  if (PAIR == 1u) { return cubicRead(fieldB, linear, g.zyx, region.shapeB.zyx, INSIDENESS); }
-  return mix(cubicRead(fieldA, linear, g.zyx, region.shapeA.zyx, INSIDENESS), cubicRead(fieldB, linear, g.zyx, region.shapeB.zyx, INSIDENESS), region.across);
+fn surfaceField(at: vec3f) -> f32 { return cubicRead(baked, linear, at.zyx, region.grid.zyx, vec4f(1.0, 0.0, 0.0, 0.0)); }
+// What a wall is shaded by: the field's slope there along the scene's axes, and how enclosed it is, before the block's end is looked at.
+fn wallAt(at: vec3f) -> vec4f {
+  let held = textureSampleLevel(walls, linear, at.zyx, 0.0);
+  return vec4f((transpose(region.toFrac) * vec4f(held.zyx * region.grid * region.steepest, 0.0)).xyz, held.w);
 }
-` + OCCLUSION_WGSL + CREASE_WGSL + /* wgsl */ `
-// The smooth field's slope across the cell (per unit of fractional position), exactly (cubicSlope).
-fn fieldSlope(g: vec3f) -> vec3f {
-  if (CURVE) { let size = vec3f(textureDimensions(curve)); return (cubicSlope(curve, linear, g.zyx, size, region.weights) * size).zyx; }
-  if (PAIR == 0u) { return (cubicSlope(fieldA, linear, g.zyx, region.shapeA.zyx, INSIDENESS) * region.shapeA.zyx).zyx; }
-  if (PAIR == 1u) { return (cubicSlope(fieldB, linear, g.zyx, region.shapeB.zyx, INSIDENESS) * region.shapeB.zyx).zyx; }
-  return mix((cubicSlope(fieldA, linear, g.zyx, region.shapeA.zyx, INSIDENESS) * region.shapeA.zyx).zyx, (cubicSlope(fieldB, linear, g.zyx, region.shapeB.zyx, INSIDENESS) * region.shapeB.zyx).zyx, region.across);
+// How the slope turns from one side of a point to the other: a surface's curvature read off its gradient (Hadwiger et al. 2005, cited in ../field-walls.ts).
+fn creaseTensor(f: vec3f, e1: vec3f, e2: vec3f, reach: f32) -> vec3f {
+  let a = (region.toFrac * vec4f(e1 * reach, 0.0)).xyz;
+  let b = (region.toFrac * vec4f(e2 * reach, 0.0)).xyz;
+  let turnA = wallAt(f + a).xyz - wallAt(f - a).xyz;
+  let turnB = wallAt(f + b).xyz - wallAt(f - b).xyz;
+  return vec3f(dot(turnA, e1), dot(turnB, e2), 0.5 * (dot(turnA, e2) + dot(turnB, e1))) / (2.0 * reach);
+}
+` + CREASE_WGSL + HELD_ENCLOSURE_WGSL + /* wgsl */ `
+// How enclosed the wall at g is, point in the block's own space: worked out ahead, less what stands past the block's end or the cut along the normal.
+fn wallEnclosed(ahead: f32, g: vec3f, point: vec3f, normal: vec3f, toFractional: mat3x3f) -> f32 {
+  let way = toFractional * normal;
+  let ends = (select(region.low, region.high, way >= vec3f(0.0)) - g) / select(way, vec3f(1e-9), abs(way) < vec3f(1e-9));
+  let toCut = dot(region.cut.xyz, normal);
+  let room = select(1e9, (region.cut.w - dot(region.cut.xyz, point)) / max(toCut, 1e-9), region.cutOn > 0.5 && toCut > 1e-9);
+  return heldEnclosure(ahead, min(room, min(abs(ends.x), min(abs(ends.y), abs(ends.z)))));
 }
 var<private> inked: bool;
+// Whether the ray stands in another region at t than the one it entered.
+fn anotherRegion(hit: Hit, t: f32) -> bool { return abs(cellLabelIn(atRest(hit.o + hit.d * t), hit.own) - hit.label) > 0.5 / 255.0; }
 fn shade(hit: Hit) -> vec4f {
   inked = false;
-  // Where the ray leaves what it entered, found in strides of three march steps through a region (a body narrower than a stride is crossed unseen) and of one through the channels' solid, whose thin sheets between tunnels a longer stride lost (a band of the wall shaded wrongly) and placed between the last two samples by the chord through their distances past the level.
-  let stride = select(3.0, 1.0, CHANNELS) * region.step;
-  var back = hit.t;
-  var leaves = false;
-  var before = hit.t;
-  var pastBefore = 0.0;
-  for (var i = 0; i < i32(ceil((hit.far-hit.t)/stride))+1; i++) {
-    before = back;
-    back += stride;
-    if (back > hit.far) { break; }
-    let g = hit.o + hit.d * back;
-    var left = false;
-    var past = 0.0;
-    if (CHANNELS) { past = within(g); left = past < 0.0; }
-    else { past = field(g) - region.level; left = past < 0.0 || abs(cellLabelIn(g, hit.own) - hit.label) > 0.5 / 255.0; }
-    if (left) {
-      leaves = true;
-      if (past < 0.0 && i > 0) { back = before + (back - before) * clamp(pastBefore / max(pastBefore - past, 1e-6), 0.0, 1.0); }
-      else if (!CHANNELS && i > 0) {
-        let middle = 0.5 * (before + back);
-        let m = hit.o + hit.d * middle;
-        if (field(m) < region.level || abs(cellLabelIn(m, hit.own) - hit.label) > 0.5 / 255.0) { back = middle; }
+  // Where the ray leaves what it entered: the march in turned around, placed between its last two samples by the chord through their distances past the level. A region is also left where its number changes, looked for up to there in strides of three march steps (a body narrower than a stride is crossed unseen).
+  let left = surfaceCrossing(hit.o, hit.d, hit.t, hit.far, region.stride, false, true);
+  var leaves = left.met;
+  var back = left.at;
+  if (leaves && left.before > hit.t) { back = left.before + (left.at - left.before) * clamp(left.pastBefore / max(left.pastBefore - left.past, 1e-6), 0.0, 1.0); }
+  if (!CHANNELS) {
+    let end = select(hit.far, back, leaves);
+    let stride = 3.0 * region.step;
+    for (var ahead = hit.t + stride; ahead < end; ahead += stride) {
+      if (anotherRegion(hit, ahead)) {
+        leaves = true;
+        back = select(ahead, ahead - 0.5 * stride, anotherRegion(hit, ahead - 0.5 * stride));
+        break;
       }
-      break;
     }
-    pastBefore = past;
   }
   let outward = select(-1.0,1.0,CHANNELS);
   var facing=vec3f(0,0,1);
@@ -168,13 +161,13 @@ fn shade(hit: Hit) -> vec4f {
   let pixelWorld=select(-hit.view.z,1.0,frame.projection[3][3]>0.5)*(2.0/frame.size.y)/frame.projection[1][1];
   let lineColour=select(hit.colour.rgb*${OUTLINE_SHADE.toFixed(2)},region.lineColour,region.ownColour>0.5);
   if(!hit.entry){
-   let slope=(transpose(region.toFrac)*vec4f(fieldSlope(hit.f),0)).xyz;
+   let wall=wallAt(hit.f); let slope=wall.xyz;
    var normal=-hit.dir;
    if(dot(slope,slope)>=1e-12){normal=outward*normalize(slope);}
    facing=normalize((region.normal*vec4f(normal,0)).xyz);
-   enclosed=surfaceOcclusion(hit.f,hit.origin+hit.dir*hit.t,normal,toFractional);
+   enclosed=wallEnclosed(wall.w,hit.f,hit.origin+hit.dir*hit.t,normal,toFractional);
    rim=pow(1.0-abs(dot(facing,toEye)),${RIM_POWER.toFixed(1)});
-   if(region.crease>0.5){ink=region.line.w*surfaceCrease(hit.f,normal,hit.dir,toFractional,${CREASE_REACH.toFixed(2)}*region.step,length(slope),pixelWorld,max(0.75,region.line.x));}
+   if(region.crease>0.5){ink=region.line.w*surfaceCrease(hit.f,normal,length(slope),hit.dir,toFractional,${CREASE_REACH.toFixed(2)}*region.step,pixelWorld,max(0.75,region.line.x));}
   }
   let standing = group.opacity * cellOpacity(hit.f);
   var near = hit.colour.a * standing;
@@ -189,7 +182,8 @@ fn shade(hit: Hit) -> vec4f {
   var alpha = near;
   if (leaves) {
     let behind = hit.o + hit.d * back;
-    let backSlope = (transpose(region.toFrac) * vec4f(fieldSlope(behind), 0.0)).xyz;
+    let backWall = wallAt(behind);
+    let backSlope = backWall.xyz;
     var backNormal = hit.dir;
     if (dot(backSlope, backSlope) >= 1e-12) { backNormal = -outward * normalize(backSlope); }
     let backFacing = normalize((region.normal * vec4f(backNormal, 0.0)).xyz);
@@ -198,7 +192,7 @@ fn shade(hit: Hit) -> vec4f {
     var inner = mix(hit.colour.rgb, vec3f(1.0), 0.55) * lambert(backFacing);
     if (CHANNELS) {
       // Where the ray leaves the channels' solid it meets a tunnel's wall from behind: the thing to be seen, so it is shaded as a wall is.
-      let backEnclosed = surfaceOcclusion(behind, hit.origin + hit.dir * back, -backNormal, toFractional);
+      let backEnclosed = wallEnclosed(backWall.w, behind, hit.origin + hit.dir * back, -backNormal, toFractional);
       let backRim = pow(1.0 - abs(dot(backFacing, toEye)), ${RIM_POWER.toFixed(1)});
       inner = hit.colour.rgb * 0.7 * lambert(backFacing) * (1.0 - ${OCCLUSION_DARKEN.toFixed(2)} * backEnclosed);
       far += (1.0 - far) * min(1.0, ${OCCLUSION_VEIL.toFixed(2)} * backEnclosed + ${RIM_VEIL.toFixed(2)} * backRim) * region.fade * clamp(backStanding, 0.0, 1.0);
@@ -210,7 +204,7 @@ fn shade(hit: Hit) -> vec4f {
 }
 `;
 
-export const REGION_PRODUCER = REGION_MARCH + REGION_FUNCTIONS + SURFACE_TRAVERSAL + SURFACE_OUTPUT + /* wgsl */ `
+export const REGION_PRODUCER = REGION_BASE + REGION_FUNCTIONS + SURFACE_TRAVERSAL + SURFACE_CUBES + SURFACE_OUTPUT + /* wgsl */ `
 fn surfaceSample(ray: SurfaceHit) -> SurfaceSample {
   let hit = sampleSurface(ray);
   if (hit.colour.a < 0.004) { return SurfaceSample(vec4f(0.0), 0.0, vec2u(0u)); }

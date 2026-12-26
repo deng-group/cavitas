@@ -1,7 +1,8 @@
 /**
  * A sequence fetched as it plays: it lands at once, becomes exact, and stays bounded.
  *
- * Usage: node scripts/stream.test.mjs <url> <expected.json> [--timing]
+ * Usage: node scripts/stream.test.mjs   (its Python test builds the page and starts this again), or
+ *   node scripts/stream.test.mjs <url> <expected.json> [--timing]
  *
  * `url` is a served page of a streamed trajectory (`cavitas.Trajectory(...,
  * stream=True)`), and `expected.json` the Python side's own placement of a few
@@ -19,6 +20,9 @@
  */
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_streams.py", "test_a_hundred_thousand_frames_seek_play_and_stay_bounded_in_the_browser");
 
 const [url, expectedPath, ...flags] = process.argv.slice(2);
 const timing = flags.includes("--timing");

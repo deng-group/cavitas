@@ -11,6 +11,8 @@ import {
 } from "./memory";
 import { forcedChange, touched } from "../settings/remember";
 import { adoptMemory, adoptShared, sceneKeyOf, useScene } from "./store";
+import { drawnByFeature } from "../lib/feature-id";
+import { savedLayers } from "./layers";
 import { onlyRuntime, type Runtime } from "./runtime";
 
 /**
@@ -32,11 +34,16 @@ import { onlyRuntime, type Runtime } from "./runtime";
  * changed, and one changed there arrives here the same way.
  */
 
+/** The most bytes of arrays a layer may hold and still be remembered: the browser's store is a few megabytes for every structure. */
+const REMEMBERED_BYTES = 1 << 20;
+
 /** What this structure alone is remembered as. */
 function sceneSnapshot(runtime: Runtime = onlyRuntime()): Partial<SceneSnapshot> {
   const state = useScene.of(runtime).getState();
   return {
-    layers: state.document.layers,
+    // A feature draws its own again as it starts, so what stands is always what it knows of.
+    layers: state.document.layers && savedLayers(runtime, REMEMBERED_BYTES, (id) => !drawnByFeature(id)),
+    featureSettings: state.document.featureSettings,
     overrides: state.cavityOverrides,
     poses: state.poses,
     framePoses: state.framePoses,

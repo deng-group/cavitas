@@ -6,11 +6,11 @@ Offer a thin React wrapper for the custom element.
 
 ## Behaviour
 
-The react entry exports CavitasViewer, a thin React wrapper around the explicitly registered element. scene and options are properties, never JSON attributes. Mounting, updating and unmounting follow the element lifecycle. React >=18 is the only peer dependency of @cavitas/react; @cavitas/viewer bundles its own React and React DOM; renderer internals are not public.
+The react entry exports CavitasViewer, a thin React wrapper around the explicitly registered element. scene and options are properties, never JSON attributes. Mounting, updating and unmounting follow the element lifecycle. React >=18 is the only peer dependency of cavitas/react; the viewer bundles its own React and React DOM; renderer internals are not public.
 
 *(user, 2026-10-23)*
 
-Since 2026-11-03 the wrapper is `CavitasStudio`, from `@cavitas/studio`, with `CavitasViewer` an alias, and
+Since 2026-11-03 the wrapper is `CavitasStudio`, from `cavitas`, with `CavitasViewer` an alias, and
 `CavitasWorkspace` wraps `<cavitas-workspace>` (`components.md`).
 
 ## Never

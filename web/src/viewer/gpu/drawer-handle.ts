@@ -1,12 +1,13 @@
 import { letGoRows } from "../gl/instances";
 import type { DataTexture } from "three";
 import { restoreReleased } from "./rows-restore";
+import { numberPassFor } from "./number-pass";
 import { recordWork } from "../../lib/probe";
 import type { Drawer } from "./drawer-context";
 import { passMilliseconds } from "./pass-timing";
 
 
-import { drawnSize, samplesFor, Timing, DrawerContext } from "./drawer-context";
+import { drawnSize, Timing, DrawerContext } from "./drawer-context";
 export function drawerHandle(ctx: DrawerContext): Drawer {
   let disposed = false;
   let finishedIn: number | null = null;
@@ -18,6 +19,9 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
     canvas: ctx.canvas,
     get finishedIn() {
       return finishedIn;
+    },
+    get filling() {
+      return ctx.density?.filling ?? false;
     },
     get error() {
       return ctx.error;
@@ -35,7 +39,6 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       // A tile is drawn whole: what culling keeps is measured on the frame the screen shows.
       whole ||= Boolean(view.tile);
       ctx.last = { items, view };
-      samplesFor((view.share ?? 1) < 1, !ctx.splatter && !items.some((item) => item.points));
       const encoder = ctx.device.createCommandEncoder();
       ctx.uploaded = 0;
       const shouldTime = Boolean(timed);
@@ -64,6 +67,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       const submitted = performance.now();
       const scene = !ctx.bandOnly;
       ctx.device.queue.submit([encoder.finish()]);
+      ctx.departed();
       // Every frame that draws the scene reaches the governor, a band of a resting density's included: a moving frame drawn
       // whole marches a band, and kept from the governor it left the governor no cost to step down on, so a motion stayed
       // whole. A band drawn alone over the kept scene costs a fraction of a frame, and read as one it started the next
@@ -102,6 +106,11 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
         finish({ ms: Number(stamp[end] - stamp[first]) / 1e6, passes, pointWrites, pointWriter, uploaded: sent, rows, splatted: splattedRows, mixed, subpixels: ctx.splatter?.subpixels ?? 0 });
       }, () => readBack.destroy());
     },
+    async numberAt(x, y, matrix) {
+      if (!ctx.last || ctx.error) return null;
+      const { items, view } = ctx.last, { width, height } = view.surface ?? view;
+      return (ctx.numbers ??= numberPassFor(ctx)).at(items, { ...view, width, height }, x, y, matrix);
+    },
     async capture(whole = false) {
       if (!ctx.last) return null;
       const [width, height] = drawnSize(ctx.last.view);
@@ -109,7 +118,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
       const readBack = ctx.device.createBuffer({ size: bytesPerRow * height, usage: ctx.U.MAP_READ | ctx.U.COPY_DST });
       const encoder = ctx.device.createCommandEncoder();
-      ctx.encodeTo(ctx.last.items, ctx.last.view, target, whole, encoder);
+      ctx.encodeTo(ctx.last.items, { ...ctx.last.view, progressive: false }, target, whole, encoder);
       encoder.copyTextureToBuffer({ texture: target }, { buffer: readBack, bytesPerRow }, [width, height]);
       ctx.device.queue.submit([encoder.finish()]);
       await readBack.mapAsync(GPUMapMode.READ);
@@ -144,8 +153,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
         if (!(held && held.version === texture.version) && !ctx.rowStore.holds(texture)) continue;
         ctx.released.set(texture, image.data.length);
         recordWork("rows let go (MB)", image.data.byteLength / 1048576);
-        letGoRows(texture as DataTexture, () => restore().then(() => ctx.redraw()));
-        image.data = ctx.EMPTY;
+        letGoRows(texture as DataTexture);
       }
     },
     holding(textures) {
@@ -155,6 +163,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
     mirrorsReady(items) {
       return ctx.mirrorsReady(items);
     },
+    rowsSent: (items) => ctx.rowsSent(items),
     stageSlice: (texture, first, count) => !ctx.error && ctx.stagedUpload.slice(texture, first, count),
     restore,
     held() {
@@ -188,6 +197,7 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       if (ctx.splatter) add("splat", ctx.splatter.held());
       if (ctx.engineSplatter) add("size bin", ctx.engineSplatter.held());
       add("effects", ctx.effects.held());
+      add("atom values", ctx.looks.held());
       add("hull indices", ctx.hulls.held());
       for (const [name, size] of Object.entries(ctx.pointer?.held() ?? {})) add(name, size);
       return bytes;
@@ -204,15 +214,19 @@ export function drawerHandle(ctx: DrawerContext): Drawer {
       ctx.splatter?.dispose();
       ctx.engineSplatter?.dispose();
       ctx.effects.dispose();
+      ctx.looks.dispose();
       ctx.hulls.dispose();
       ctx.pointer?.dispose();
       ctx.regions.dispose();
+      ctx.pieces?.dispose();
+      ctx.numbers?.dispose();
       ctx.density?.dispose();
       for (const buffer of [ctx.frameBuffer, ctx.groupBuffer, ctx.noList, ctx.noPositions, ctx.stampsResolved]) buffer?.destroy();
       for (const held of ctx.atlases.values()) held.texture.destroy();
       for (const held of ctx.packed.values()) held.buffer.destroy();
       ctx.noParts.destroy();
       ctx.stamps?.destroy();
+      ctx.last = null;
       ctx.release();
     },
   };

@@ -8,6 +8,8 @@
  * would. What it is checking is that a folder can be reached and that the save
  * carries the folder that was reached, which is the whole feature.
  *
+ * A row is named by what pressing it does (`spec/panel/tooltips.md`): "Open <folder>", "Use the name <file>".
+ *
  * Usage: node scripts/savepanel.test.mjs [--shot]
  */
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -139,12 +141,12 @@ check("the dialog opens rather than a silent download", await dialog.isVisible()
 // The listing is fetched after the dialog opens, so it is waited for rather
 // than read on the frame the dialog appeared: asserting on that frame is a
 // race the page wins or loses depending on how long its shaders took.
-const listed = dialog.getByRole("button", { name: "results", exact: true });
+const listed = dialog.getByRole("button", { name: "Open results", exact: true });
 await listed.waitFor({ timeout: 10_000 }).catch(() => {});
 check("it lists what the session says is there", await listed.isVisible());
 check(
   "files are listed too, so a name about to be written over can be seen",
-  await dialog.getByRole("button", { name: "notes.txt", exact: true }).isVisible(),
+  await dialog.getByRole("button", { name: "Use the name notes.txt", exact: true }).isVisible(),
 );
 check(
   "the name is seeded from the panel, with the format's extension",
@@ -158,8 +160,8 @@ check(
   await dialog.getByText("will be written over").isVisible(),
 );
 
-await dialog.getByRole("button", { name: "results", exact: true }).click();
-await dialog.getByRole("button", { name: "day-one", exact: true }).waitFor({ timeout: 10_000 });
+await dialog.getByRole("button", { name: "Open results", exact: true }).click();
+await dialog.getByRole("button", { name: "Open day-one", exact: true }).waitFor({ timeout: 10_000 });
 check(
   "walking into a folder follows the path",
   (await dialog.getByLabel("Folder to save in").inputValue()) === "/work/run/results",

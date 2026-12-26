@@ -4,7 +4,8 @@ import os
 import argparse
 import pickle
 import time
-from pathlib import Path
+from app_run import read_run
+from cavitas.feature import Job
 from cavitas.studio import app_search, cavity_track
 
 
@@ -38,16 +39,18 @@ def main():
         cavity_track._pool = FrameThreads(8)
         cavity_track._pool._max_workers = args.pipelines
     path = os.environ.get('CAVITAS_RUN', 'md_N10.traj')
+    given = read_run(path)
+    settings = dict(min_radius=None, min_separation=None, accuracy='low')
     pool = cavity_track.frame_searchers()
     futures = [pool.submit(warm) for _ in range(16)]
     workers = list({worker["pid"]: worker for worker in (future.result() for future in futures)}.values())
     if os.environ.get('CAVITAS_CAVITY_BACKEND') == 'legacy':
         assert all(not worker['frame_api'] for worker in workers), workers
     start = time.perf_counter()
-    answer = app_search.cavity_fields(path)
+    answer = app_search.search(given, Job())['values']
     found = time.perf_counter()
-    run = app_search.Run(Path(path),0,None,None,'low')
-    run.collect(range(61))
+    with app_search._following(given, 0, settings, Job()) as run:
+        run.collect(given.frames, Job())
     searched = time.perf_counter()
     block = cavity_track.track_document(run.document, run.structure, run.analysis, run.search(),
                                         each=cavity_track.search_frames, key=run.key)

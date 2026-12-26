@@ -30,6 +30,7 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 
 from ..cavity.detection import Cavity
+from ..cavity.engine.stopping import checkpoint
 from .document_cavities import _search_document
 from .document_regions import cavity_grouping, cavity_leads, region_grid
 from ..cavity.tracking import CavityTrack, Sphere, TrackingPolicy, home, track
@@ -352,6 +353,7 @@ def _followed(
 
     centred: list[Any] = []
     for frame in range(count):
+        checkpoint()
         grid = grids[frame]
         present = [int(value) for value in np.unique(grid) if value]
         here: dict[int, int] = {}

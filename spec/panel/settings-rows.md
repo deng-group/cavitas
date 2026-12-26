@@ -21,13 +21,22 @@ Use the existing styles.css tokens and themes; preserve cavitas's precise, quiet
   clear it, shut it and give focus back to the glyph, or by leaving it empty; left with words in it, it stays open
   with its results. A cavity, box or cut page has no search; the query waits for the way back.
 
+- **A setting a feature or a layer declares is the same row.** A property with a type (`number`, `integer`, `boolean`,
+  `string`), a default and a label is a slider with its number, a switch, a choice (`enum`), a colour (`format:
+  "color"`) or a text field, with its reset and its pin. It stands on the feature's page, or on Layers for a layer no
+  running feature drew, and the search finds it with the others, its feature's name in the app's place.
+- **A feature has one tile and one page.** The tile is its icon beside its name, after the built-in ones. The page
+  holds its layers (a name and an eye each), its settings, its commands, its charts, and then what it draws itself.
+  Layers no running feature drew share one Layers tile, shown only while there are some. Where a page's feature or last
+  layer goes while it is open, the panel is home again. *(user, 2026-12-26)*
+
 ## Never
 
 Remove existing controls to simplify search, rename selectors driven by the browser scripts, add a new palette, or put the playhead in the settings panel.
 
 ## Where it lives
 
-web/src/state/settings-registry.ts; web/src/panels/settings/; existing app panels.
+web/src/state/settings-registry.ts; web/src/panels/settings/; web/src/feature/settings.ts (settings declared by features and layers); web/src/panels/tiles.tsx; existing app panels.
 
 ## Checks
 

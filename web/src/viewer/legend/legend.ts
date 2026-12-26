@@ -2,7 +2,7 @@ import type { SceneDocument, Settings } from "../../types";
 import type { LabelRun } from "../labels";
 import type { ArrowMark } from "../arrows";
 import { legendInk, type ArrowLegendDocument } from "../arrow-legend";
-import { cavityPaint } from "../cavity-paint";
+import type { SceneLayer } from "../../engine/scene-layers";
 import { elementColorValue } from "../../lib/colors";
 import { readableInk } from "../../lib/color";
 import { fontOf, inkRuns, measureRuns } from "../label-paint";
@@ -10,17 +10,16 @@ import { hillOrder } from "../../lib/summary";
 import { drawStyleFor } from "../../lib/draw-style";
 import { atomRadius } from "../drawn";
 import { arrange, boxed, lines, plain, titled, wrapWidths, type Align, type Block, type Flow, type LegendBox, type Pen } from "./blocks";
-import { colorBar, families, type CavityLegendEntry, type Omitted } from "./cavities";
 import { swatches } from "./swatches";
 import { sitesOf } from "../../document/sites";
 
 /**
  * Python's `legend=`: a picture that is only a key, stacked from any of the
- * cavity colours, the atoms by element, the outlined parts, the motion marks,
+ * colours of a scene layer, the atoms by element, the outlined parts, the motion marks,
  * the labelled shapes and the caller's own lines, each in its own box or none, the whole in one.
  *
- * Every entry reads the colours the scene draws with — `cavityPaint` for the
- * markers, `elementColorValue` at the panel's saturation for the atoms, each
+ * Every entry reads the colours the scene draws with — a scene layer's
+ * own for what it draws, `elementColorValue` at the panel's saturation for the atoms, each
  * part's own edge — so the key and the picture cannot disagree.
  */
 
@@ -80,8 +79,23 @@ export interface ArrowsLegendEntry extends Boxed {
   legend: ArrowLegendDocument;
 }
 
-export type LegendEntry =
-  | (Omit<CavityLegendEntry, "layout"> & Boxed & { layout: Turnable })
+/** What a scene layer's colours mean, drawn by the layer that knows (`SceneLayer.legend`). */
+export interface LayerLegendEntry extends Boxed {
+  kind: string;
+  layout: Flow | "auto";
+}
+
+/** What an entry leaves out, and why. */
+export interface Omitted {
+  kind: string;
+  reason: string;
+}
+
+export type LegendEntry = OwnEntry | LayerLegendEntry;
+const OWN_KINDS = ["atoms", "parts", "text", "arrows", "shapes"];
+const isOwn = (entry: LegendEntry): entry is OwnEntry => OWN_KINDS.includes(entry.kind);
+
+type OwnEntry =
   | AtomLegendEntry
   | PartLegendEntry
   | TextLegendEntry
@@ -128,12 +142,13 @@ export function pictureLegend(
   settings: Settings,
   marks: readonly ArrowMark[],
   pen: Pen,
+  layers: readonly SceneLayer[] = [],
 ): PictureLegend {
   const legend = document.legend!;
   const built = (turned: Orientation) => {
     const omitted: Omitted[] = [];
     const blocks = legend.entries.flatMap((entry) => {
-      const block = entryBlock(entry, turned, document, settings, marks, pen, omitted);
+      const block = entryBlock(entry, turned, document, settings, marks, pen, omitted, layers);
       return block ? [boxed(block, entry.box, pen)] : [];
     });
     return { blocks, omitted };
@@ -182,24 +197,21 @@ function entryBlock(
   marks: readonly ArrowMark[],
   pen: Pen,
   omitted: Omitted[],
+  layers: readonly SceneLayer[],
 ): Block | null {
   const entry = (given.layout === "auto" ? { ...given, layout: turned } : given) as LegendEntry & { layout: Flow };
   const leave = (reason: string) => {
     omitted.push({ kind: entry.kind, reason });
     return null;
   };
+  if (!isOwn(entry)) {
+    const draw = layers.map(({ legend }) => legend?.[entry.kind]).find(Boolean);
+    if (!draw) return leave("nothing in this viewer draws it");
+    const drawn = draw(entry, pen);
+    omitted.push(...drawn.omitted);
+    return drawn.block;
+  }
   switch (entry.kind) {
-    case "cavities": {
-      const opacity = entry.opacity ?? settings.cavityOpacity;
-      const { scale } = cavityPaint(document, settings);
-      if (scale) {
-        const bar = colorBar({ ...entry, layout: entry.layout === "column" ? "column" : "row" }, scale, opacity, pen);
-        omitted.push(...bar.omitted);
-        return bar.block;
-      }
-      if (!document.cavities.length) return leave("the scene has no cavities and the markers are coloured by family");
-      return families({ ...entry, layout: entry.layout === "column" ? "column" : "row" }, document.cavities, opacity, pen);
-    }
     case "atoms": {
       const present = hillOrder([...new Set([
         ...sitesOf(document).symbols(),

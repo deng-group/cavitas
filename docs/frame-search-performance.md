@@ -39,7 +39,7 @@ It preserves the last equal minimum selected by the original stable sort.
 Rayon pool. `engine/batch.py` uses this executor. `studio/frame_cohorts.py` supplies
 the resident app with two processes, each with four native threads and two Python
 pipelines. Explicit chunks contain up to eight frames, with per-frame futures and
-cancellation. `cavity_track.frame_searchers`/`search_frames` and `app_search.Run.start`
+cancellation. `cavity_track.frame_searchers`/`search_frames` and `app_search.Followed.start`
 use this path; `_spheres`, `frame_task`, `frame_spheres`, and `track_document` consume
 the same results as before. A single process is also supported and measured below.
 
@@ -149,7 +149,7 @@ respectively. Distance checks also pass at absolute tolerance 1e-12 Å.
 
 Final checks: 51 targeted pytest tests passed (`test_native_frames`,
 `test_native_cavity`, `test_cavity_tracking`, `test_frame_cohorts`,
-`test_app_search_serve`); `cargo test -p cavitas-geometry` passed all 29 tests.
+`test_app_search`); `cargo test -p cavitas-geometry` passed all 29 tests.
 The full Linux suite is left to the server as requested.
 
 ## Cost model and GPU decision

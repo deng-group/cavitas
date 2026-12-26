@@ -41,7 +41,17 @@ Path("scene.html").write_text(view_web(loading).page_html(), encoding="utf-8")
 ## Checking it
 
 WebGL is what the viewer is, so the checks drive a real browser rather than a
-DOM stub. They need `scene.html` built as above.
+DOM stub. One command runs every suite, a few at a time, and prints a line each:
+
+```bash
+pnpm build && pnpm build:lib && pnpm build:packages && pnpm build:desktop
+(cd ../rust && cargo build -p cavitas-desktop)
+pnpm test:suites                    # every scripts/*.test.mjs; name some to run those alone
+```
+
+Each suite builds the page it opens, so `node scripts/<name>.test.mjs` runs one.
+A suite whose app or packages are not built is reported as not run, never as
+passed. The other checks need `scene.html` built as above.
 
 ```powershell
 pnpm run test:pivot                 # the camera arithmetic, no browser needed
@@ -54,13 +64,12 @@ pnpm run check:gizmo scene.html     # the orientation gizmo's clicks and rings
 pnpm run check:fog scene.html out   # depth fog over a deep stack, tags included
 pnpm run shots scene.html out       # one screenshot of each panel section
 pnpm run test:tolerance [page]      # the tolerance regroups the list with no session
-pnpm run test:glide arc.html        # a played sequence is drawn on the curve through its frames
+pnpm run test:glide                 # a played sequence is drawn on the curve through its frames
 ```
 
-`test:glide` wants a page of its own rather than `scene.html`: a sequence of at
-least four frames with something in it moving on an arc, which is the only
-shape where the curve and the chord are different pictures. The script's own
-header has the six lines of Python that build one.
+`test:glide` builds a page of its own rather than reading `scene.html`: a
+sequence of at least four frames with something in it moving on an arc, which is
+the only shape where the curve and the chord are different pictures.
 
 `check` opens a cavity, types and steps a pose field, watches the clearance
 readout follow it and turn negative when the guest is walked into a wall,

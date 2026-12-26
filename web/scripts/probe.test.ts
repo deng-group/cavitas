@@ -13,7 +13,8 @@
 
 import { check } from "./harness";
 import { SettingsSchema } from "../src/settings/schema";
-import { admitted, admitsProbe, drawnMarkers } from "../src/viewer/shapes";
+import { admitted, admitsProbe } from "../src/features/cavity/marks";
+import { drawnMarkers } from "./cavity-parts";
 import { drawnCells } from "../src/lib/cells";
 
 const cavities = [

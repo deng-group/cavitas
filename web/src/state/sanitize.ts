@@ -1,4 +1,4 @@
-import type { CavityOverride, FramePoses, Pose, Vec3 } from "../types";
+import type { MarkOverride, FramePoses, Pose, Vec3 } from "../types";
 import { plainObject } from "../settings/remember";
 import type { CameraFrame } from "../viewer/frame";
 export { plainObject, sanitizedForced, sanitizedSettings } from "../settings/remember";
@@ -55,11 +55,11 @@ export function sanitizedFramePoses(value: unknown): FramePoses | undefined {
  * One that ends up empty is dropped, because an empty override is what the
  * panel counts as "no longer changed".
  */
-export function sanitizedOverrides(value: unknown): Record<string, CavityOverride> {
-  const overrides: Record<string, CavityOverride> = {};
+export function sanitizedOverrides(value: unknown): Record<string, MarkOverride> {
+  const overrides: Record<string, MarkOverride> = {};
   for (const [label, entry] of Object.entries(plainObject(value))) {
     const source = plainObject(entry);
-    const override: CavityOverride = {};
+    const override: MarkOverride = {};
     if (typeof source.color === "string") override.color = source.color;
     if (isNumber(source.opacity)) override.opacity = source.opacity;
     if (typeof source.hidden === "boolean") override.hidden = source.hidden;

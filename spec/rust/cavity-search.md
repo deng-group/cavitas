@@ -52,6 +52,10 @@
   `gpu` requests the GPU even for small meshes, and `python` keeps the oracle.
   The normal automatic path uses a hardware adapter only when the mesh is large enough to amortize transfers.
 
+- A search can be stopped between its pieces (`engine/stopping.py`): its caller gives a check, which the queries,
+  walks, merges and groupings call, and which raises. A search given none answers the same bits. Frames in the frame
+  workers are stopped by a flag their chunk shares with the session's process.
+
 ## Never
 
 - Change the physical algorithm or lower accuracy to obtain a timing gain.
@@ -65,5 +69,6 @@
 ## Checks
 
 Native kernels against their Python oracle, full small-MOF/triclinic/disordered maps and region labels,
-single-thread versus parallel results, ordered frame batches, and the `scene_search` entry point.
+single-thread versus parallel results, ordered frame batches, a stopped chunk (`tests/test_frame_cohorts.py`), and the
+`scene_search` entry point.
 Per-stage profiles use the same settings on small, 75,816-site and 963,144-site structures.

@@ -28,7 +28,7 @@ from .transport import (
 
 #: The questions a page asks the Python that drew it, each answered by the
 #: method ``<question>_request``.
-QUESTIONS = ("export", "browse", "item", "search", "agent", "device")
+QUESTIONS = ("export", "browse", "item", "search", "agent", "compute", "device")
 
 #: What a person can do when neither address a window was sent to was reached,
 #: most direct first.
@@ -77,11 +77,11 @@ class Page:
     def page_html(self, *, return_url: str | None = None) -> str:
         raise NotImplementedError
 
-    def export(self, path: str | Path, player: str | Path | None = None) -> Path:
-        """Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them."""
+    def export(self, path: str | Path, player: str | Path | None = None, *, features: bool = False) -> Path:
+        """Freeze this scene or split for offline viewing; a `.html` path selects one small inline file. `player`, an existing folder, holds the player that many folder exports served from one HTTP server share, so the browser fetches it once for all of them. The layers a scene holds always go in; `features=True` puts in the scripts of the features this view runs too, without their Python."""
         from .static_export import export_page
 
-        return export_page(self, path, player)
+        return export_page(self, path, player, features)
 
     def _fetching_page(self, *, return_url: str | None = None, urls: list[str], live: bool = False) -> str:
         """The page for a delivery that can fetch from this kernel at ``urls``; whole unless a subclass leaves its
@@ -183,11 +183,12 @@ class Page:
         from, so the one forward the user already set up to see the scene is the
         one the structure comes home on.
         """
-        from .present import serve as _serve
+        from .present import is_loopback, serve as _serve
 
         transport = LoopbackTransport()
         self._bind(transport)
-        page = self._fetching_page(return_url="state", urls=["frames"], live=True)
+        # Off loopback the page is only looked at, and nothing is mounted to take its reports (`present.serve`).
+        page = self._fetching_page(return_url="state" if is_loopback(host) else ".", urls=["frames"], live=True)
         handle = _serve(
             page,
             host=host,
@@ -200,6 +201,7 @@ class Page:
             on_item=transport.item,
             on_search=transport.search,
             on_agent=transport.agent,
+            on_compute=transport.compute,
             on_device=transport.device,
             link=link,
         )
@@ -377,6 +379,7 @@ class Page:
                 on_item=transport.item,
                 on_search=transport.search,
                 on_agent=transport.agent,
+                on_compute=transport.compute,
                 on_device=transport.device,
             )
             transport.bind()

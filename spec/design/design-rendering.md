@@ -82,6 +82,8 @@ A frame of playback is one upload of `sites × 4 × 4` bytes — 1.6 kB at 104 s
 | `Ball` | van der Waals × 0.28 | 0.12 | the classic reading, and exactly what this viewer drew before the tables could be chosen |
 | `Stick` | off | 0.12 | connectivity at the least ink it can be drawn in, for a dense loading |
 
+A structure with chains has a fifth choice, `Bio`, which draws them as ribbons ([Bio](../figure/bio.md)).
+
 **The guest edge is a stencil mask, not a widened sphere.** Widening each sphere and cutting the original out of it draws a ring per atom, which for a CO2 is three overlapping circles with every internal join showing. What is wanted is the outline of the shape the guest presents, and that union is not something geometry can be widened into. So the guests first draw a pass that paints nothing and marks every pixel they cover — `depthTest` off, so a molecule behind the framework marks as readily as one in front — and the edge is then the widened copy drawn wherever that mark is absent. `guestEdgeThrough` turns the edge's own depth test off so the mark is the only thing carving it, which is what lets a buried guest be traced at all. Mol\*'s marking pass is the same idea; PyMOL has no equivalent, and `ray_trace_mode`'s outlines are an edge detector on what the camera can already see.
 
 ## Bond order — parallel lanes, not wider sticks

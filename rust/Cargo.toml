@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["cavitas-core", "cavitas-io", "cavitas-geometry", "cavitas-store", "cavitas-py", "cavitas-scene", "cavitas-desktop", "cavitas-agent", "cavitas-settings"]
+members = ["cavitas-core", "cavitas-io", "cavitas-geometry", "cavitas-store", "cavitas-py", "cavitas-scene", "cavitas-desktop", "cavitas-features", "cavitas-agent", "cavitas-settings", "cavitas-wasm"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ license = "Apache-2.0"
 cavitas-core = { path = "cavitas-core" }
 cavitas-io = { path = "cavitas-io" }
 cavitas-geometry = { path = "cavitas-geometry" }
+cavitas-scene = { path = "cavitas-scene" }
 cavitas-store = { path = "cavitas-store" }
 pyo3 = { version = "0.30", features = ["abi3-py311"] }
 numpy = "0.30"

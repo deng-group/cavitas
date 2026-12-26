@@ -6,7 +6,7 @@ export function releaseViewport(ctx: ViewportContext): void {
   ctx.unplanRef.current?.(); ctx.unplanRef.current = null;
   ctx.unstreamRef.current?.(); ctx.unstreamRef.current = null;
   ctx.playbackRef.current?.dispose(); ctx.playbackRef.current = null;
-  ctx.cavityRef.current = null;
+  ctx.marksRef.current = null;
   ctx.frameRef.current = null;
   ctx.dashesRef.current = null;
   ctx.hullRef.current = null;

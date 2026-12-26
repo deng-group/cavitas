@@ -1,13 +1,15 @@
 /** Seven-frame C2H2 band with automatic cavity searches and a 1200 ms morph.
- * Usage: node scripts/periodic-search.test.mjs <served-band-url>
- * Serve the notebook's starting_band with find_cavities_on_open=True,
- * transition_duration=1200 and a single displayed cell.
+ * Usage: node scripts/periodic-search.test.mjs [served-band-url]
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { TURNING_BAND, pythonServed } from "./python-pages.mjs";
 
-const url = process.argv[2];
-if (!url) throw new Error("pass the served seven-frame band URL");
+const url = process.argv[2] ?? (await pythonServed("periodic-search", `${TURNING_BAND}
+view = as_documents(band(), find_cavities_on_open=True, transition_duration=1200)
+view.serve()
+serving(url=view.url)
+`)).url;
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--enable-unsafe-swiftshader"] });
 const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 try {
@@ -15,7 +17,8 @@ try {
   const errors = [], answers = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("response", async response => {
-    if (response.url().endsWith("/search")) answers.push(await response.json());
+    const document = response.url().endsWith("/compute") ? (await response.json()).end?.values?.document : undefined;
+    if (document) answers.push({ ok: true, document });
   });
   await page.goto(url);
   await page.waitForFunction(() => window.cavitas?.points().length > 0);

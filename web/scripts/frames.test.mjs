@@ -25,13 +25,13 @@ const check = (name, passed, detail = "") => {
 
 const folder = mkdtempSync(join(tmpdir(), "cavitas-frames-"));
 execFileSync(
-  process.env.CAVITAS_PYTHON ?? "/home/li.fuzhi/venv312-gpu/bin/python3",
+  process.env.CAVITAS_PYTHON ?? "python",
   [
     "-c",
     `
 import cavitas
 for index in range(${FRAMES}):
-    view = cavitas.View("tests/data/Al_0co2_empty.cif", title=f"v{index}", height=300, width="320px", camera_angles=(index * 6, 20, 0))
+    view = cavitas.View("tests/data/Al_0co2_empty.cif", title=f"v{index}", height=300, width="320px", camera_angles=(index * 6, 20, 0), chrome_on_hover=True)
     view.export("${folder}/v" + str(index) + ".html")
 `,
   ],

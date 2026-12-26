@@ -97,6 +97,8 @@ writeFileSync(
     `text = Path(${JSON.stringify(SCENE)}).read_text(encoding="utf-8")`,
     'found = re.search(r"window\\.__CAVITAS_SCENE__=(.*?);</script>", text, re.S)',
     "document = json.loads(found.group(1))",
+    // The markers are off unless a scene turns them on, and a cavity's eye is then shut (`spec/rendering/cavities.md`).
+    'document["style"]["showCavities"] = True',
     // A set of two, so the left strip is drawn and has somewhere to step to.
     // The members are the same structure under two names: what is being tested
     // is which member each copy is showing, not the geometry of either.
@@ -131,10 +133,11 @@ const announced = await new Promise((done, fail) => {
   setTimeout(() => fail(new Error("the session helper never announced a URL")), 60_000);
 });
 
-// Every scene a notebook draws shares one port, each under a token of its own.
+// Every scene a notebook draws shares one port, each under a token of its own behind the prefix the pages' server knows
+// (`TOKEN_PREFIX`, `cavitas/studio/link_session.py`).
 check(
   "Python serves a link session",
-  /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]+\/$/.test(announced.url),
+  /^http:\/\/127\.0\.0\.1:\d+\/cavitas-[0-9a-f]+\/$/.test(announced.url),
   announced.url,
 );
 

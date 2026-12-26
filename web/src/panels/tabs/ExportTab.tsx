@@ -188,6 +188,7 @@ export function ExportTab() {
         cavityOverrides: state.cavityOverrides,
         tolerance: moved ? grouping.rungs[state.rung]?.symprec : undefined,
         parts: state.document.parts,
+        featureSettings: state.document.featureSettings,
         poses,
       }),
     );

@@ -86,6 +86,21 @@ def test_a_margin_grows_the_target_but_only_nearer_objects_cover(scene):
 
 
 @pytest.mark.heavy
+def test_what_only_the_page_draws_is_refused_by_name():
+    import cavitas
+
+    protein = Path(__file__).parent / "data/bio/2ptn.pdb"
+    with pytest.raises(ValueError, match="does not draw a chain's ribbon"):
+        cavitas.covering(protein, 0)
+    assert cavitas.covering(protein, 0, feature_settings={"cavitas.bio": {"ribbon": False}})["target"]["pixels"] > 0
+    view = cavitas.View(protein, feature_settings={"cavitas.bio": {"ribbon": False}})
+    view.layers.set("colours", cavitas.shapes.atom_colors(range(len(view.document["sites"]))))
+    assert cavitas.covering(view, 0)["target"]["pixels"] > 0
+    view.layers.set("path", cavitas.shapes.tube([[0, 0, 0], [1, 1, 1]]))
+    with pytest.raises(ValueError, match=r"does not draw layers \(path\)"):
+        cavitas.covering(view, 0)
+
+
 def test_turning_the_camera_round_puts_the_atom_behind_in_front(scene):
     import cavitas
 

@@ -31,6 +31,7 @@ and double on an arbitrary phase.
 from __future__ import annotations
 
 from collections import defaultdict
+from heapq import heappop, heappush
 from typing import Iterable, Mapping, Sequence
 
 from .topology import Bond
@@ -132,30 +133,45 @@ def _molecule_orders(
 
     # The forced pairs first: an atom with one deficient partner has no choice,
     # and spending those before the free ones keeps the result independent of
-    # the order the bonds arrived in.
-    while any(missing.values()):
-        candidates = [
-            bond
-            for bond in drawn
-            if missing[bond[0]] > 0 and missing[bond[1]] > 0 and orders.get(bond, 1) < 3
-        ]
-        if not candidates:
-            # Something is short and nothing it is bonded to can carry it: a
-            # radical, an ion, or a molecule read from a structure whose
-            # hydrogens were never placed. Drawing a double bond somewhere to
-            # balance the books would be inventing the one fact this rule is
-            # supposed to be reading, so the molecule keeps single sticks.
-            return {}
-        forced = [
-            bond
-            for bond in candidates
-            if sum(1 for other in candidates if bond[0] in other[:2]) == 1
-            or sum(1 for other in candidates if bond[1] in other[:2]) == 1
-        ]
-        first, second, image = min(forced or candidates)
-        orders[(first, second, image)] = orders.get((first, second, image), 1) + 1
-        missing[first] -= 1
-        missing[second] -= 1
+    # the order the bonds arrived in. Both queues hold the bonds in order, and
+    # one that can no longer carry a pair is passed over when it comes up.
+    beside: dict[int, list[Bond]] = defaultdict(list)
+    for bond in drawn:
+        beside[bond[0]].append(bond)
+        beside[bond[1]].append(bond)
+    carries = {bond for bond in drawn if missing[bond[0]] > 0 and missing[bond[1]] > 0}
+    choices = {atom: sum(bond in carries for bond in beside[atom]) for atom in unit}
+    free = sorted(carries)
+    forced = [bond for bond in free if 1 in (choices[bond[0]], choices[bond[1]])]
+    # Something is short and nothing it is bonded to can carry it: a radical,
+    # an ion, or a molecule read from a structure whose hydrogens were never
+    # placed. Drawing a double bond somewhere to balance the books would be
+    # inventing the one fact this rule is supposed to be reading, so the
+    # molecule keeps single sticks.
+    if any(short and not choices[atom] for atom, short in missing.items()):
+        return {}
+    while carries:
+        queue = forced if forced else free
+        bond = queue[0]
+        if bond not in carries:
+            heappop(queue)
+            continue
+        orders[bond] = orders.get(bond, 1) + 1
+        for atom in bond[:2]:
+            missing[atom] -= 1
+        spent = [other for atom in bond[:2] if not missing[atom] for other in beside[atom] if other in carries]
+        if orders[bond] == 3:
+            spent.append(bond)
+        for other in dict.fromkeys(spent):
+            carries.discard(other)
+            for atom in other[:2]:
+                choices[atom] -= 1
+                if not choices[atom] and missing[atom]:
+                    return {}
+                if choices[atom] == 1:
+                    for last in beside[atom]:
+                        if last in carries:
+                            heappush(forced, last)
     return orders
 
 

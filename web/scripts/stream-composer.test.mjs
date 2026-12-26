@@ -3,7 +3,8 @@
  * page's own thread walks no frame's sites, a present uploads at most one frame, the picture moves on at every
  * present but where a data frame is late, and a seek is drawn exact once its frame comes back.
  *
- * Usage: node scripts/stream-composer.test.mjs <url> <expected.json>
+ * Usage: node scripts/stream-composer.test.mjs   (its Python test builds the page and starts this again), or
+ *   node scripts/stream-composer.test.mjs <url> <expected.json>
  *
  * `url` is a served page of a streamed run of tens of thousands of sites playing at 30 frames a second, and
  * `expected.json` says `{ "count": frames }`. The page is told to compose in a worker
@@ -14,6 +15,9 @@
  */
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_streams.py", "test_a_run_composed_in_a_worker_plays_from_memory");
 
 const [url, expectedPath] = process.argv.slice(2);
 const { count } = JSON.parse(readFileSync(expectedPath, "utf8"));
@@ -31,7 +35,8 @@ page.on("pageerror", (error) => errors.push(error.message));
 await page.goto(url);
 await page.waitForFunction(() => window.cavitas?.renderer?.() && window.cavitas.frames > 0, null, { timeout: 60_000 });
 await page.waitForFunction(() => window.cavitas.frameStream().exact(0) && window.cavitas.probe().bound.length > 0, null, { timeout: 60_000 });
-check("the worker composes the frames: a worker runs beside the page", page.workers().length === 1, `${page.workers().length} workers`);
+// One composes; the other fetches the run's pieces (`state/piece-fetch.worker.ts`, `spec/rendering/md60.md`).
+check("the worker composes the frames: it runs beside the page, and the one that fetches", page.workers().length === 2, `${page.workers().length} workers`);
 
 const loops = () => page.evaluate(() => ({ ...window.cavitas.probe().mainLoops }));
 const opened = await loops();

@@ -15,7 +15,9 @@
     These were the foot of the Scene app.
   - **Interaction** (`interaction.md`), **Cache** (`cache-tab.md`) and, where the host can link, **Cloud**
     (`../desktop/cloud-link.md`), each unchanged inside.
+  - **Features** (`../engine/extensions.md`), in the app and where Python stands behind the page: the installed features, each with
+    its switch and, opened, Remove.
 - **A page goes back to Settings from its header**, an arrow in Home's place, as a cavity's page goes back to the
-  list. Each page keeps its own tab key (`interaction`, `cache`, `cloud`, `preferences`), so a link to it and a
+  list. Each page keeps its own tab key (`interaction`, `cache`, `cloud`, `preferences`, `features`), so a link to it and a
   remembered place still land on it.
 - The settings search names a moved setting's place as `Settings › Interaction`, `Settings › Preferences`.

@@ -82,6 +82,8 @@ class ArrayStructure(Structure):
     """
 
     _made: list[Any] | None = []
+    #: Which residue and chain each site is of, where the file it was read from says (:mod:`cavitas.residues`).
+    residues: Any = None
 
     @classmethod
     def of(cls, lattice: Lattice, symbols: Sequence[str], cartesian: np.ndarray) -> "ArrayStructure":

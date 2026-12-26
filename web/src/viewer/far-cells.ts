@@ -2,7 +2,7 @@
  * The cell under study baked into a periodic medium, for the far copies of a large repeat while the view moves
  * (`spec/rendering/full-view.md`, "Far cells as one volume"; `gpu/far-volume.ts` marches it).
  *
- * The cell's fractional box is cut into `n`^3 voxels, twice: the solid (atoms and sticks), and the see-through (cavity
+ * The cell's fractional box is cut into `n`^3 voxels, twice: the solid (atoms and sticks), and the see-through (mark
  * markers and walls). Each voxel holds how much a ray crossing it is stopped, per $\mathrm{\AA}$ (its extinction), and
  * the colour of what stops it. The far copies are drawn as the near ones are: the first solid a ray meets hides what
  * is behind it, and is laid at the copies' opacity over what is in front; the see-through lies over both. A body of surface area $S$ in a volume $V$ is met
@@ -43,7 +43,7 @@ export interface FarBall {
   /** 0xRRGGBB. */
   color: number;
   alpha: number;
-  /** A see-through shell (a cavity marker), drawn at its own colour and opacity, not shaded as an atom is. */
+  /** A see-through shell (a marker), drawn at its own colour and opacity, not shaded as an atom is. */
   shell?: boolean;
 }
 

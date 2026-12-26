@@ -157,6 +157,10 @@ axes: live.scene(AxesSchema),
    */
   ambientOcclusion: live.scene(z.boolean().default(false)),
 /**
+   * Whether a moving or playing scene may be drawn at a lower resolution, and with one sample a pixel, when the card's frames cost more than the frame-cost governor's budget (`gl/governor.ts`). Off, every frame is drawn at full resolution whatever it costs (user, 2026-12-15: "when there are not so many stuff to render, it still gets very blurry ... there should be a setting for us to choose if to enable the blur"). Off by default (user, 2026-12-21: "its resolution do not decrease during rotation by default"); `adaptive_resolution=True` lets a scene too heavy for the card stay smooth.
+   */
+  adaptiveResolution: live.machine(z.boolean().default(false)),
+/**
    * How dense the depth haze is, as a density rather than a distance.
    *
    * It is the exponent's scale in `1 - exp(-t²)`, with `t` running from 0 at the
@@ -252,9 +256,9 @@ showPanelToggle: opening.machine(z.boolean().default(true)),
    * On, the buttons, the frame rail, the widgets and an open list or panel fade out when the pointer leaves the
    * picture and fade back in when it returns (or a control takes the keyboard's focus), as the full-screen mode's do;
    * the caption and the axis key stay. A board of many small cards shows its structures and not a row of buttons on
-   * each. On by default (user, 2026-11-23); `chrome_on_hover=False` keeps the controls shown.
+   * each. Off by default (user, 2026-12-21: "make sure its buttons do not fade when not hover as default"; it was on from 2026-11-23); `chrome_on_hover=True` fades them.
    */
-  chromeOnHover: figure.machine(z.boolean().default(true)),
+  chromeOnHover: figure.machine(z.boolean().default(false)),
 /**
    * Whether an open panel moves the picture into the free space beside it.
    *

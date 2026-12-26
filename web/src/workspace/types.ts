@@ -1,5 +1,5 @@
 import type { Handle, SceneDocument, Source } from "../library/types";
-import type { CavityTrackDocument } from "../types";
+import type { ComputeHost, ComputeRequest, Feature, Features } from "../feature/types";
 import type { Model } from "./model";
 
 /** What the Workspace asks of whoever hosts it: the app, a static folder, a kernel. */
@@ -25,34 +25,8 @@ export interface WorkspaceHost {
   /** A question in the host's own alert; resolves to the index of the choice taken, the last one (cancel) if dismissed.
    *  Without it the browser's confirm() is asked, and its OK is the first choice. */
   ask?(question: Question): Promise<number>;
-  /**
-   * Find the cavities of the structure opened as `id`, at frame `frame`: the Mac app runs the cavity search in a
-   * Python of the Mac's own. It answers with the scene's cavity fields (`cavities`, `cavityRegions`, `search`,
-   * `grouping`), which the Workspace lays over the scene on screen. Without it, Find cavities is not offered.
-   */
-  searchCavities?(id: string, request: CavitySearchRequest): Promise<{ ok: boolean; error?: string; fields?: Partial<SceneDocument> }>;
-  /**
-   * One step of following the cavities `searchCavities` found through the run's frames, in the same search: a batch
-   * of frames searched and kept (`step.follow`), the kept frames linked for a preview (`step.cachedTrack`), or every
-   * frame linked (`step.track`), answered as the scene's `cavityTrack`. Without it, a run's cavities stand still.
-   */
-  followCavities?(id: string, request: CavitySearchRequest & { step: CavityFollowStep }): Promise<{ ok: boolean; error?: string; cavityTrack?: CavityTrackDocument | null }>;
-}
-
-/** Which step of following a run's cavities is asked for. */
-export interface CavityFollowStep {
-  follow?: [number, number];
-  cachedTrack?: number;
-  track?: true;
-}
-
-/** What Find cavities asks the host: the file and frame on screen, and the panel's numbers. */
-export interface CavitySearchRequest {
-  path: string;
-  frame: number;
-  minRadius?: number;
-  minSeparation?: number;
-  accuracy?: string;
+  /** Run a command a feature asked for on the run opened as `id`. Without it, `api.compute` is refused. */
+  compute?(id: string, request: ComputeRequest): ReturnType<ComputeHost>;
 }
 
 /** A run whose cell changes: how many frames it has, and the scene of any one of them. */
@@ -83,6 +57,10 @@ export interface WorkspaceOptions {
    * file opened finds its renderer, programs and code already made. Off by default.
    */
   warm?: boolean;
+  /** The features that run in every tab (`WorkspaceHandle.features` adds and removes others). */
+  features?: readonly Feature[];
+  /** The tiles of every tab's panel home, in order, as `Options.tiles` of a single viewer. */
+  tiles?: readonly string[];
   /** "native": the strip and the empty state are transparent so the host's window material shows through. "css" (default): design.md's frosted glass. */
   glass?: "native" | "css";
 }
@@ -116,6 +94,8 @@ export type WorkspacePane = Pick<Handle, "layers" | "snapshot" | "set" | "seek" 
 
 export interface WorkspaceHandle {
   ready: Promise<void>;
+  /** The features of every tab, open now or later. */
+  features: Features;
   /** Open a path as a new tab: a lone tab after the one showing (or after `group`'s), or with `split`, into the split showing, right of or below `group` (the focused one if none). Resolves to the new tab's pane id. */
   open(path: string, at?: { group?: string; split?: "right" | "down" }): Promise<string>;
   /** Files dropped at client coordinates: the edge zones split beside that group, the middle opens lone tabs after it. */

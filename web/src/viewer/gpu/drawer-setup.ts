@@ -6,9 +6,10 @@ import { COVERAGE } from "./coverage";
 import { SPLAT_PIXELS, splatterFor } from "./splat";
 import { pointsDrawerFor, type PointsDrawer } from "../points/frame";
 import { openDevice } from "./shared-device";
+import { overhangOf } from "./tile-viewport";
 
 import { BADGE, CULL, PYRAMID, PYRAMID_SINGLE, SHAPE, SURFACE, sphereShader, stickShader } from "./shaders";
-import { Item, STENCIL_FUNCTIONS, STENCIL_OPERATIONS, SAMPLES, DEPTH_FUNCTIONS, DrawerContext } from "./drawer-context";
+import { Item, STENCIL_FUNCTIONS, STENCIL_OPERATIONS, DEPTH_FUNCTIONS, DrawerContext } from "./drawer-context";
 export async function drawerSetup(ctx: DrawerContext) {
 
   const opened = await openDevice();
@@ -39,6 +40,8 @@ export async function drawerSetup(ctx: DrawerContext) {
   device.addEventListener("uncapturederror", uncaptured);
 
   void device.lost.then((info) => { error ??= `device lost: ${info.reason} ${info.message}`; ctx.redraw(); });
+
+  const overhanging = overhangOf(device).catch(() => 0);
 
   const context = ctx.canvas.getContext("webgpu");
 
@@ -148,19 +151,20 @@ export async function drawerSetup(ctx: DrawerContext) {
     const cullMode: GPUCullMode = item.topology === "triangle-list" ? (["back", "front", "none"] as const)[m.side] : "none";
     const topology: GPUPrimitiveTopology = item.topology ?? "triangle-strip";
     const full = fullFor(item);
+    const valued = ctx.looks.valued(item);
     const flat = Boolean(item.flat) && !full;
     const freeArrow = item.kind === "arrows" && Boolean(m.userData.freeArrows);
     // A surface or line set under an orthographic camera leaves its depth to the rasteriser (`planarDepthOf`).
     const leftToRaster = planar && (item.kind === "surfaces" || item.kind === "lines");
-    const key = `${SAMPLES} ${depthFormat} ${item.kind} ${full} ${flat} ${freeArrow} ${leftToRaster} ${topology} ${cullMode} ${m.transparent} ${m.depthWrite} ${compare} ${m.colorWrite} ${JSON.stringify(face)} ${readMask} ${writeMask} ${layer ?? ""}`;
+    const key = `${ctx.samples} ${depthFormat} ${item.kind} ${valued} ${full} ${flat} ${freeArrow} ${leftToRaster} ${topology} ${cullMode} ${m.transparent} ${m.depthWrite} ${compare} ${m.colorWrite} ${JSON.stringify(face)} ${readMask} ${writeMask} ${layer ?? ""}`;
     let made = pipelines.get(key);
     if (!made) {
       // A points scene draws through `viewer/points/`, never through a pipeline of these.
-      const kind = item.kind as Exclude<Item["kind"], "points" | "regions" | "region-edge" | "density" | "coverage" | "far-volume">;
-      const module = { atoms: full ? sphereFull : sphere, bonds: full ? stickFull : stick, badges: badge, arrows: arrow, surfaces: surface, lines: surface }[kind];
+      const kind = item.kind as Exclude<Item["kind"], "points" | "regions" | "region-edge" | "density" | "coverage" | "far-volume" | "pieces">;
+      const module = valued ? ctx.looks.module(kind === "atoms" ? sphereShader(full) : stickShader(full)) : { atoms: full ? sphereFull : sphere, bonds: full ? stickFull : stick, badges: badge, arrows: arrow, surfaces: surface, lines: surface }[kind];
       const vertex = { atoms: "atomVertex", bonds: "stickVertex", badges: "badgeVertex", arrows: freeArrow ? "freeArrowVertex" : "arrowVertex", surfaces: "surfaceVertex", lines: "surfaceVertex" }[kind];
       const fragment = { atoms: flat ? "atomFragmentFlat" : "atomFragment", bonds: "stickFragment", badges: "badgeFragment", arrows: "arrowFragment", surfaces: "surfaceFragment", lines: "lineFragment" }[kind] + (leftToRaster ? "Planar" : "");
-      const layout = { atoms: drawPipelineLayout, bonds: drawPipelineLayout, badges: badgePipelineLayout, arrows: arrowPipelineLayout,
+      const layout = valued ? ctx.looks.layoutOver(drawLayout) : { atoms: drawPipelineLayout, bonds: drawPipelineLayout, badges: badgePipelineLayout, arrows: arrowPipelineLayout,
         surfaces: surfacePipelineLayout, lines: surfacePipelineLayout }[kind];
       made = device.createRenderPipeline({
         layout,
@@ -182,7 +186,7 @@ export async function drawerSetup(ctx: DrawerContext) {
         primitive: { topology, cullMode },
         depthStencil: { format: depthFormat, depthWriteEnabled: layer ? layer === "depth" : m.depthWrite, depthCompare: layer ? "less-equal" : compare,
           ...(depthFormat === STENCILLED ? { stencilFront: face, stencilBack: face, stencilReadMask: readMask, stencilWriteMask: writeMask } : {}) },
-        multisample: { count: SAMPLES },
+        multisample: { count: ctx.samples },
       });
       pipelines.set(key, made);
     }
@@ -193,7 +197,7 @@ export async function drawerSetup(ctx: DrawerContext) {
 
   /** A marker pair's pipeline: blended as a translucent marker is, depth tested and unwritten, stencil untouched. */
   const pairPipelineFor = (depthFormat: GPUTextureFormat): GPURenderPipeline => {
-    const key = `pair ${depthFormat} ${SAMPLES}`;
+    const key = `pair ${depthFormat} ${ctx.samples}`;
     let made = pipelines.get(key);
     if (!made) {
       const face: GPUStencilFaceState = { compare: "always", failOp: "keep", depthFailOp: "keep", passOp: "keep" };
@@ -207,7 +211,7 @@ export async function drawerSetup(ctx: DrawerContext) {
         primitive: { topology: "triangle-strip" },
         depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: "less-equal",
           ...(depthFormat === STENCILLED ? { stencilFront: face, stencilBack: face, stencilReadMask: 0, stencilWriteMask: 0 } : {}) },
-        multisample: { count: SAMPLES },
+        multisample: { count: ctx.samples },
       });
       pipelines.set(key, made);
     }
@@ -217,22 +221,22 @@ export async function drawerSetup(ctx: DrawerContext) {
   const coverPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [coverLayout] });
 
   /** The coverage pass's points: blended at their coverage, depth tested and written, as `gl/coverage.ts` draws them. */
-  const coverPipelineFor = (depthFormat: GPUTextureFormat): GPURenderPipeline => {
-    const key = `cover ${depthFormat} ${SAMPLES}`;
+  const coverPipelineFor = (depthFormat: GPUTextureFormat, valued = false): GPURenderPipeline => {
+    const key = `cover ${valued} ${depthFormat} ${ctx.samples}`;
     let made = pipelines.get(key);
     if (!made) {
       const face: GPUStencilFaceState = { compare: "always", failOp: "keep", depthFailOp: "keep", passOp: "keep" };
       made = device.createRenderPipeline({
-        layout: coverPipelineLayout,
-        vertex: { module: cover, entryPoint: "coverVertex" },
-        fragment: { module: cover, entryPoint: "coverFragment", targets: [{ format, blend: {
+        layout: valued ? ctx.looks.layoutOver(coverLayout) : coverPipelineLayout,
+        vertex: { module: valued ? ctx.looks.module(COVERAGE, false) : cover, entryPoint: "coverVertex" },
+        fragment: { module: valued ? ctx.looks.module(COVERAGE, false) : cover, entryPoint: "coverFragment", targets: [{ format, blend: {
           color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
           alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
         } }] },
         primitive: { topology: "point-list" },
         depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: "less-equal",
           ...(depthFormat === STENCILLED ? { stencilFront: face, stencilBack: face, stencilReadMask: 0, stencilWriteMask: 0 } : {}) },
-        multisample: { count: SAMPLES },
+        multisample: { count: ctx.samples },
       });
       pipelines.set(key, made);
     }
@@ -243,18 +247,19 @@ export async function drawerSetup(ctx: DrawerContext) {
   const writers = new Map<string, GPURenderPipeline>();
 
   const writerFor = (item: Item): GPURenderPipeline => {
-    let made = writers.get(item.kind);
+    const valued = ctx.looks.valued(item), key = `${item.kind} ${valued}`;
+    let made = writers.get(key);
     if (!made) {
-      const module = item.kind === "atoms" ? sphere : stick;
+      const module = valued ? ctx.looks.module(item.kind === "atoms" ? sphereShader(false) : stickShader(false)) : item.kind === "atoms" ? sphere : stick;
       const prefix = item.kind === "atoms" ? "atom" : "stick";
       made = device.createRenderPipeline({
-        layout: drawPipelineLayout,
+        layout: valued ? ctx.looks.layoutOver(drawLayout) : drawPipelineLayout,
         vertex: { module, entryPoint: `${prefix}Vertex` },
         fragment: { module, entryPoint: `${prefix}Fragment`, targets: [] },
         primitive: { topology: "triangle-strip" },
         depthStencil: { format: "depth32float", depthWriteEnabled: true, depthCompare: "less-equal" },
       });
-      writers.set(item.kind, made);
+      writers.set(key, made);
     }
     return made;
   };
@@ -278,7 +283,9 @@ export async function drawerSetup(ctx: DrawerContext) {
 
   const scatter = compute(cullLayout, cullModule, "scatter");
 
-  const splatter = SPLAT_PIXELS ? await splatterFor(device, format, SAMPLES, moduleOf) : null;
+  const splatter = SPLAT_PIXELS ? await splatterFor(device, format, ctx.restingSamples, moduleOf) : null;
+
+  const overhang = await overhanging;
 
   /** The points path, made the first time a frame holds a points scene. */
   let pointer: PointsDrawer | null = null;
@@ -288,7 +295,7 @@ export async function drawerSetup(ctx: DrawerContext) {
   const pointerFor = (): PointsDrawer | null => {
     if (!pointerStarted) {
       pointerStarted = true;
-      pointsDrawerFor(device, format, SAMPLES, moduleOf, ctx.redraw).then((made) => {
+      pointsDrawerFor(device, format, ctx.restingSamples, moduleOf, ctx.redraw).then((made) => {
         pointer = made;
         ctx.redraw();
       }, (failure) => {
@@ -301,6 +308,7 @@ export async function drawerSetup(ctx: DrawerContext) {
 return {
     adapter: { enumerable: true, get: () => adapter },
     stamped: { enumerable: true, get: () => stamped },
+    overhang: { enumerable: true, get: () => overhang },
     exactStencil: { enumerable: true, get: () => exactStencil },
     STENCILLED: { enumerable: true, get: () => STENCILLED },
     depthFormatOf: { enumerable: true, get: () => depthFormatOf },

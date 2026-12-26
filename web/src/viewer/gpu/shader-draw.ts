@@ -48,7 +48,7 @@ fn cutByParts(position: vec4f, depth: f32) -> bool {
 `;
 
 /**
- * An atom or a cavity marker: `sphereMaterial`'s orthographic path, its marker profiles included; `full` adds sectors and
+ * An atom or a marker: `sphereMaterial`'s orthographic path, its marker profiles included; `full` adds sectors and
  * the parts cut. Its presence is read from its site, after the draw's own bindings.
  */
 export const sphereShader = (full: boolean): string => DRAW + positionsAt(7) + SITE_SHAPES + (full ? CUT : LISTED_READS) + /* wgsl */ `

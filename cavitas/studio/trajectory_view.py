@@ -155,6 +155,7 @@ def build_streamed(trajectory: Trajectory, **options: Any) -> Any:
     measured as it is served), molecules turned as bodies between frames, and
     poses edited in place. See :mod:`cavitas.studio.streams`.
     """
+    from .periodic_context import travelled
     from .stream_serving import register, standalone_url
     from .stream_store import layout_digest, run_id, run_sources
     from .streams import FrameStream
@@ -171,7 +172,9 @@ def build_streamed(trajectory: Trajectory, **options: Any) -> Any:
     first = trajectory_frames(Trajectory(structure, np.asarray(coordinates[:1], dtype=float)))
     viewer = _build_trajectory(first, **options)
     reference = _drawn_sites(viewer.document)
-    stream = FrameStream(structure.lattice, coordinates, reference, first.rigid_units)
+    units = travelled(coordinates, np.asarray(structure.lattice.matrix, dtype=float), reference, first.rigid_units,
+                      viewer.document["periodicContext"])
+    stream = FrameStream(structure.lattice, coordinates, reference, units)
     served = stream.document(["frames", standalone_url()])
     # Named before `register` opens the kernel's own store, so the frames are hashed once.
     sources = run_sources(stream.given)

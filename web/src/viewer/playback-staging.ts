@@ -11,6 +11,11 @@ export interface Staging {
   /** Whether `frame`, as it stands, is staged whole and may be swapped in. */
   whole(frame: number): boolean;
   /**
+   * Send the rest of `frame` at once, where it is the one being sent: a run stopped part way through its slices has
+   * nobody to send the others, and the stream lends a frame once. False where it is not, or this present has worked.
+   */
+  finish(frame: number): boolean;
+  /**
    * One slice toward the first of `frames` no texture holds: the frame being sent if it is among them, else the
    * first composed; `presents` are the presents left before it is needed, counting this one.
    */
@@ -36,6 +41,15 @@ export function stagingFor(
   let workedAt = -1;
   return {
     whole: (frame) => whole && key === held(frame),
+    finish(frame) {
+      if (key !== held(frame) || (!whole && workedAt === presentTime())) return false;
+      while (!whole) {
+        workedAt = presentTime();
+        slices += 1;
+        whole = positions.trickle();
+      }
+      return true;
+    },
     trickle(frames, presents = 1) {
       if (workedAt === presentTime()) return;
       const wanted = frames.filter((frame) => slotOf(frame) < 0 && stream.exact(frame));

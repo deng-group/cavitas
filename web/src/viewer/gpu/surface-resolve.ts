@@ -170,7 +170,7 @@ export class SurfaceResolve {
     const args = buffer("surface march dispatch", 16, GPUBufferUsage.INDIRECT);
     this.buffers = { pixels, capacity: wanted, index: buffer("surface march index", pixels * 4), blocks: buffer("surface march blocks", wanted * 4),
       refined: buffer("surface marched pixels", wanted * 4 * 2 * 4), control: buffer("surface march count", 16, GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC), args,
-      tiles: buffer("surface march tiles", Math.ceil(target.width / 8) * Math.ceil(target.height / 8) * 4, GPUBufferUsage.COPY_DST),
+      tiles: buffer("surface march tiles", Math.ceil(target.width / 4) * Math.ceil(target.height / 4) * 4, GPUBufferUsage.COPY_DST),
       argsBind: this.device.createBindGroup({ layout: this.argsLayout, entries: [{ binding: 0, resource: { buffer: args, size: 12 } }] }) };
     return this.buffers;
   }

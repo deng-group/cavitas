@@ -8,6 +8,8 @@ pnpm build:packages
 node scripts/pack-packages.mjs
 ```
 
+`open-file` needs no data: drop a CIF or XYZ file on its page.
+
 Prepare example data with `python web/scripts/package-fixtures.py` from the checkout root. The element,
 React 18 and React 19 examples each load that exported scene, using exactly the
 packages in `web/artifacts/`. In each example directory:

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fieldOf, packedCurve, type RegionVolume } from "../src/viewer/gl/region-layer";
 import { drawnLabels, fieldShape, FIELD_POINTS } from "../src/viewer/gl/region-fields";
-import { surfaceBricks } from "../src/viewer/gpu/surface-bricks";
 
 /** A 3 x 3 x 3 grid with region 1 at the given points (base64 of the u8 labels). */
 const gridAt = (points: number[], shape = [3, 3, 3]) => {
@@ -51,17 +50,6 @@ describe("regions on the atoms' curve", () => {
     for (let at = 0; at < 27; at += 1) {
       expect(rest[4 * at + 1]).toBe(step[4 * at + 1]);
       expect(rest[4 * at + 1]).toBe(back[4 * at + 1]);
-    }
-  });
-
-  it("hands the reserved texture brick extrema assembled from each frame's own, equal to reading the packed bytes", () => {
-    const shape = [17, 9, 11];
-    const points = (seed: number) => Array.from({ length: 300 }, (_, at) => (at * 37 + seed * 101) % (17 * 9 * 11));
-    const many = volumeOf([0, 1, 2, 3, 4].map((seed) => gridAt(points(seed), shape)));
-    const [n0, n1, n2] = fieldShape(many.frames[0]!.grid);
-    for (const four of [[0, 1, 2, 3], [1, 2, 3, 4], [2, 2, 2, 2]]) {
-      const packed = packedCurve(many, four)!;
-      expect(surfaceBricks(packed, [n2, n1, n0], true)).toEqual(surfaceBricks(Uint8Array.from(packed), [n2, n1, n0], true));
     }
   });
 

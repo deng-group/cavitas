@@ -12,7 +12,7 @@ from typing import Any
 
 #: Every place ``panel_place=`` takes, in the order the panel shows them.
 PANEL_PLACES = ("home", "cavities", "structure", "selection", "summary", "properties", "scene", "export", "settings",
-                "preferences", "interaction", "cache", "widgets")
+                "preferences", "interaction", "cache", "features", "widgets")
 
 
 def open_on_place(place: Any, options: dict[str, Any]) -> str:

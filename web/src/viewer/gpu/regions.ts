@@ -3,12 +3,13 @@ import { Box3, Matrix3, Matrix4, Vector3, type Data3DTexture, type DataTexture, 
 import type { RegionOutline } from "../gl/region-outline";
 import { channels } from "../../lib/color";
 import { GROUP_SIZE } from "./shader-common";
-import { SAMPLES, drawnSize, type DrawerContext, type FrameView, type Item } from "./drawer-context";
+import { drawnSize, type DrawerContext, type FrameView, type Item } from "./drawer-context";
 import { REGION_PRODUCER, REGION_RESOLVE, REGION_BLOCK_MARCH } from "./shader-region";
 import { REGION_EDGE, REGION_COMPUTED_COMPOSITE, REGION_EDGE_COMPUTE } from "./shader-region-edge";
 import { SurfaceEngine, type SurfaceTarget, type SurfaceProgram } from "./surface-engine";
 import { SurfaceResolve, type ResolveProgram } from "./surface-resolve";
 import { residentPyramid } from "./surface-pyramid";
+import { RegionBake } from "./region-bake";
 import { regionDetail } from "../region-detail";
 
 const UNIFORM_BYTES = 512;
@@ -26,6 +27,7 @@ const blend: GPUBlendState = { color: { srcFactor: "src-alpha", dstFactor: "one-
 /** Region/Channel style adapter. All volume residency and hit building belongs to SurfaceEngine. */
 export class Regions {
   private readonly engine: SurfaceEngine;
+  private readonly bake: RegionBake;
   private readonly draws = new Map<ShaderMaterial, Draw>();
   private active: Draw[] = [];
   private readonly pipelines = new Map<string, GPURenderPipeline>();
@@ -35,7 +37,7 @@ export class Regions {
   private readonly computeLayout: GPUBindGroupLayout;
   /** The shared screen resolve of the halved hit layer (surface-resolve.ts). */
   private readonly resolver: SurfaceResolve;
-  /** Whether the hit layer is drawn at half the picture's resolution along each axis and resolved on the full picture. */
+  /** Whether the hit layer is drawn at half the screen's resolution along each axis and resolved on the full frame; never for a picture. */
   private halved = false;
   private layerWidth = 0;
   private readonly programs = new Map<string,SurfaceProgram>();
@@ -74,6 +76,7 @@ export class Regions {
   constructor(private readonly ctx: DrawerContext) {
     const d = ctx.device as GPUDevice;
     this.engine = new SurfaceEngine(d);
+    this.bake = new RegionBake(d, this.engine);
     this.edgeUniform = d.createBuffer({ label: "surface edge uniforms", size: UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.emptyLabels = d.createTexture({ size: [1, 1], format: "rg8uint", usage: GPUTextureUsage.TEXTURE_BINDING });
     this.emptyEdges = d.createTexture({ size: [1, 1], format: "r32uint", usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -84,10 +87,10 @@ export class Regions {
       { binding: 2, visibility: 3, buffer: { type: "uniform" } },
     ];
     this.marchLayout = d.createBindGroupLayout({ entries: [...common.map(e => ({ ...e, visibility: 7 })),
-      ...[3, 4, 5].map(binding => ({ binding, visibility: 6, texture: { viewDimension: "3d" as const } })),
+      ...[3, 4, 5, 9, 14].map(binding => ({ binding, visibility: 6, texture: { viewDimension: "3d" as const } })),
       { binding: 6, visibility: 6, texture: {} }, { binding: 7, visibility: 6, sampler: {} },
+      { binding: 8, visibility: 6, texture: { viewDimension: "3d", sampleType: "uint" } },
       { binding:13, visibility:6, texture:{viewDimension:"3d",sampleType:"unfilterable-float"} },
-      ...[9, 10, 11, 12].map(binding => ({ binding, visibility: 6, texture: { viewDimension: "3d" as const } })),
     ] });
     this.compositeLayout = d.createBindGroupLayout({ entries: [...common,
       { binding: 3, visibility: 2, texture: { sampleType: "unfilterable-float" } },
@@ -111,7 +114,7 @@ export class Regions {
   }
 
   private pipeline(kind: "fill" | "gather" | "edge"): GPURenderPipeline {
-    const key = kind + this.depthFormat + this.single + this.computed + SAMPLES;
+    const key = kind + this.depthFormat + this.single + this.computed + this.ctx.samples;
     let pipeline = this.pipelines.get(key);
     if (pipeline) return pipeline;
     const gather = kind === "gather";
@@ -121,7 +124,7 @@ export class Regions {
       vertex: { module, entryPoint: "vertex" },
       fragment: { module, entryPoint: gather ? "gather" : kind === "fill" ? "composite" : this.computed ? "computedEdge" : "edge",
         targets: gather ? [{ format: "rgba16float" }, { format: "rgba8unorm" }] : [{ format: this.ctx.format, blend }] },
-      primitive: { topology: "triangle-list" }, multisample: { count: gather ? 1 : SAMPLES },
+      primitive: { topology: "triangle-list" }, multisample: { count: gather ? 1 : this.ctx.samples },
       depthStencil: { format: gather ? "depth16unorm" : this.depthFormat, depthWriteEnabled: gather, depthCompare: "less-equal" },
     });
     this.pipelines.set(key, pipeline!); return pipeline!;
@@ -178,8 +181,8 @@ export class Regions {
     data.set(this.matrix.setFromMatrix3(v("toFrac")).elements, 16);
     data.set(this.matrix.copy(item.modelView).invert().transpose().elements, 32);
     const a = v("regionShapeA"), b = v("regionShapeB");
-    a.toArray(data, 48); data[51] = v("regionMix"); b.toArray(data, 52); data[55] = v("regionCurved");
-    v("regionWeights").toArray(data, 56); v("regionSolid").toArray(data, 60);
+    a.toArray(data, 48); data[51] = v("regionMix"); b.toArray(data, 52);
+    v("regionSolid").toArray(data, 60);
     data[64] = v("regionLevel"); data[65] = v("regionFade"); data[66] = v("regionStep"); data[67] = v("regionInvert");
     data.set(rect, 68);
     data.set(this.rect, 84);
@@ -203,8 +206,7 @@ export class Regions {
       }
       data.set(this.lineRGB, 76); data[79] = +this.lineHasColour;
     }
-    // Tiny cells find their crossing in a few steps; coarse-grid reads cost more than they skip there.
-    data[81] = htmlBoot("__CAVITAS_REGION_SKIP__") !== false && Math.max(a.x, a.y, a.z, b.x, b.y, b.z) >= 64 ? 1 : 0;
+    v("regionWarpScale").toArray(data, 112);
     data[80] = style?.creases ? 1 : 0;
     const geometry = item.geometry!;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -233,12 +235,12 @@ export class Regions {
     const margin = style ? Math.ceil(radius) + 2 : 0;
     this.computed = Boolean(style) && this.single && radius <= 8 && htmlBoot("__CAVITAS_REGION_DIRECT__") !== true;
     // Where more than half the halved layer's blocks would be marched again (cells a few pixels across, edges everywhere), the full-resolution layer is cheaper: the next frames draw it, and halving is tried again a second later.
-    // A tile of a still or an export is drawn exactly: no list that a first frame might overfill.
+    // A picture, whole or a tile of one, is marched at full resolution: as sharp as it can be, and no list that a first frame might overfill.
     const own = regions.length ? this.bounds(regions[0], view, margin) : [0, 0, 1, 1];
     const blocks = Math.ceil(own[2] / 2) * Math.ceil(own[3] / 2);
-    this.halved = this.single && (this.computed || !style) && !view.tile && this.resolver.halves(blocks) && htmlBoot("__CAVITAS_REGION_FULL__") !== true && htmlBoot("__CAVITAS_SURFACE_DIRECT__") !== true;
+    this.halved = this.single && (this.computed || !style) && Boolean(view.progressive) && this.resolver.halves(blocks) && htmlBoot("__CAVITAS_REGION_FULL__") !== true && htmlBoot("__CAVITAS_SURFACE_DIRECT__") !== true;
     const scale = this.halved ? 2 : 1;
-    const pane = `${view.width},${view.height},${view.tile ? "tiles":"pane"}`;
+    const pane = `${view.width},${view.height},${view.tile ? "tiles" : view.progressive ? "pane" : "picture"}`;
     if (pane !== this.pane) { this.engine.resize(); this.pane = pane; }
     const rects = regions.map(item => this.bounds(item, view, margin));
     const nonempty = rects.filter(r => r[2] > 0 && r[3] > 0);
@@ -262,15 +264,14 @@ export class Regions {
       layerKeys.add(this.ownersKey);
       this.owners = this.engine.target(this.ownersKey, Math.ceil((this.size[0] + 2 * margin) / 2), this.size[1] + 2 * margin, ["r32uint"], "surface edge ownership", false, true);
     }
-    const field = (texture: Data3DTexture | DataTexture, name: string, level?: number) => {
+    const source = (texture: Data3DTexture | DataTexture, name: string) => {
       const image = texture.image as { width: number; height: number; depth?: number; data: Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer> };
       const key = image.depth === undefined ? texture : image.data;
       fieldKeys.add(key);
-      const source = { key, data: image.data, format:image.data instanceof Float32Array?"r32float" as const:"rgba8unorm" as const, size: [image.width, image.height, image.depth ?? 1] as const, volume: image.depth !== undefined,
-        extrema: image.depth === undefined || image.data instanceof Float32Array ? "none" as const : name === "surface curve" ? "curve" as const : "scalar" as const, version: texture.version, name };
-      if (level !== undefined) return residentPyramid(this.engine, source, name === "surface curve" ? "curve" : "region", fieldKeys, level);
-      return this.engine.field(source);
+      return { key, data: image.data, format:image.data instanceof Float32Array?"r32float" as const:"rgba8unorm" as const, size: [image.width, image.height, image.depth ?? 1] as const, volume: image.depth !== undefined, version: texture.version, name };
     };
+    const field = (texture: Data3DTexture | DataTexture, name: string) => this.engine.field(source(texture, name));
+    const levelOf = (texture: Data3DTexture, name: string, level: number) => residentPyramid(this.engine, source(texture, name), name === "surface curve" ? "curve" : "region", fieldKeys, level);
     const common = (buffer: GPUBuffer) => [
       { binding: 0, resource: { buffer: this.ctx.frameBuffer } },
       { binding: 1, resource: { buffer: this.ctx.groupBuffer, size: GROUP_SIZE } },
@@ -296,22 +297,31 @@ export class Regions {
       draw.data.set([...detail.a[detail.ai].size].reverse(), 48);
       draw.data.set([...detail.b[detail.bi].size].reverse(), 52);
       draw.data[66] = detail.step;
-      this.ctx.device.queue.writeBuffer(draw.uniform, 0, draw.data);
-      const pair=u.regionMix.value<=0?0:u.regionMix.value>=1?1:2;
-      const constants={CHANNELS:+(u.regionInvert.value>0.5),CURVE:+(u.regionCurved.value>0.5),PAIR:pair,HOLES:+!!u.regionHoles.value};
+      draw.data[55] = detail.stride;
+      const mix = u.regionMix.value as number;
+      const constants = { CHANNELS: +(u.regionInvert.value > 0.5), HOLES: +!!u.regionHoles.value };
       // A halved layer always keeps region numbers: two touching regions are told apart even with no outline.
       const labelled = Boolean(style) || this.halved;
-      const key=`${+constants.CHANNELS}/${+constants.CURVE}/${pair}/${+constants.HOLES}/${+labelled}`;
-      let program=this.programs.get(key);
-      if(!program){program={code:REGION_PRODUCER,layout:this.marchLayout,labels:labelled,constants};this.programs.set(key,program);}
-      draw.program=program;
-      const a = field(u.regionFieldA.value, "surface fields", detail.ai), b = field(u.regionFieldB.value, "surface fields", detail.bi);
-      const curve = field(u.regionCurve.value, "surface curve", detail.ai), palette = field(u.regionPalette.value, "surface palette");
-      const opacities=field(u.regionOpacity.value,"surface cell opacities");
+      const key = `${constants.CHANNELS}/${constants.HOLES}/${+labelled}`;
+      let program = this.programs.get(key);
+      if (!program) { program = { code: REGION_PRODUCER, layout: this.marchLayout, labels: labelled, constants }; this.programs.set(key, program); }
+      draw.program = program;
+      const moved = u.regionWarp.value as Data3DTexture, image = moved.image as { data: Uint8Array<ArrayBuffer>; width: number; height: number; depth: number };
+      fieldKeys.add(moved);
+      const warp = this.engine.field({ key: moved, data: image.data, format: "rgba8unorm", size: [image.width, image.height, image.depth], volume: true, live: true, version: moved.version, name: "surface warp" });
+      // A played frame's four are in one texture; the solid around the regions is one body, so of the two either side of a step nothing is read there.
+      const curved = u.regionCurved.value > 0.5, plain = curved && constants.CHANNELS > 0;
+      const curve = curved ? levelOf(u.regionCurve.value, "surface curve", detail.ai) : null;
+      const a = plain ? curve! : levelOf(u.regionFieldA.value, "surface fields", detail.ai), b = plain ? curve! : levelOf(u.regionFieldB.value, "surface fields", detail.bi);
+      const baked = this.bake.of(item.material, { kind: curved ? "step" : mix > 0 && mix < 1 ? "mixed" : "one", first: curve ?? (mix >= 1 ? b : a), second: b,
+        weights: u.regionWeights.value, mixing: mix, warp: warp.view, warpVersion: moved.version, moveScale: u.regionWarpScale.value, toFrac: u.toFrac.value, channels: constants.CHANNELS > 0 });
+      draw.data.set([baked.size[2], baked.size[1], baked.size[0], baked.steepest], 56);
+      this.ctx.device.queue.writeBuffer(draw.uniform, 0, draw.data);
+      const palette = field(u.regionPalette.value, "surface palette"), opacities = field(u.regionOpacity.value, "surface cell opacities");
       draw.producer = this.engine.bind(draw.producerKey, this.marchLayout, [...common(draw.uniform),
-        ...[a.view, b.view, curve.view, palette.view].map((resource, n) => ({ binding: 3 + n, resource })),
-        { binding: 7, resource: this.engine.sampler }, {binding:13,resource:opacities.view},
-        ...[a.high, b.high, curve.low, curve.high].map((resource, n) => ({ binding: 9 + n, resource })),
+        ...[a.view, b.view, baked.field, palette.view].map((resource, n) => ({ binding: 3 + n, resource })),
+        { binding: 7, resource: this.engine.sampler }, { binding: 8, resource: baked.cubes }, { binding: 9, resource: baked.walls },
+        { binding: 13, resource: opacities.view }, { binding: 14, resource: warp.view },
       ]);
       const resolving = this.halved && draw.target ? this.resolver.bindings(draw.target, this.labelView,
         (layout, entries, which) => this.engine.bind(which === "marching" ? draw!.marchKey : draw!.resolveKey, layout, entries)) : null;
@@ -344,6 +354,7 @@ export class Regions {
   }
 
   surface(encoder: GPUCommandEncoder): boolean {
+    this.bake.encode(encoder, this.ctx.stampsFor("region-bake"));
     if (this.streamed) return false;
     const stamps = this.ctx.stampsFor("region-surface");
     const scale = this.halved ? 2 : 1;
@@ -392,10 +403,10 @@ export class Regions {
     if (width <= 0 || height <= 0) return;
     pass.setScissorRect(x, y, width, height);
     if (draw.resolve) {
-      pass.setPipeline(this.resolver.fillPipeline(this.resolved(draw.program), this.ctx.format, this.depthFormat, SAMPLES)); pass.setBindGroup(0, draw.producer, [draw.offset]); pass.setBindGroup(1, draw.resolve); pass.draw(3);
+      pass.setPipeline(this.resolver.fillPipeline(this.resolved(draw.program), this.ctx.format, this.depthFormat, this.ctx.samples)); pass.setBindGroup(0, draw.producer, [draw.offset]); pass.setBindGroup(1, draw.resolve); pass.draw(3);
     } else if (draw.target) {
       pass.setPipeline(this.pipeline("fill")); pass.setBindGroup(0, draw.composite, [draw.offset]); pass.draw(3);
-    } else this.engine.draw(pass, draw.program, draw.producer, draw.offset, this.ctx.format, this.depthFormat, SAMPLES);
+    } else this.engine.draw(pass, draw.program, draw.producer, draw.offset, this.ctx.format, this.depthFormat, this.ctx.samples);
   }
   edge(pass: GPURenderPassEncoder): void {
     if (!this.edgeBind) return;
@@ -404,13 +415,15 @@ export class Regions {
     pass.setScissorRect(...this.edgeRect); pass.setPipeline(this.pipeline("edge")); pass.setBindGroup(0, this.edgeBind, [draw.offset]); pass.draw(3);
   }
   held(): Record<string, number> {
-    return { ...this.engine.held(), "surface march": this.resolver.held(), "surface uniforms": (this.draws.size + 1) * UNIFORM_BYTES, "surface placeholders": 6 }; }
+    return { ...this.engine.held(), "surface bake": this.bake.bytes(), "surface march": this.resolver.held(), "surface uniforms": (this.draws.size + 1) * UNIFORM_BYTES, "surface placeholders": 6 }; }
+  /** Whether the last frame made a field anew. */
+  get bakes(): boolean { return this.bake.ran; }
   get computesEdges(): boolean { return this.computed; }
   get marches(): boolean { return this.halved && Boolean(this.active[0]?.resolve); }
   get hasOutline(): boolean { return Boolean(this.outlined); }
   get streamed(): boolean { return this.active.length>1; }
   dispose(): void {
-    this.engine.dispose(); this.draws.forEach(draw => draw.uniform.destroy());
+    this.engine.dispose(); this.bake.dispose(); this.draws.forEach(draw => draw.uniform.destroy());
     this.edgeUniform.destroy(); this.emptyLabels.destroy(); this.emptyEdges.destroy(); this.resolver.dispose();
   }
 }

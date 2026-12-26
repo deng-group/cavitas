@@ -41,7 +41,20 @@ window.checkSurface = async () => {
   return SurfaceConfig(inverse, \${I}, 0.01,vec3f(0),vec3f(1),vec4f(0),0.0);
  }
  fn surfaceWithin(f: vec3f) -> f32 { return group.opacity - length(f - vec3f(0.5)); }
- fn surfaceEmptyUntil(f: vec3f, d: vec3f) -> f32 { return 0.0; }
+ fn surfaceCrossing(o: vec3f, d: vec3f, begin: f32, far: f32, step: f32, inward: bool, onWall: bool) -> Crossing {
+  var before = begin;
+  var pastBefore = 0.0;
+  for (var i = 0; ; i++) {
+   let t = min(begin + f32(i) * step, far);
+   let past = surfaceWithin(o + d * t);
+   if ((past >= 0.0) == inward && !(i == 0 && onWall)) { return Crossing(true, i == 0, before, t, pastBefore, past, false, vec2u(0u), vec3f(0.0)); }
+   if (t >= far) { break; }
+   before = t;
+   pastBefore = past;
+  }
+  return Crossing(false, false, begin, begin, 0.0, 0.0, false, vec2u(0u), vec3f(0.0));
+ }
+ fn surfaceBeside(met: Crossing, o: vec3f, d: vec3f, t: f32) -> f32 { return surfaceWithin(o + d * t); }
  fn surfacePosition(p: vec4f) -> vec4f { return p; }
  fn surfaceSample(hit: SurfaceHit) -> SurfaceSample {
   let normal = normalize(hit.f - vec3f(0.5));

@@ -41,13 +41,14 @@ export function engineEligible(item: Item): boolean {
  * Whether a group may read rows the store holds for another group: an outline's widened atoms over the same rows (opaque
  * atoms or bonds whose draws compute their shapes, not a marker, not copies, not a parts silhouette, drawn in the store's
  * order, which only an exact depth tie could tell from theirs), or the coverage pass's points, whose list of rows is
- * renumbered to the store's order and keeps its own (`gpu/coverage.ts`).
+ * renumbered to the store's order and keeps its own (`gpu/coverage.ts`), or the second pass over a group's rows for what a
+ * layer's values let light through, drawn in the rows' own order (`gpu/atom-looks.ts` `orderOf`).
  */
 function storeReader(item: Item): boolean {
   if (!ENABLED || !item.rows) return false;
   if (item.kind === "coverage") return true;
   return (item.kind === "atoms" || item.kind === "bonds") && Boolean(item.computedShapes) && !item.layered && !item.marker &&
-    !item.farLod && !item.copies && !item.partsWriter && !item.material.transparent;
+    !item.farLod && !item.copies && !item.partsWriter && (!item.material.transparent || Boolean(item.material.userData.seeThrough));
 }
 
 /** The group's shown frame, where its rows name sites. */

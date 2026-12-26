@@ -87,7 +87,7 @@ lexical code is split without algorithm changes, and desktop adapters index
 frames instead of collecting a run. Cell orientation follows the Python oracle.
 
 Desktop dependencies, not copied: Tauri 2.12.5 and dialog plugin (MIT OR
-Apache-2.0), pdbtbx 0.12.0 (MIT, PDBx/mmCIF fallback), serde/serde_json,
+Apache-2.0), serde/serde_json,
 base64, sha2, flate2 and libz-sys (their Cargo.lock versions; MIT/Apache-2.0
 or zlib licences as declared by each crate). No xdrfile dependency is used.
 
@@ -98,3 +98,13 @@ Laboratory). `desktop/scripts/oracles.py` records the producing package version.
 The same project's CIF cell-orientation arithmetic is attributed in cell.rs.
 
 The full pymatgen MIT notice is in `LICENSE-pymatgen` and bundled with the app.
+
+## cavitas-features
+
+Dependencies, not copied:
+
+| Crate | Version | Licence | Used for |
+| --- | --- | --- | --- |
+| flate2 | 1 | MIT OR Apache-2.0 | unpacking a feature's zip |
+| regex | 1 | MIT OR Apache-2.0 | reading a manifest and a script |
+| getrandom | 0.3 | MIT OR Apache-2.0 | names of folders being filled |

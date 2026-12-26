@@ -2,6 +2,7 @@ import { DoubleSide, FrontSide, GLSL3, ShaderMaterial, Vector2, Vector3, Vector4
 import { ATOM_TEXELS, BOND_TEXELS, CORNERS, ROW_WIDTH } from "./instances";
 import { stickQuad } from "./stick-quad";
 import { SPHERE_QUAD } from "./sphere-quad";
+import { ATOM_LOOK } from "../atom-values-shader";
 
 /**
  * Spheres and sticks drawn as rays rather than as triangles.
@@ -28,7 +29,7 @@ import { SPHERE_QUAD } from "./sphere-quad";
  * are a texture too, read by `gl_VertexID`; see `gl/instances.ts` for why a
  * browser with no GPU needs that.
  *
- * **Two shaders draw the whole scene, and that is deliberate.** A cavity
+ * **Two shaders draw the whole scene, and that is deliberate.** A mark
  * marker, its rim, a cell edge's corner, a declined dash, a cross-boundary
  * bond and the outline pass are all one of these two materials under different
  * uniforms — because every one of them is a sphere or a cylinder, and giving
@@ -36,7 +37,7 @@ import { SPHERE_QUAD } from "./sphere-quad";
  * curve and the lighting band. What varies between them is named below:
  *
  * - `useSites` off means the instance carries its own world centre in
- *   `cellOffset` rather than a site index to look up. That is what a cavity
+ *   `cellOffset` rather than a site index to look up. That is what a mark
  *   marker is: a position the trajectory does not move.
  * - `backFace` takes the far root of the ray instead of the near one, which is
  *   the back-face-only rim a marker's border is drawn as.
@@ -79,7 +80,7 @@ export const UNLIT = 1;
  * the marker's own colour, so a marker that fades out still says exactly where
  * it ends. It is a band of the same Gaussian rather than a hard stroke because
  * a hard stroke is a jagged circle at this size, and it sits inside the
- * marker's own radius so a border never makes a cavity look bigger than it
+ * marker's own radius so a border never makes a mark look bigger than it
  * measured. What a marker hides behind it is a shell of its own in
  * `viewer/shapes.ts`, because that is a decision about which spheres exist
  * rather than about how one is shaded.
@@ -314,7 +315,7 @@ vec3 grain(vec3 color) {
  * unless something in the scene is actually translucent, and that is a per-group
  * decision rather than a property of the material.
  *
- * **A cavity marker is the opposite case and needs the opposite rule.** Markers
+ * **A marker is the opposite case and needs the opposite rule.** Markers
  * are deliberately overlapping shells at a stated opacity, and two voids that
  * overlap have to compound rather than one deleting the other -- which means
  * `depthWrite` off, so no marker ever primes the depth buffer against its
@@ -466,12 +467,13 @@ export function sphereMaterial(
       ${SAMPLE}
       ${rowsOf(points ? 1 : CORNERS)}
       ${SPHERE_QUAD}
+      ${ATOM_LOOK}
 
       uniform float grow;
-      // A followed cavity's marker: its site is a pair of texels, the centre
+      // A followed mark's marker: its site is a pair of texels, the centre
       // and presence, then the radius, so its row's own radius is what the
-      // shell stands out past the cavity by (gl/cavity-layer.ts). It arrives
-      // and leaves on the eased curve a step's cavities take (CavityBand.place).
+      // shell stands out past the mark by (gl/marker-layer.ts). It arrives
+      // and leaves on the eased curve a step's marks take (MarkBand.place).
       uniform float siteRadius;
       uniform float easedPresence;
       uniform float hideAtomBelow;
@@ -500,6 +502,13 @@ export function sphereMaterial(
         float alpha = shade.x;
         vVeil = shade.y;
         ${mixed ? "vSectorStart = shade.z; vSectorCount = shade.w;" : ""}
+        #ifdef ATOM_VALUES
+        AtomLook look = lookOf(siteIndex);
+        radius *= look.size;
+        atomColor = mix(atomColor, look.color, look.colored);
+        alpha = radius > 0.0 ? shownAlpha(alpha * look.alpha, look.owned) : 0.0;
+        ${mixed ? "if (look.recolored) vSectorCount = 0.0;" : ""}
+        #endif
         vec2 corner = quadCorner();
 
         vec4 site = siteAt(siteIndex);
@@ -652,6 +661,7 @@ export function cylinderMaterial(
     vertexShader: /* glsl */ `
       ${SAMPLE}
       ${rowsOf(corners)}
+      ${ATOM_LOOK}
 
       uniform float grow;
       uniform float stickRadius;
@@ -692,6 +702,14 @@ export function cylinderMaterial(
         vec3 endColor = farLook.xyz;
         float endFraction = farLook.w;
         vec3 guideCellOffset = guide.xyz;
+        #ifdef ATOM_VALUES
+        AtomLook startLook = lookOf(startIndex);
+        AtomLook endLook = lookOf(endIndex);
+        startColor = mix(startColor, startLook.color, startLook.colored);
+        endColor = mix(endColor, endLook.color, endLook.colored);
+        alpha = shownAlpha(alpha * min(startLook.alpha, endLook.alpha), startLook.owned || endLook.owned);
+        covers.xy *= vec2(startLook.size, endLook.size);
+        #endif
         int corner = gl_VertexID % ${corners};
 
         vec4 first = siteAt(startIndex);

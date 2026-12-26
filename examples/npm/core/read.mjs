@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 for (const name of ['window', 'document', 'HTMLElement', 'customElements'])
   Object.defineProperty(globalThis, name, { get() { throw new Error(`accessed ${name}`); } });
-const { validateManifest, validateDocument, decodeDocument, loadDocumentPieces, resourcePath, responseBytes, sitesOf } = await import('@cavitas/core');
+const { validateManifest, validateDocument, decodeDocument, loadDocumentPieces, resourcePath, responseBytes, sitesOf } = await import('cavitas/core');
 const folder = resolve(process.argv[2]);
 const read = async (path) => {
   const file = resolve(folder, path);

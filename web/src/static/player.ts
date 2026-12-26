@@ -1,3 +1,5 @@
+import { runInstalled } from "../feature/installed";
+import { carriedProvider, type CarriedFeature } from "../feature/page-provider";
 import { validateManifest } from "../core/manifest";
 import { mountWithBoot } from "../library/mount";
 import { mount, type Handle, type SceneDocument } from "../index";
@@ -15,6 +17,8 @@ interface ExportDocument {
   selection?: unknown;
   split?: PanesPage;
   controls?: LinkGroup;
+  /** The features whose scripts were put in (`export(..., features=True)`). */
+  features?: CarriedFeature[];
 }
 markKernelless();
 const host = document.querySelector<HTMLElement>("#player")! as HTMLElement & { handle?: Handle };
@@ -47,6 +51,7 @@ async function open(store: ExportStore): Promise<void> {
   // The same handle a live viewer exposes, so an agent drives an exported page as it drives a notebook's.
   (window as unknown as { cavitas: unknown }).cavitas = handle.automation();
   host.dataset.ready = "";
+  if (document.features) void runInstalled(carriedProvider(document.features), handle.features, (message) => fail(new Error(message))).sync();
   if (window.parent !== window) window.parent.postMessage({ board: "snapshots" }, "*");
 }
 /** A page in a frame that is laid out at zero size (a board card off screen, a collapsed card) waits for a size before mounting. */

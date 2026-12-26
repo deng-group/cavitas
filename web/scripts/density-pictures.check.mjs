@@ -1,4 +1,7 @@
-/** Exact density RGBA regression against saved bundles, independently of geometric tolerance checks. */
+/**
+ * Exact density RGBA regression against saved bundles, independently of geometric tolerance checks; and the
+ * candidate's first picture of a freshly opened page against the same pose taken again at the end.
+ */
 import assert from 'node:assert/strict';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -18,7 +21,11 @@ try{
       const p=await a.webGpuPicture(true);return Array.from(p.pixels);
      },{round,pose}));
     }
-    images.push(shots);assert.deepEqual(opened.errors,[]);
+    const again=await opened.page.evaluate(async()=>{
+     const a=window.cavitas;a.setCamera({angles:[0,0,0],zoom:1});await a.settled();return Array.from((await a.webGpuPicture(true)).pixels);
+    });
+    if(arm==='B')assert.deepEqual(shots[0],again,`${name} ${mode}: the first picture is not the pose's own`);
+    shots[0]=again;images.push(shots);assert.deepEqual(opened.errors,[]);
    }finally{await opened.close();}
   }
   for(let i=0;i<25;i++){

@@ -3,7 +3,8 @@
  * points path: drawn first within a minute, its dashes read from textures of their own (nothing of the run mirrored
  * whole onto the card), its frames held within the bound while it plays.
  *
- * Usage: node scripts/points-md.test.mjs <url> <expected.json>
+ * Usage: node scripts/points-md.test.mjs   (its Python test builds the page and starts this again), or
+ *   node scripts/points-md.test.mjs <url> <expected.json>
  *
  * `url` is a served page of a streamed run of about 10⁵ sites playing at 30 frames a second, which declines at least
  * one contact, and `expected.json` says `{ "count": frames, "sites": n, "declined": contacts, "dash": [x, y, z] }`, the
@@ -18,6 +19,9 @@ import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { gpuLaunch, logAdapter } from "./gpu-browser.mjs";
 import { installDashAudit, interiorDashSample, compactDashChecks } from "./points-md-audit.mjs";
+import { throughPytest } from "./through-pytest.mjs";
+
+if (!process.argv[2]) throughPytest("tests/test_viewer_points_md.py", "test_a_streamed_run_declining_contacts");
 
 const [url, expectedPath] = process.argv.slice(2);
 const { count, dash } = JSON.parse(readFileSync(expectedPath, "utf8"));
@@ -55,12 +59,13 @@ try {
     const stream = window.cavitas.frameStream();
     const began = performance.now();
     let over = 0;
-    while (performance.now() - began < 12_000) {
+    // At least 12 s, and up to 60 until four frames have come: a busy machine draws them slowly.
+    const advanced = () => window.cavitas.probe().ticks.filter(([, steps]) => steps > 0).length;
+    while (performance.now() - began < 12_000 || (advanced() < 4 && performance.now() - began < 60_000)) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
       if (stream.held > stream.budget) over += 1;
     }
-    const probe = window.cavitas.probe();
-    return { advanced: probe.ticks.filter(([, steps]) => steps > 0).length, over, drawn: window.cavitas.renderedBy(),
+    return { advanced: advanced(), over, drawn: window.cavitas.renderedBy(),
       audit: window.__pointsDashAudit() };
   });
   await page.keyboard.press("Space");

@@ -29,7 +29,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `layers.md` | Versioned layer data, anchors, time, periodicity and the three public surfaces |
 | | `correspondence.md` | Generic item identity, event animation and retained tracked markers |
 | | `smoother.md` | One Whittaker fit under Motion damping, with shared numerical vectors |
-| | `workers.md` | JSON-RPC scientific workers, host-supplied Arrow coordinates and notebook calls |
+| | `workers.md` | A feature's Python: the worker process and its messages, coordinates as `.npy`, and the same call in a notebook |
 | | `extensions.md` | Zip manifest, installation, activation, compatibility and removal |
 | | `field-surface-and-mesh.md` | March-drawn periodic fields and CPU reference geometry for export |
 | `split/` | `panes-and-layout.md` | What a split is, how panes are arranged, and each pane's chrome |
@@ -61,8 +61,9 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `md60.md` | The 1.1 M-atom ALF MD at 60 fps with every effect on: one shared engine per object type |
 | | `md60-memory.md` | The MD60 run's memory: what the page, the card and the server hold, and the levers rejected |
 | | `md60-status.md` | The MD60 run's measured status after each step |
+| | `cavity-march.md` | How regions and channels are marched and shaded: one field a picture, a read a grid cube, a read a wall |
 | | `region-webgpu.md` | To do: cavity regions, channels and their outline on WebGPU, fast and lean |
-| | `surface-resolve.md` | The shared screen resolve of marched surfaces: a half-resolution hit layer, its disagreeing blocks marched in full |
+| | `surface-resolve.md` | The shared screen resolve of marched surfaces: on screen a half-resolution hit layer, its disagreeing blocks marched in full; a picture marched whole |
 | | `vectors.md` | An arrow at every atom, for a million: one ray-cast quad an arrow on the atoms' own rows |
 | | `lattice-window.md` | The lattice box as a sliding window: anchored on edge atoms, sliders, drag, Python; drawn as `ase.build.cut` |
 | | `cut-plane.md` | A plane through the box at any angle, by h k l, a distance and a drag; the far side and its bonds hidden; Python's `cut=` |
@@ -78,6 +79,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `band-trace.md` | A band as one still: `trace_band` and its steps |
 | | `trail.md` | Where a molecule has been, on a single frame: `trail=` copies, outlined, numbered, chosen by `"auto"` |
 | | `parts-and-borders.md` | Naming atoms with `parts=`, `with_bonded`, and the outline drawn round them |
+| | `bio.md` | Bio: proteins and nucleic acids as ribbons; chains and residues from PDB and mmCIF, helices and strands, colours, ligands and waters |
 | | `polyhedra.md` | Coordination polyhedra: drawn on framework nodes, in their centre's colour or one colour (`polyhedra_color=`) |
 | | `motion-arrows.md` | Arrows on a picture for which way atoms move at a frame: the tangent, ⊙/⊗, placement, hidden atoms and borders |
 | | `labels.md` | Text labels beside groups of atoms: placement beside or on a leader, shared with the arrows to keep a picture small; `$...$` math; callouts on a line to atoms, a point or a cavity, placed live with hysteresis and a glide |
@@ -109,7 +111,8 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | `reach/` | `fresh-port.md` | Every editor open goes to a port nothing has stood on; a second fresh port if the first is not fetched |
 | | `notebook-transport.md` | A streamed run's pieces and the agent question over the widget comm; the served route only where a cell blocks the comm |
 | `library/` | `mount.md`, `source.md`, `element.md`, `react.md` | Embeddable viewer, sources, shadow element and React wrapper |
-| | `packages.md` | Three packed ESM packages, examples, errors and disposal |
+| | `packages.md` | The packed ESM packages, examples, errors and disposal |
+| | `io.md` | A structure or a run opened from its file in a page, without Python |
 | | `static-export.md` | Frozen offline folder and inline players, resource manifest and inline byte bound |
 | | `embed.md` | One HTML fragment under 16,000 characters for a sealed host embed: a Canvas 2D painter, quantised positions, bonds perceived in the page |
 | `panel/` | `volume.md` | The Density fold: on and off, mode, opacity, colour; source and enclosed-probability readouts |
@@ -117,7 +120,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | `panel/` | `python-parameters.md` | Every panel control reached by a typed `cavitas.View` keyword; the page's automation handle, exported pages included |
 | `panel/` | `tooltips.md` | No native tooltips: names in `aria-label`, longer words in `aria-description`, never the browser's box |
 | `panel/` | `widgets.md` | Settings kept on the scene as widgets on a grid; the editor, its gallery and named sets |
-| `panel/` | `controls-on-hover.md` | `chrome_on_hover` (on by default): the buttons fade out until the pointer is over the scene |
+| `panel/` | `controls-on-hover.md` | `chrome_on_hover` (off by default): on, the buttons fade out until the pointer is over the scene |
 | `panel/` | `card-or-cover.md` | The panel and the list are a floating card of at most 45% of the viewer or the whole viewer, never in between |
 | `panel/` | `edge-repeat.md` | Dragging an outer cell edge out repeats the cell that way, in takes cells back (on by default); repeated cells drawn opaque by default |
 | `desktop/` | `app.md` | Native Tauri file viewer, indexed readers, protocol, export and platform checks; the Mac app: tabs, any file, matte glass, menus, agent native |

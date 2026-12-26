@@ -150,15 +150,13 @@ pub fn install_agent_tools() -> Result<Value, String> {
         let _ = std::fs::remove_file(&retired);
     }
     let skills = home.join(".claude").join("skills");
-    let skill = skills.join("cavitas");
-    std::fs::create_dir_all(&skill).map_err(|e| e.to_string())?;
-    std::fs::write(skill.join("SKILL.md"), cavitas_agent::MANUAL).map_err(|e| e.to_string())?;
+    let manual = cavitas_agent::write_skill(&skills.join("cavitas")).map_err(|e| e.to_string())?;
     let old = skills.join("cavitas-app").join("SKILL.md");
     if std::fs::read_to_string(&old).is_ok_and(|text| text.starts_with("---\nname: cavitas-app\n")) {
         let _ = std::fs::remove_file(&old);
         let _ = std::fs::remove_dir(old.parent().unwrap_or(&skills));
     }
-    Ok(json!({"cli": target, "kept": kept, "skill": skill.join("SKILL.md")}))
+    Ok(json!({"cli": target, "kept": kept, "skill": manual}))
 }
 
 /// Whether a `cavitas` on the PATH is one an app installed: a link into an app bundle, never a file of its own.

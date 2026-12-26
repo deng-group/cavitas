@@ -100,7 +100,7 @@ export async function listedShapesFor(ctx: DrawerContext): Promise<ListedShapes>
   };
 
   return {
-    qualifies: (item) => ON && (item.kind === "atoms" || item.kind === "bonds") && Boolean(item.culled) && !item.layered && ctx.isEngine(item) && !ctx.fullFor(item),
+    qualifies: (item) => ON && (item.kind === "atoms" || item.kind === "bonds") && Boolean(item.culled) && !item.layered && ctx.isEngine(item) && !ctx.fullFor(item) && !ctx.looks.valued(item),
     bufferOf: (held) => (held.kept ? byKept.get(held.kept)?.records ?? null : null),
     encode(encoder, groups, which, stamps) {
       if (!groups.length) return;

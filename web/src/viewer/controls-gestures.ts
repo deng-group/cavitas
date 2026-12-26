@@ -107,6 +107,12 @@ export interface ControlHandlers {
   picking(): boolean;
   /** A click, while `picking`: where it landed, and whether it adds to what is picked. */
   onPick(clientX: number, clientY: number, additive: boolean, touch: boolean): void;
+  /** Whether somebody listens for clicks, whatever page is open. */
+  clicking?(): boolean;
+  /** A click, while `clicking`. */
+  onClick?(clientX: number, clientY: number): void;
+  /** Where the pointer rests with no button down, at most once a display frame, and null once it has left. */
+  onHover?(at: { x: number; y: number } | null): void;
 }
 
 /** How far a mouse or a pen may wander, in pixels, and still have clicked. */
@@ -118,8 +124,10 @@ export const TOUCH_CLICK_SLOP = 10;
 /** How long a press may last and still be a click, in milliseconds. */
 export const CLICK_TIME = 500;
 
-/** A press that may yet be a click, while the Selection tab picks atoms. */
+/** A press that may yet be a click, while the Selection tab picks atoms or somebody listens for clicks. */
 export interface Press {
+  /** Whether it picks for the Selection tab, rather than only being told to who listens. */
+  picks: boolean;
   pointer: number;
   x: number;
   y: number;

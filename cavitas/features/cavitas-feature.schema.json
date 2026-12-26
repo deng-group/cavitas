@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cavitas.app/cavitas-feature.schema.json",
+  "title": "A cavitas feature's manifest",
+  "description": "cavitas-feature.json, at the top of a feature's zip.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "engineApi", "script"],
+  "properties": {
+    "$schema": {
+      "description": "This schema's address, for an editor."
+    },
+    "id": {
+      "description": "A reversed domain name, the same as the script's own.",
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*(\\.[A-Za-z0-9][A-Za-z0-9-]*)+$"
+    },
+    "name": {
+      "description": "What people call it.",
+      "$ref": "#/$defs/line",
+      "maxLength": 60
+    },
+    "version": {
+      "description": "This version of the feature.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "engineApi": {
+      "description": "The versions of the feature interface it runs on, as a semver range such as >=0.2 <0.3.",
+      "type": "string",
+      "pattern": "^\\s*((\\^|~|>=|<=|>|<|=)?\\s*v?([0-9]+|[x*])(\\.([0-9]+|[x*])){0,2}\\s*(\\|\\|)?\\s*)+$"
+    },
+    "script": {
+      "description": "The one JavaScript file that exports the feature.",
+      "type": "string",
+      "pattern": "^web/(?:(?!\\.{1,2}/)[^/\\\\:\\u0000-\\u001f]+/)*[^/\\\\:\\u0000-\\u001f]*\\.m?js$"
+    },
+    "author": {
+      "description": "Who made it, as the installer shows them.",
+      "$ref": "#/$defs/line",
+      "maxLength": 100
+    },
+    "adds": {
+      "description": "What it adds to the viewer, in one line, as the installer shows it.",
+      "$ref": "#/$defs/line",
+      "maxLength": 200
+    },
+    "platforms": {
+      "description": "The systems it runs on; every one when left out.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "enum": ["darwin-arm64", "darwin-x86_64", "linux-arm64", "linux-x86_64", "windows-arm64", "windows-x86_64"]
+      }
+    },
+    "python": {
+      "description": "Its Python, whose wheels are under python/wheels/.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module"],
+      "properties": {
+        "module": {
+          "description": "The module whose @command functions the feature calls.",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "line": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\s\\u0000-\\u001f\\u007f][^\\u0000-\\u001f\\u007f]*$"
+    }
+  }
+}

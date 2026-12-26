@@ -93,6 +93,10 @@
   page's one rule for drawn bonds (`web/src/viewer/bond-rule.ts`: a guest's bond
   to the rest only when a part names it). A bond is drawn only
   between two drawn atoms at the bond's own image.
+- **A chain is not placed at all.** A scene with residues ([Bio](../figure/bio.md))
+  is drawn where its file has every atom, at every frame, wherever the box
+  stands: a protein seldom lies in the cell it was solved in, and cut into it is
+  no protein.
 - **A guest molecule is placed whole.** A guest molecule is the guest sites
   joined by guest–guest bonds. Each frame, its atoms are joined to each other
   by minimum image along those bonds, and the whole molecule is drawn in the one
@@ -176,9 +180,18 @@
   (below). On, it adds, and only adds:
   - for a sequence, every image of every atom any frame's crop shows, drawn from
     the first frame to the last, so the atoms in view never change while the
-    run plays and nothing is re-placed per frame. A run whose frames are not all
-    at hand (one document per member, or more than 20 million coordinates) is
-    laid out from the box each atom travels in over the run instead;
+    run plays and nothing is re-placed per frame. The frames are read one at a time and none is kept. A run whose frames are not all
+    at hand (one document per member, one fetched as it plays, or more than 20 million
+    coordinates) is laid out from the box each atom travels in over the run instead. A
+    fetched run's boxes are worked out as it opens (`travelled` in
+    `cavitas/studio/periodic_context.py`, `rust/cavitas-scene/src/context.rs`), from at
+    most 20 million positions: every few frames of a longer run, its last always;
+  - for a fetched run, a molecule or a lone atom that travels a cell or more is in every
+    drawn cell it passes through *(user, 2026-12-26: guests are watched as they diffuse)*:
+    at every frame, inside every drawn cell, is all that the same run carried in its page
+    draws there, and nothing that is not the image of an atom of that frame. It keeps its one copy on its own path, as far as that goes, and beside it
+    are the images that reach into the drawn cells between the two frames on screen
+    ("Bodies that travel", below);
   - with `"manual"`, every image within `boundaryPadding` angstroms of the box;
   - with `completeBondsAcrossFaces`, one layer: the far atom of each bond the
     crop (or the laid-out run) cuts, and no further;
@@ -265,6 +278,31 @@
 - **A window Python names takes the field's own defaults** for any key it leaves out: `box=` writes `origin`,
   `offset` and `tolerance`, and the page fills `guests: []`. It kept the raw value, and every viewer showing its
   chrome (the effects badge reads `guests`) crashed on a `box=`, in a split and alone. *(from code, 2026-10-29)*
+
+
+### Bodies that travel
+
+- **Which.** The kernel follows every molecule and every other atom along its own path as the run opens, step by step by
+  the minimum image, and names those whose path spans a cell or more on some axis (`periodicContext.travels`, a list of
+  sites a body). An atom of no molecule that goes half a cell from where it began is followed as a molecule of one from
+  then on, in the frames too: placed at the image nearest the first frame it jumped a whole cell there. At most 100,000
+  such atoms are; a run with more keeps them near the first frame.
+- **What is drawn.** For the gap between two frames, every image of a body whose atoms, as large as they are drawn, reach
+  into the drawn cells at either (within `boundaryPadding` of them where that is set), beside the copy on its path. A copy that is picked stays too, wherever it goes, with its mark. Images are whole numbers of cells from the
+  body's path, so within a gap every copy slides along the run's own curve and none jumps; the set changes only at a
+  frame, where one leaves or comes in outside the cells. A set is worked out from the frames on screen alone, so a frame
+  looks the same however it was reached.
+- **Whole.** A body's atoms share an image, and every bond between two drawn atoms of such bodies is drawn.
+- **One truth.** The copies are drawn groups like any other (`DrawnGroup.entries`), written anew when the set changes, so
+  picking, `points()`, marks, colours, covering, exports, the cut and repeats read them as they stand.
+- **A run whose cell changes** has the same: its reader names the bodies at every frame, and each frame's own scene draws
+  their copies where its atoms stand.
+- **Costs.** A run in which nothing travels makes none of this.
+- `web/src/viewer/travelling.ts`, `restock` in `web/src/viewer/gl/scene.ts`; `travelled` in
+  `cavitas/studio/periodic_context.py`, `rust/cavitas-scene/src/{context,run_context}.rs`. `imagesInBox`
+  (`web/src/viewer/origin.ts`) says which copy of an atom stands in the box at a frame.
+- Checked by `web/scripts/travelling.test.ts`, `stream-faces.test.mjs` (against the run carried in its page, at every
+  frame and between frames) and `stream-io.check.mjs` (against the file, opened by `cavitas/io`).
 
 ## Never
 

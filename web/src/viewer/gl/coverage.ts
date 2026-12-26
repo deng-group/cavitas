@@ -7,6 +7,7 @@ import { FOG, rowsOf, SAMPLE, shared, VEIL, type SceneUniforms } from "./imposte
 import { ATOM_TEXELS, atomPoints, listOf, ROW_WIDTH } from "./instances";
 import { HIDDEN_PIXELS } from "./primitives";
 import { MEASURED_BY_BRICKS } from "./detail-box-range";
+import { ATOM_LOOK } from "../atom-values-shader";
 
 /**
  * The coverage pass: the colour of the atoms the size rule leaves undrawn (`spec/rendering/full-view.md`).
@@ -41,6 +42,7 @@ export function coverageMaterial(values: Partial<SceneUniforms>, mixed: boolean)
     vertexShader: /* glsl */ `
       ${SAMPLE}
       ${rowsOf(1)}
+      ${ATOM_LOOK}
       #define PI 3.14159265359
 
       uniform float hideAtomBelow;
@@ -79,6 +81,14 @@ export function coverageMaterial(values: Partial<SceneUniforms>, mixed: boolean)
         vec4 site = siteAt(placed.x);
         float present = presenceOf(site);
         float radius = looks.x;
+        #ifdef ATOM_VALUES
+        AtomLook look = lookOf(placed.x);
+        radius *= look.size;
+        shade.x *= look.alpha;
+        if (look.recolored) shade.w = 0.0;
+        looks.yzw = mix(looks.yzw, look.color, look.colored);
+        if (shade.x <= 0.0 || radius <= 0.0) present = 0.0;
+        #endif
         vec4 view = modelViewMatrix * vec4(site.xyz + placed.yzw, 1.0);
         bool orthographic = projectionMatrix[3][3] > 0.5;
         float onePixel = max(pixel.x / projectionMatrix[0][0], pixel.y / projectionMatrix[1][1])
@@ -129,6 +139,8 @@ export function coverageMaterial(values: Partial<SceneUniforms>, mixed: boolean)
 interface ByRadius {
   radii: Float64Array;
   upTo: Uint32Array;
+  /** The least a layer's sizes multiply a radius by. */
+  smallest?: number;
 }
 
 /**
@@ -188,7 +200,7 @@ export function showCoverage(root: Object3D, least: number): number {
     const byRadius = object.userData.coverage as ByRadius | undefined;
     if (!byRadius) return;
     let reach = 0;
-    while (reach < byRadius.radii.length && byRadius.radii[reach] < below) reach += 1;
+    while (reach < byRadius.radii.length && byRadius.radii[reach] * (byRadius.smallest ?? 1) < below) reach += 1;
     const count = reach ? byRadius.upTo[reach - 1] : 0;
     (object as Points).geometry.setDrawRange(byRadius.upTo[byRadius.upTo.length - 1] - count, count);
     object.visible = COVERS && count > 0;

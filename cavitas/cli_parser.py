@@ -5,6 +5,7 @@ import argparse
 from pathlib import Path
 from .agent.app_cli import add_verbs as add_app_verbs
 from .agent.cli import add_verbs as add_agent_verbs
+from .features.cli import add_verbs as add_feature_verbs
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cavitas")
@@ -275,6 +276,7 @@ def _parser() -> argparse.ArgumentParser:
     trace.add_argument("--outline", choices=("none", "merged", "frame"))
     trace.add_argument("--ghost", type=float, help="how far the earliest pose recedes, from 0 to 1")
     trace.add_argument("--title", help="the caption drawn on the picture")
+    add_feature_verbs(subparsers)
     add_agent_verbs(subparsers)
     add_app_verbs(subparsers)
     device = subparsers.add_parser(

@@ -4,7 +4,7 @@
 
 use crate::hull::convex_hull;
 use crate::lattice::Matrix;
-use rayon::prelude::*;
+use crate::parallel::map_tasks;
 
 /// Centres handed to one parallel task.
 const CHUNK: usize = 2048;
@@ -129,7 +129,7 @@ pub fn solids(coordinates: &[f64], lattice: &Matrix, corners: &Corners, min_vert
         tasks.push((low, high, vertex_part, face_part, found_part));
         (vertex_rest, face_rest, found_rest) = (vertex_next, face_next, found_next);
     }
-    tasks.into_par_iter().for_each(|(low, high, vertex_part, face_part, found_part)| {
+    map_tasks(tasks, |(low, high, vertex_part, face_part, found_part)| {
         for centre in (low..high).filter(|&centre| eligible(centre)) {
             let rows = corners.starts[centre]..corners.starts[centre + 1];
             let points: Vec<[f64; 3]> = rows.map(|row| corner(coordinates, lattice, corners.site[row], corners.hop[row])).collect();

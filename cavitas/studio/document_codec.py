@@ -55,6 +55,7 @@ import numpy as np
 
 from .codec_blocks import CHUNK_ROWS, PAGE_LEVEL, ScenePieces, _block, _index_dtype, _is_block, _is_packed, _values, collecting, stop_collecting
 from .codec_polyhedra import COLUMNS_VERSION, pack_polyhedra, unpack_polyhedra
+from .layer_arrays import served_layers, written_layers
 from .records import BondRecords, DeferredPolyhedra, PolyhedronRecords, SiteRecords
 
 __all__ = ["CHUNK_ROWS", "PACK_FROM_SITES", "ScenePieces", "packed", "polyhedra_reply", "packed_selection", "unpacked", "unpacked_selection"]
@@ -95,6 +96,8 @@ def packed(
     """
     if not isinstance(document, Mapping):
         return document
+    # A live page asks for a layer's large arrays; anything else carries them whole.
+    document = written_layers(document) if pieces is None else served_layers(document, pieces.serve)
     sites = document.get("sites")
     if not isinstance(sites, (list, SiteRecords)) or len(sites) < PACK_FROM_SITES:
         return document

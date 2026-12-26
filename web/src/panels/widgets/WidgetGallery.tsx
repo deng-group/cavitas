@@ -1,11 +1,11 @@
 import { GripHorizontal, Plus, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { useScene } from "../../state/store";
-import { matchingSettings, SETTINGS_REGISTRY } from "../../settings/registry";
-import type { Settings } from "../../settings/schema";
-import { NOT_WIDGETS, WIDGET_NAMES } from "../../settings/widget-names";
+import { matchingContributed } from "../../feature/settings";
+import { matchingSettings } from "../../settings/registry";
 import { activeSet, WIDGETS_PER_SET } from "../../settings/widget-sets";
 import { WidgetCapsule } from "./WidgetCapsule";
+import { useWidgetSettings, type WidgetSetting } from "./widget-settings";
 import { WidgetSetMenu } from "./WidgetSetMenu";
 
 /** The gallery's width, and its margin from the scene's edges, in CSS pixels. */
@@ -22,8 +22,8 @@ export function WidgetGallery({ shelf, placed, folded, onGrab, onAdd, onDone, on
   shelf: RefObject<HTMLDivElement | null>;
   placed: ReadonlySet<string>;
   folded: readonly string[];
-  onGrab(key: keyof Settings, event: ReactPointerEvent<HTMLElement>): void;
-  onAdd(key: keyof Settings): void;
+  onGrab(key: string, event: ReactPointerEvent<HTMLElement>): void;
+  onAdd(key: string): void;
   onDone(): void;
   onCancel(): void;
 }) {
@@ -64,11 +64,12 @@ export function WidgetGallery({ shelf, placed, folded, onGrab, onAdd, onDone, on
 
   // A setting whose own names hold the words comes before one found by its help text alone.
   const words = query.trim().toLocaleLowerCase();
-  const named = (key: keyof Settings) => `${WIDGET_NAMES[key]} ${SETTINGS_REGISTRY[key].label}`.toLocaleLowerCase().includes(words);
-  const found = matchingSettings(query).filter((entry) => !NOT_WIDGETS.has(entry.key))
-    .sort((a, b) => (words ? Number(named(b.key)) - Number(named(a.key)) : 0));
-  const groups = new Map<string, typeof found>();
-  for (const entry of found) groups.set(entry.app, [...(groups.get(entry.app) ?? []), entry]);
+  const named = ({ name, definition }: WidgetSetting) => `${name} ${definition.label}`.toLocaleLowerCase().includes(words);
+  const known = useWidgetSettings();
+  const found = [...matchingSettings(query), ...matchingContributed(known.contributed, query)].map(({ key }) => known.find(key)).filter((setting) => setting !== null)
+    .sort((a, b) => (words ? Number(named(b)) - Number(named(a)) : 0));
+  const groups = new Map<string, WidgetSetting[]>();
+  for (const entry of found) groups.set(entry.definition.app, [...(groups.get(entry.definition.app) ?? []), entry]);
   const full = set.widgets.length >= WIDGETS_PER_SET;
 
   return (
@@ -108,14 +109,14 @@ export function WidgetGallery({ shelf, placed, folded, onGrab, onAdd, onDone, on
                 return (
                   <li key={entry.key} className="widget-gallery-row" data-on={on || hidden || undefined}>
                     <span className="widget-gallery-pick" onPointerDown={(event) => onGrab(entry.key, event)}>
-                      <WidgetCapsule settingKey={entry.key} value={settings[entry.key]} inert />
+                      <WidgetCapsule setting={entry} inert />
                     </span>
-                    <span className="widget-gallery-label">{words && SETTINGS_REGISTRY[entry.key].label !== WIDGET_NAMES[entry.key] ? SETTINGS_REGISTRY[entry.key].label : ""}</span>
+                    <span className="widget-gallery-label">{words && entry.definition.label !== entry.name ? entry.definition.label : ""}</span>
                     {on || hidden ? (
                       <span className="widget-gallery-state">{hidden ? "Folded" : "On"}</span>
                     ) : (
                       <button type="button" className="icon-btn widget-gallery-add" disabled={full}
-                        aria-label={full ? `${set.name} is full` : `Add ${SETTINGS_REGISTRY[entry.key].ariaLabel} to the scene`}
+                        aria-label={full ? `${set.name} is full` : `Add ${entry.definition.ariaLabel} to the scene`}
                         onClick={() => onAdd(entry.key)}>
                         <Plus size={14} strokeWidth={1.75} aria-hidden />
                       </button>

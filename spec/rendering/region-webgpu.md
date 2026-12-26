@@ -69,15 +69,15 @@ and timestamp overlap diagnostics identify costs without disguising diagnostic o
 - Surface building is a dedicated, reusable GPU engine, rather than a region feature in the drawer. *(user,
   2026-11-07: "make surface building a specialized gpu engine instead of building niche use")*
   Regions, channels and outlines consume the same first-hit result. A future field supplies sampling and styling
-  functions, not another ray march. The engine owns field residency, conservative bricks, traversal and output
-  storage; the region adapter owns label votes, palette, playback and the reference drawing style.
+  functions, not another ray march. The engine owns field residency, traversal and output storage; the region
+  adapter owns label votes, palette, playback and the reference drawing style. What a picture draws is made one field
+  on the card before it is marched, with what the march and the shading read of it: `cavity-march.md`.
 
 ### Surface engine interface and budget
 
 `gpu/surface-engine.ts` accepts a device, borrowed immutable fields and a `SurfaceProgram` (WGSL, binding
 layout, label-output requirement and pipeline specialization constants). `field()` uploads by byte-array identity,
-sharing the texture and conservative 8-voxel brick extrema between every consumer. RGBA8 scalar/curve volumes
-have periodic halo extrema; R32F per-cell opacity lookup textures need no extrema. `retain()` releases retired
+sharing the texture between every consumer. `retain()` releases retired
 fields and targets. A field entering the resident frame pair/curve uploads once, rather than once per pass; a
 later return after eviction uploads again. Independent devices cannot share GPU textures.
 
@@ -89,13 +89,14 @@ destroys owned resources. `draw()` remains a diagnostic direct-to-MSAA ablation 
 imports a Three material or a region setting.
 
 `gpu/shader-surface.ts` provides the shared traversal: camera ray, intersection with the displayed fractional
-block and Cartesian cut half-space, conservative empty-brick intervals on the original sample lattice, first
-crossing and six bisections. `surfaceConfig()` supplies inverse transforms, step, `low/high`, cut plane and enable
-flag. Programs provide `surfaceInside(f)` and `surfaceEmptyUntil(f,d)`. `SurfaceHit` carries fractional position,
+block and Cartesian cut half-space, and the crossing placed by two chords. `surfaceConfig()` supplies inverse
+transforms, step, `low/high`, cut plane and enable flag. Programs provide `surfaceWithin(f)`, how far past the level a
+point is, `surfaceCrossing(...)`, where a march along the ray changes sides (`cubeCrossing`, `gpu/shader-cubes.ts`), and
+`surfaceBeside(...)`, the first beside a crossing. `SurfaceHit` carries fractional position,
 ray, entry/section kind, distance and view position. `surfaceSample(hit)` supplies shading, signed depth and labels;
 `surfacePosition(pixel)` supplies the crop origin. A future field/style supplies these functions and the shared
 frame/group layout/fullscreen vertex, without a new march. The adapter adds the reference far-side search for
-shading inside that producer. The step budget derives from ray length rather than truncating long blocks at 2048. Step spacing uses the
+shading inside that producer. A march ends at its ray's own length, however long the block. Step spacing uses the
 perpendicular distance between reciprocal-lattice planes, not vector length; an acute triclinic cell cannot skip
 several planes in a single step.
 
@@ -120,10 +121,11 @@ change or changed block may reserve resources. Per-frame surface uniform writes 
 still owns its unrelated atom/bond resources. No volume is copied per consumer. Restyles with the same crop retain their meshes, materials and cell-opacity
 texture instead of invalidating GPU hit storage and bindings through new material identities.
 
-Resident fields cost `4 * (voxels A + voxels B + curve voxels)`, counting identical arrays once. The curve packs
-four scalar frames in RGBA. Scalar high bricks cost one byte per brick; curve min/max bricks cost eight. A palette
-costs 2048 B. The direct-CIF 46³ static input holds 389,344 field bytes, 224 brick bytes (including the empty curve's
-bounds), a 4-byte curve placeholder, a 2048-byte palette, one 4-byte cell opacity and 1024 bytes of surface uniforms.
+Resident fields cost `4 * (voxels A + voxels B + curve voxels)`, counting identical arrays once; the curve packs
+four scalar frames in RGBA, and in channels it is the only one a played run holds. What a picture marches costs 20 bytes a
+voxel (the cubes 8, the walls 4, the clear blocks 8), and 4 more where it is not one frame's own field; 8 more a voxel
+of the largest field, shared by all, hold the distances the blocks are made from. A palette costs 2048 B, a cell's
+opacity 4 and the surface uniforms 1024.
 
 At 2880x1800, the old shared scene attachments cost 165,888,000 bytes combined: RGBA8 x4 colour and depth32float x4
 depth, 82,944,000 each. Normal one-pass scenes now request transient render-only attachments with clear/discard;
@@ -136,12 +138,11 @@ persistent path. The engine's R32F distance cannot alias a four-sample depth att
 and lifetime. The canvas/capture's resolved RGBA8 is 20,736,000 B and is not counted as an owned scene attachment.
 
 Work per frame is one producer per pixel of the projected block, independent of its fill/edge consumers:
-`O(covered pixels * ray samples)`, with empty interval volume reads skipped. Normal stills use endpoint and
-channels/region pipeline constants. Every scalar field uses two filtered axial-edge samples per tetrahedral
-evaluation, placed without sorting the offsets (`cavities.md`); a frame with a hidden region is read from its own
+`O(covered pixels * cubes the surface may pass through)`: one read a cube, and one for each block of clear ones
+between. A frame with a hidden region is read from its own
 field, made with that region left out, so no step tests what is drawn. The label vote reads four vertices once at the hit; channels compile it out. Flat entry sections skip their
 unused gradient. After production, fill is `O(covered pixels)`; outlined frames add a cooperative 16x16 edge pass
-with halo (at most 16 KiB workgroup storage) and a line composite. Consumers never sample a volume or repeat its
+with halo (4 KiB workgroup storage) and a line composite. Consumers never sample a volume or repeat its
 march. The far-side shading search is part of production, as before. Actual M1 time requires the paired benchmark.
 
 ### Periodicity and mesh audit
@@ -153,11 +154,11 @@ Fixed nonperiodic sites:
 - `periodic-tetra.ts`, `gl/region-sampling.ts`, `gpu/shader-region-field.ts`: periodic face/edge/corner interpolation
   and label voting replace clamped trilinear/nearest-cell gating. Texture samplers wrap. Sampling reduces the fractional point into one periodic cell before tetrahedral
   interpolation; explicit loads then correct only its one-vertex halo, avoiding integer remainder in the hot loop.
-- `gpu/surface-bricks.ts`, `shader-surface.ts`: brick halo bounds and exits include periodic neighbours and repeat
-  within the displayed block; a brick can never skip across a cell without checking the next periodic brick.
+- `field-cubes.ts`, `gpu/shader-bake.ts`: corners, distances and clear blocks wrap round the cell; no block reaches
+  past a wall across a cell face.
 - `gl/region-domain.ts`, `region-layer.ts` and the GPU adapter: one block replaces independent cell boxes/caps; its crop includes the previously ignored fractional window origin. Both adapters also use reciprocal-plane
   spacing for the march, so acute triclinic planes cannot be skipped by an axis-length step.
-- `placed-shapes.ts`, both marches and both edge consumers: the cut plane clips the actual surface; channels also
+- `region-volume.ts`, both marches and both edge consumers: the cut plane clips the actual surface; channels also
   draw wall/section transitions in silhouette mode. No internal cell face becomes a section.
 
 Already periodic and retained: Python `cavity/regions.py` lookup uses modulo; `cavity/network_basins.py` ascents use
@@ -196,9 +197,8 @@ recorded after the checks, and are not M1 performance evidence.
    the smoothed label vote looked up once a hit and only for the frames the step shows, the channels' inside test
    reversed, cut faces lighter, the far side through the region, fog, the depth written on WebGPU's own linear scale
    (`webgpu.md`). Check: picture-diff against WebGL on the Al formate regions and channels, still and mid-step.
-3. **Empty-space skipping.** A coarse occupancy grid (max field per brick) so a ray jumps empty bricks; on the WebGL
-   path the march found the surface within a few steps here, so this is for large, sparse cells. Check: frame time on
-   a 4x4x4 ALF supercell against step 2 alone.
+3. **Empty-space skipping.** Every cube the surface cannot pass through says how far a ray may go
+   (`cavity-march.md`). Check: `region-bake.check.mjs`.
 4. **The outline's stored hit** is built with fill, with the formats and bounded scratch budget above.
    All outline consumers read that hit; no outline consumer repeats the march. Check: resident bytes, exact
    same-WebGPU reference pictures, and M1 frame time against WebGL's outline cost.
@@ -219,7 +219,7 @@ recorded after the checks, and are not M1 performance evidence.
   `region-domain.ts` its cropped block, `region-curves.ts` playback and `region-fields.ts` periodic field packing.
   `gl/region-outline.ts` owns the compatibility surface/edge passes. Production files remain below 500 lines.
 - Dedicated engine: `gpu/surface-engine.ts` (resident fields, reusable targets/bindings and producer/direct
-  pipelines), `gpu/shader-surface.ts` (shared traversal/output), `gpu/surface-bricks.ts` (conservative extrema).
+  pipelines), `gpu/shader-surface.ts` (shared traversal/output), `gpu/region-bake.ts` (the field a picture marches).
 - Region/channel adapter and consumers: `gpu/regions.ts`, `gpu/shader-region.ts`, `gpu/shader-region-edge.ts`.
   These replace the former per-region texture/target ownership, dual march paths and per-frame bindings; there
   is no separate outline march or one-cell-only fused producer anymore.
@@ -247,10 +247,10 @@ a different input route and yields a 23x23x23 grid here; that smaller extra fixt
 poses, and reports all RGB differences, >8/>32 counts, RMSE and coverage. A named `REFERENCE` requires exact pixels
 from a prior WebGPU run. Coverage uses the existing GPU suite's 1% cross-rasterizer bound; it does not imply exact
 WebGL parity. `REGION_ONLY=1` removes atom/bond imposters to distinguish the surface from their rasterizer differences.
-`TILES=1` requires exact tiled/whole pictures; `LIFECYCLE=1` requires exact pictures after device reconstruction.
+`TILES=1` requires the tiled picture to be the whole one but for 8 pixels of atoms' and hairlines' edges; `LIFECYCLE=1` requires exact pictures after device reconstruction.
 `surface-engine.check.mjs` compiles an independent analytic scalar sphere/style against the same traversal and
 checks first-hit depth/labels in 5x5 presents. Focused CPU checks cover field residency, byte accounting, bindings,
-disposal, conservative bricks, region curves and cavity modes.
+disposal, region curves and cavity modes.
 
 On the Mac, from this worktree's root with the committed bundle and prepared direct-CIF input:
 

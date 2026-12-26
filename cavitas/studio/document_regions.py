@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from ..cavity.engine.stopping import checkpoint
 from ..cavity.grid import region_floor
 from ..cavity.regions import NARROWING, RegionMap, _grouped, region_map
 from .codec_blocks import _block
@@ -85,6 +86,13 @@ def region_grid(cavities: Sequence[Any], found: RegionMap | None,
 AREA_POINTS = 64
 
 
+def _blocks(voxels: np.ndarray, shape: np.ndarray, block: int) -> np.ndarray:
+    """The coarse blocks, ``block`` cells a side, that hold any of these cells, in the order of their indices."""
+    filled = np.zeros(-(-shape // block), bool)
+    filled[tuple((voxels // block).T)] = True
+    return np.argwhere(filled)
+
+
 def region_segments(cavities: Sequence[Any], found: RegionMap | None) -> tuple[dict[str, list[list[float]]],
                                                                              dict[str, list[dict[str, Any]]]]:
     """Per cavity label, a badge point (Cartesian) for each piece its region falls into inside the cell, and each
@@ -99,6 +107,7 @@ def region_segments(cavities: Sequence[Any], found: RegionMap | None) -> tuple[d
     segments: dict[str, list[list[float]]] = {}
     areas: dict[str, list[dict[str, Any]]] = {}
     for number, region in enumerate(found.regions, 1):
+        checkpoint()
         pieces, count = ndimage.label(found.labels == number)
         points = []
         footprints = []
@@ -108,10 +117,10 @@ def region_segments(cavities: Sequence[Any], found: RegionMap | None) -> tuple[d
             inner = voxels[np.argmin(((voxels - centre) ** 2).sum(1))]
             points.append([round(float(x), 4) for x in ((inner + 0.5) / shape) @ found.matrix])
             block = max(1, int(np.ceil((len(voxels) / AREA_POINTS) ** (1 / 3))))
-            blocks = np.unique(voxels // block, axis=0)
+            blocks = _blocks(voxels, shape, block)
             while len(blocks) > AREA_POINTS:
                 block += 1
-                blocks = np.unique(voxels // block, axis=0)
+                blocks = _blocks(voxels, shape, block)
             centres = ((blocks + 0.5) * block) @ step_vectors
             reach = 0.5 * block * float(np.linalg.norm(step_vectors.sum(0)))
             footprints.append({"radius": round(reach, 3), "points": np.round(centres, 3).tolist()})

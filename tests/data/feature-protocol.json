@@ -1,0 +1,674 @@
+{
+ "protocol": 1,
+ "exchanges": [
+  {
+   "name": "run before initialize",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "run",
+      "params": {
+       "feature": "org.example.test",
+       "command": "about",
+       "parameters": {},
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "error": {
+      "code": -32002,
+      "message": "initialize comes first"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a protocol the worker does not speak",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "initialize",
+      "params": {
+       "protocol": 2,
+       "cavitas": "9"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "error": {
+      "code": -32602,
+      "message": "protocol 2 was asked for, and cavitas {version} speaks protocol 1",
+      "data": {
+       "requested": 2,
+       "supported": [
+        1
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "initialize",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "initialize",
+      "params": {
+       "protocol": 1,
+       "cavitas": "0.1.0"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "protocol": 1,
+      "cavitas": "{version}",
+      "commands": [
+       "about",
+       "counted",
+       "fails",
+       "named",
+       "slow"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "initialize comes once",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "initialize",
+      "params": {
+       "protocol": 1,
+       "cavitas": "0.1.0"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "error": {
+      "code": -32600,
+      "message": "initialize comes once"
+     }
+    }
+   ]
+  },
+  {
+   "name": "what a function is given",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "run",
+      "params": {
+       "feature": "org.example.test",
+       "command": "about",
+       "parameters": {
+        "text": "Å, two\nlines and \"quotes\""
+       },
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "result": {
+      "values": {
+       "run": "water",
+       "snapshot": 7,
+       "frames": [
+        2,
+        3
+       ],
+       "symbols": [
+        "O",
+        "H",
+        "H"
+       ],
+       "shapes": [
+        [
+         2,
+         3,
+         3
+        ],
+        [
+         2,
+         3,
+         3
+        ]
+       ],
+       "text": "Å, two\nlines and \"quotes\""
+      },
+      "arrays": {},
+      "layers": {},
+      "layerArrays": {}
+     }
+    }
+   ]
+  },
+  {
+   "name": "progress, an array and a layer with one, from a function that prints",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "run",
+      "params": {
+       "feature": "org.example.test",
+       "command": "counted",
+       "parameters": {
+        "to": 2
+       },
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "method": "progress",
+     "params": {
+      "id": 6,
+      "done": 1.0,
+      "total": 2.0
+     }
+    },
+    {
+     "jsonrpc": "2.0",
+     "method": "progress",
+     "params": {
+      "id": 6,
+      "done": 2.0,
+      "total": 2.0
+     }
+    },
+    {
+     "jsonrpc": "2.0",
+     "id": 6,
+     "result": {
+      "values": {},
+      "arrays": {
+       "count": "array-0.npy"
+      },
+      "layers": {
+       "path": {
+        "points": {
+         "space": "cartesian",
+         "values": {
+          "$array": "0"
+         }
+        }
+       }
+      },
+      "layerArrays": {
+       "0": "layer-0.npy"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a function that fails",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "run",
+      "params": {
+       "feature": "org.example.test",
+       "command": "fails",
+       "parameters": {},
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 7,
+     "error": {
+      "code": -32000,
+      "message": "ValueError: no water here"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a command nobody declared",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "run",
+      "params": {
+       "feature": "org.example.test",
+       "command": "none",
+       "parameters": {},
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 8,
+     "error": {
+      "code": -32602,
+      "message": "there is no command \"none\" here; the commands are: about, counted, fails, named, slow"
+     }
+    }
+   ]
+  },
+  {
+   "name": "parameters the function does not take",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "run",
+      "params": {
+       "feature": "org.example.test",
+       "command": "counted",
+       "parameters": {
+        "from": 1
+       },
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 9,
+     "error": {
+      "code": -32602,
+      "message": "the command \"counted\" was called wrongly: missing a required argument: 'to'"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a method nobody has",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "walk",
+      "params": {}
+     },
+     "written": false
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 10,
+     "error": {
+      "code": -32601,
+      "message": "there is no method \"walk\""
+     }
+    }
+   ]
+  },
+  {
+   "name": "a line that is not JSON",
+   "host": [
+    {
+     "line": "{\"jsonrpc\": ",
+     "written": false
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": null,
+     "error": {
+      "code": -32700,
+      "message": "{anything}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a message that is no request",
+   "host": [
+    {
+     "line": [
+      1,
+      2
+     ],
+     "written": false
+    },
+    {
+     "line": {
+      "id": 11,
+      "method": "run"
+     },
+     "written": false
+    },
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": "twelve",
+      "method": "run",
+      "params": {}
+     },
+     "written": false
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": null,
+     "error": {
+      "code": -32600,
+      "message": "a message is an object"
+     }
+    },
+    {
+     "jsonrpc": "2.0",
+     "id": 11,
+     "error": {
+      "code": -32600,
+      "message": "a message has jsonrpc 2.0, a method and an object of params"
+     }
+    },
+    {
+     "jsonrpc": "2.0",
+     "id": null,
+     "error": {
+      "code": -32600,
+      "message": "an id is a whole number no request in flight has"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancelled halfway, and cancelled again when it has ended",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "run",
+      "params": {
+       "feature": "org.example.test",
+       "command": "slow",
+       "parameters": {},
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    },
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "method": "cancel",
+      "params": {
+       "id": 13
+      }
+     },
+     "written": true
+    },
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "method": "cancel",
+      "params": {
+       "id": 13
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 13,
+     "error": {
+      "code": -32800,
+      "message": "cancelled"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a cancel for nobody, and a notification nobody knows",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "method": "cancel",
+      "params": {
+       "id": 404
+      }
+     },
+     "written": true
+    },
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "method": "hello",
+      "params": {}
+     },
+     "written": false
+    },
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "run",
+      "params": {
+       "feature": "org.example.other",
+       "command": "named",
+       "parameters": {},
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 14,
+     "error": {
+      "code": -32602,
+      "message": "there is no command \"named\" here; the commands are: about, counted, fails, slow"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the end, with a request in flight",
+   "host": [
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "run",
+      "params": {
+       "feature": "org.example.test",
+       "command": "slow",
+       "parameters": {},
+       "run": "water",
+       "snapshot": 7,
+       "first": 2,
+       "last": 3,
+       "symbols": [
+        "O",
+        "H"
+       ],
+       "folder": "{folder}",
+       "positions": "positions.npy",
+       "cells": "cells.npy",
+       "species": "species.npy"
+      }
+     },
+     "written": true
+    },
+    {
+     "line": {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "shutdown",
+      "params": {}
+     },
+     "written": true
+    }
+   ],
+   "worker": [
+    {
+     "jsonrpc": "2.0",
+     "id": 15,
+     "error": {
+      "code": -32800,
+      "message": "cancelled"
+     }
+    },
+    {
+     "jsonrpc": "2.0",
+     "id": 16,
+     "result": null
+    }
+   ]
+  }
+ ]
+}

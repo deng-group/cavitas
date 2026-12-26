@@ -87,8 +87,8 @@ __CAVITAS_FRAME_STORE__
       window.__cavitasRelay(key, data.value, frame.contentWindow);
       return;
     }
-    if (data?.cavitas === "pieces" || data?.cavitas === "agent" || data?.cavitas === "device") {
-      // A streamed run's pieces (`cavitas/studio/comm_pieces.py`) and the agent channel's messages, as custom
+    if (data?.cavitas === "pieces" || data?.cavitas === "agent" || data?.cavitas === "compute" || data?.cavitas === "device") {
+      // A streamed run's pieces (`cavitas/studio/comm_pieces.py`) the agent channel's messages and a feature's questions, as custom
       // comm messages: a trait set twice before the kernel reads it keeps only the second value.
       model.send(data);
       return;
@@ -227,7 +227,7 @@ __CAVITAS_FRAME_STORE__
   model.on("change:link_in", onInbound);
   let acked = 0;
   const onPieces = (content, buffers) => {
-    if (content?.cavitas === "agent-result" || content?.cavitas === "device-result") return frame.contentWindow?.postMessage(content, "*");
+    if (content?.cavitas === "agent-result" || content?.cavitas === "compute-result" || content?.cavitas === "device-result") return frame.contentWindow?.postMessage(content, "*");
     if (content?.cavitas !== "pieces") return;
     if (content.batch) {
       // Acknowledged together, as the asks are gathered: the newest batch heard stands for every one before it.

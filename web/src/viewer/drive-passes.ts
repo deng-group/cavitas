@@ -17,7 +17,7 @@ export interface PassDriving {
   place: (index: number) => void;
   /** Draw `phase` of the way from that frame to the next; 0 is the frame itself. */
   between: (phase: number) => void;
-  /** Bring the guests and the cavity display to `value`, 0 gone, 1 whole. */
+  /** Bring the guests and the mark display to `value`, 0 gone, 1 whole. */
   fade: (value: number) => void;
   /** Apply what pass `pass` cycles to, at its start, while nothing of it is visible. */
   cycle: (pass: number) => void;

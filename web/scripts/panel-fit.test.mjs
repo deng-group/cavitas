@@ -40,7 +40,7 @@ from pymatgen.core import Structure
 import cavitas
 base = Structure.from_file("tests/data/Al_0co2_empty.cif")
 coordinates = np.stack([base.cart_coords + [0, 0, 0.02 * step] for step in range(31)])
-cavitas.View(cavitas.Trajectory(base, coordinates), cavities=(), show_title=False).export(Path(sys.argv[1]) / "set")
+cavitas.View(cavitas.Trajectory(base, coordinates), cavities=(), show_title=False, chrome_on_hover=True).export(Path(sys.argv[1]) / "set")
 `, folder], { cwd: REPO, stdio: "inherit" });
 writeFileSync(join(folder, "index.html"), '<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="view" src="set/index.html" style="border:0;width:900px;height:560px"></iframe>');
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };

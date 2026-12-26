@@ -21,8 +21,8 @@
 | Component | Python | JS / Rust | Owns |
 |---|---|---|---|
 | cavity | `from cavitas import cavity`; `python -m cavitas.cavity` | n/a | The space map, cavities and windows (the engine), and the analysis on top: `Cavity`, `find_cavities`, guest search |
-| studio | `from cavitas import studio` | `@cavitas/studio`, `<cavitas-studio>`, `<cavitas-workspace>` | One pane (`View`, `Split`) and the Workspace (`../desktop/workspace.md`) |
-| agent | `from cavitas import agent`; the `cavitas` verbs | `@cavitas/agent`; `rust/cavitas-agent`; the app's `cavitas` | The message set, its carriers, checks, sign-off, the manual |
+| studio | `from cavitas import studio` | `cavitas`, `<cavitas-studio>`, `<cavitas-workspace>` | One pane (`View`, `Split`) and the Workspace (`../desktop/workspace.md`) |
+| agent | `from cavitas import agent`; the `cavitas` verbs | `cavitas/agent`; `rust/cavitas-agent`; the app's `cavitas` | The message set, its carriers, checks, sign-off, the manual |
 
 - **The core is not a component.** Reading files, bonds, topology, radii and the identity of an atom across runs
   (`Selection`, `RunId`, `Refused` in `cavitas/identity.py`) are what every component stands on; nobody imports
@@ -34,15 +34,15 @@
   same names for editors: `import cavitas` loads nothing of a component, and
   `import cavitas.cavity.engine` loads the engine alone (its own scipy) and nothing else of cavitas. `show`
   is the root's one eager name, since it is also a module's name.
-  In Python, studio imports cavity and agent; agent imports neither (in JS, `@cavitas/studio` imports
-  `@cavitas/agent` only): a studio view registers itself with the agent as a
-  target. The app imports only the public entries of `@cavitas/studio` and `@cavitas/agent`.
+  In Python, studio imports cavity and agent; agent imports neither (in JS, `cavitas` imports
+  `cavitas/agent` only): a studio view registers itself with the agent as a
+  target. The app imports only the public entries of `cavitas` and `cavitas/agent`.
 - **The agent asks the studio for what it needs through `cavitas/agent/target.py`**: the view class, its settings
   schema, marks, stills, the link hub, the session token and three HTTP replies. The studio supplies them as it is
   imported, so nothing under `cavitas/agent/` imports `cavitas.studio`. The checks read a view's structure through
   the studio and are called by the agent, never the other way round.
 - **The old spellings still work and say what replaced them** once per process: `cavitas.components.cavity`,
-  `cavitas.studio` and its submodules, `@cavitas/viewer`, and `<cavitas-viewer>`.
+  `cavitas.viewer` and its submodules, and `<cavitas-viewer>`.
 
 ## Never
 
@@ -52,7 +52,8 @@
 
 ## Status
 
-- Not built (2026-11-03).
+- Built: the three Python components, `cavitas` with its elements, and the old spellings.
+- Not built: a separate `cavitas/agent` import.
 
 ## Checks
 

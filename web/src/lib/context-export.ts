@@ -2,8 +2,9 @@
 import type { SceneDocument, Settings, Vec3 } from "../types";
 import { drawnGroups, groupOpacity } from "../viewer/drawn";
 import { atomRows, bondRows, positionedBondRow, type BondRow } from "../viewer/rows";
-import { drawnMarkers, frameRows } from "../viewer/shapes";
-import type { CavityOverride } from "../types";
+import { frameRows } from "../viewer/shapes";
+import { boxOfSites, travelsOf } from "../viewer/travelling";
+import type { DrawnMark } from "../viewer/marks";
 
 export interface DisplayPrimitive {
   start: Vec3;
@@ -14,17 +15,18 @@ export interface DisplayPrimitive {
 }
 
 export function contextPrimitives(document: SceneDocument, settings: Settings, positions: Vec3[],
-  overrides: Record<string, CavityOverride>): DisplayPrimitive[] {
-  const { groups, cells } = drawnGroups(document, settings);
+  marks: readonly DrawnMark[]): DisplayPrimitive[] {
+  const { groups, cells } = drawnGroups(document, settings), travels = travelsOf(document, settings);
+  travels?.settle(boxOfSites((site) => positions[site]), [], (site) => positions[site]);
   const out: DisplayPrimitive[] = [];
   const point = (site: number, offset: readonly number[]): Vec3 =>
     positions[site].map((v, axis) => v + offset[axis]) as Vec3;
-  for (const group of groups) {
+  for (const group of [...groups, ...(travels?.groups ?? [])]) {
     const alpha = groupOpacity(settings, document, group);
     atomRows(group, document, settings).forEach((atom) => {
       if (alpha > 0) out.push({ start: point(atom.site, atom.offset), radius: atom.radius, color: atom.color, alpha });
     });
-    bondRows(group, document, settings).forEach((bond) => {
+    bondRows(group, document, settings, false, travels?.groupOf).forEach((bond) => {
       const { start, end } = positionedBondRow(bond, positions);
       const middle = start.map((v, axis) => (v + end[axis]) / 2) as Vec3;
       if (alpha > 0) out.push(
@@ -32,7 +34,7 @@ export function contextPrimitives(document: SceneDocument, settings: Settings, p
         { start: middle, end, radius: bond.radius, color: bond.endColor, alpha });
     });
   }
-  for (const marker of drawnMarkers(document, settings, overrides, cells)) {
+  for (const marker of marks) {
     out.push({ start: marker.center, radius: marker.radius,
       color: Number.parseInt(marker.color.replace("#", ""), 16), alpha: marker.opacity });
   }

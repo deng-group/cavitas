@@ -25,10 +25,12 @@ export const RESOLVE_COMPUTE = /* wgsl */ `
 // Two words a marched pixel: its colour; its distance in the low sixteen bits (packedDistance) and its two surface keys in the high.
 @group(1) @binding(5) var<storage, read_write> refined: array<u32>;
 @group(1) @binding(6) var<storage, read_write> control: array<atomic<u32>, 4>;
-// One word per 8 x 8 layer pixels: whether any block among them is marched, so the outline skips the tiles far from every edge.
+// One word per 4 x 4 layer pixels: whether any block among them is marched, so the outline skips the tiles far from every edge.
 @group(1) @binding(7) var<storage, read_write> tileFlags: array<atomic<u32>>;
 @group(2) @binding(0) var<storage, read_write> marchArgs: array<u32, 3>;
 const CORNERS = array<vec2i, 4>(vec2i(0, 0), vec2i(1, 0), vec2i(0, 1), vec2i(1, 1));
+// How far the wall may fall away between two layer pixels, in the picture's own, and still be blended: past that it stands so nearly edge on that a break in it cannot be told from its slope.
+const STEEP = 16.0;
 fn blockAt(j: vec2i) -> u32 { return blockIndex[u32(j.y) * u32(resolveView().lowres.y) + u32(j.x)]; }
 // Whether the layer's pixels j to j+1 along each axis hit one wall of one surface smoothly, so the pixels between them may be blended.
 @compute @workgroup_size(8, 8) fn classify(@builtin(global_invocation_id) id: vec3u) {
@@ -45,6 +47,7 @@ fn blockAt(j: vec2i) -> u32 { return blockIndex[u32(j.y) * u32(resolveView().low
     let q = min(j + CORNERS[k], extent - 1);
     let d = textureLoad(lowDistance, q, 0).r;
     if (d == 0.0) { agree = false; continue; }
+    if ((bitcast<u32>(d) & 1u) != 0u) { agree = false; }
     let l = textureLoad(lowLabels, q, 0).rg;
     if (met == 0) { sign = d; labels = l; }
     else if ((d < 0.0) != (sign < 0.0) || any(l != labels)) { agree = false; }
@@ -54,13 +57,10 @@ fn blockAt(j: vec2i) -> u32 { return blockIndex[u32(j.y) * u32(resolveView().low
   let flat = frame.projection[3][3] > 0.5;
   let pixelWorld = select(nearest, 1.0, flat) * (2.0 / frame.size.y) / frame.projection[1][1];
   var index = 0u;
-  for (var k = 0; k < 4; k++) {
-    if ((bitcast<u32>(textureLoad(lowDistance, min(j + CORNERS[k], extent - 1), 0).r) & 1u) != 0u) { agree = false; }
-  }
-  if (met > 0 && !(agree && farthest - nearest <= 8.0 * pixelWorld)) {
+  if (met > 0 && !(agree && farthest - nearest <= STEEP * pixelWorld)) {
     let at = atomicAdd(&control[0], 1u);
     if (at < arrayLength(&blocks)) { blocks[at] = u32(j.x) | (u32(j.y) << 16u); index = at + 1u; }
-    atomicStore(&tileFlags[u32(j.y / 8) * ((u32(resolveView().lowres.y) + 7u) / 8u) + u32(j.x / 8)], 1u);
+    atomicStore(&tileFlags[u32(j.y / 4) * ((u32(resolveView().lowres.y) + 3u) / 4u) + u32(j.x / 4)], 1u);
   }
   blockIndex[u32(j.y) * u32(resolveView().lowres.y) + u32(j.x)] = index;
 }

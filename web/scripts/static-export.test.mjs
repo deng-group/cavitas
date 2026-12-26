@@ -49,7 +49,9 @@ try {
     if (exported && !url.startsWith("file:")) await opened.waitForFunction(() => document.querySelector("#player")?.hasAttribute("data-ready"));
     return opened;
   };
+  // Nothing is drawn while a page's WebGPU starts, which takes seconds in software, so a fixed wait can end before the first picture.
   const settle = async (opened) => {
+    await opened.evaluate(() => window.cavitas.settled?.());
     await opened.waitForTimeout(1500);
     const screenshot = await opened.screenshot({ animations: "disabled" });
     return screenshot;
@@ -73,26 +75,29 @@ try {
     await opened.context().close();
     return image;
   };
+  const same = async (opened, actual, expected, name, message) => {
+    if (!actual.equals(expected)) {
+      writeFileSync(join(folder, `${name}-actual.png`), actual);
+      writeFileSync(join(folder, `${name}-expected.png`), expected);
+      console.error(JSON.stringify(await opened.evaluate(() => ({ snapshot: document.querySelector("#player").handle.snapshot(),
+        canvas: [...document.querySelector("#player").shadowRoot.querySelectorAll("canvas")].map((canvas) => [canvas.width, canvas.height, canvas.getBoundingClientRect().toJSON()]) }))));
+    }
+    assert(actual.equals(expected), message);
+  };
   const scene = await reference("scene");
   assert.deepEqual(await reference("scene"), scene, "kernel reference must be reproducible");
   for (const name of ["scene", "split", "stream-split", "paged-scene"]) {
     const expected = name === "scene" ? scene : await reference(name);
     const opened = await page(`${origin}/${name}/index.html`, true);
     const actual = await settle(opened);
-    if (!actual.equals(expected)) {
-      writeFileSync(join(folder, `${name}-actual.png`), actual);
-      writeFileSync(join(folder, `${name}-expected.png`), expected);
-      console.error(await opened.evaluate(() => ({ snapshot: document.querySelector("#player").handle.snapshot(),
-        canvas: [...document.querySelector("#player").shadowRoot.querySelectorAll("canvas")].map((canvas) => [canvas.width, canvas.height, canvas.getBoundingClientRect().toJSON()]) })));
-    }
-    assert.deepEqual(actual, expected, `${name}: folder picture differs from kernel`);
+    await same(opened, actual, expected, name, `${name}: folder picture differs from kernel`);
     await opened.context().close();
     console.log(`${name}: exact folder/kernel pixels`);
   }
   const run = await page(`${origin}/run/index.html`, true);
   await run.evaluate(() => document.querySelector("#player").handle.seek(130));
   const last = await reference("run", 130);
-  assert.deepEqual(await settle(run), last, "last chunk: exact frame differs from kernel");
+  await same(run, await settle(run), last, "last-chunk", "last chunk: exact frame differs from kernel");
   await run.locator("#player").click({ position: { x: 160, y: 180 } });
   const before = await run.evaluate(() => document.querySelector("#player").handle.snapshot().frame);
   await run.keyboard.press("Space");

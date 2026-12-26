@@ -42,6 +42,7 @@ pub(super) fn align(
         structure.sites.cartesian =
             indices.iter().flat_map(|&i| structure.sites.cartesian[3 * i..3 * i + 3].iter().copied()).collect();
         structure.sites.species = indices.iter().map(|&i| structure.sites.species[i]).collect();
+        structure.sites.residues = first.sites.residues.clone();
     }
     for (i, &id) in expected.iter().enumerate() {
         let actual = &structure.sites.symbols[structure.sites.species[i] as usize];

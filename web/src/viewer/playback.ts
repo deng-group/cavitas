@@ -1,5 +1,6 @@
 import { onlyRuntime, paneSlot, type Runtime } from "../state/runtime";
-import type { RigidMoveDocument, Vec3 } from "../types";
+import { pointsIn } from "../document/sites";
+import type { RigidMoveDocument, SitePoints, Vec3 } from "../types";
 import { morphedCoordinates } from "./rigid";
 import { blendInto, flattenInto } from "./playback-companion";
 import type { FrameData, Positions } from "./gl/positions";
@@ -16,6 +17,7 @@ import {
 import { glideInto, glideUnitsInto, pathWeights, type Track } from "./glide";
 import { recordBound } from "../lib/probe";
 import { stagingFor } from "./playback-staging";
+import { frameIndex, framesInScene } from "../state/frame-list";
 import { useScene } from "../state/store";
 
 /**
@@ -214,6 +216,14 @@ export function currentPlayback(runtime: Runtime = onlyRuntime()): Playback | nu
   return drivers(runtime).standing;
 }
 
+/** Where the playhead stands in the picture on screen, between two frames where it is part of the way. */
+export function playheadTime(runtime: Runtime = onlyRuntime()): number {
+  const standing = currentPlayback(runtime)?.standing();
+  if (standing) return standing.from + (standing.to - standing.from) * standing.phase;
+  // In a run whose cell changes the list moves on before the frame's scene has come: the picture is still of the last.
+  return (framesInScene(runtime) ? undefined : useScene.of(runtime).getState().document.selectionIndex) ?? frameIndex(runtime);
+}
+
 export function holdPlayback(playback: Playback | null, runtime: Runtime = onlyRuntime()): void {
   drivers(runtime).standing = playback;
 }
@@ -223,7 +233,7 @@ export function holdPlayback(playback: Playback | null, runtime: Runtime = onlyR
  * out only if one of them asks. The card places them itself, and at a million
  * sites a pose solved on every display frame for nobody was most of the frame.
  */
-export type Pose = Vec3[] | (() => Vec3[]);
+export type Pose = SitePoints | (() => SitePoints);
 
 /** What a driver needs of the scene: the blended pass, and a frame drawn. */
 export interface PlaybackScene {
@@ -247,7 +257,7 @@ export interface PlaybackScene {
   /**
    * Frame `frame` was written into texture `slot` (0 to 3, whichever part of
    * the picture it plays): whatever else is drawn on the frames from textures
-   * of its own (the followed cavities, `gl/cavity-layer.ts`) writes the same
+   * of its own (the followed marks, `gl/marker-layer.ts`) writes the same
    * frame into its own texture `slot`, so the same weights draw both.
    */
   bound?(slot: 0 | 1 | 2 | 3, frame: number): void;
@@ -279,6 +289,7 @@ export function playbackFor(
 
   // Scratch, so a morph in flight allocates one set of position arrays rather
   // than one per animation frame.
+  let still: Float32Array | undefined;
   let before: Vec3[] | undefined;
   let after: Vec3[] | undefined;
   let between: Vec3[] | undefined;
@@ -392,10 +403,10 @@ export function playbackFor(
   const write = (slot: number, frame: number): boolean => {
     if (stream) {
       if (!mayBind()) return false;
-      if (isStaged(frame)) {
+      if (staging?.finish(frame)) {
         boundAt = presentTime();
         recordBound(frame, stream.exact(frame));
-        staging!.swapIn(slot);
+        staging.swapIn(slot);
       } else {
         if (staging?.worked()) return false;
         const taken = stream.take(frame);
@@ -513,7 +524,13 @@ export function playbackFor(
       setBlended(false);
       scene.place?.(frame, frame, 0);
       last = { how: "draw", from: frame, to: frame, phase: 0 };
-      scene.present(() => (before = frameCoordinatesOf(sequence, frame, before)));
+      scene.present(() => {
+        if (!stream) return pointsIn(sequence.frame(frame));
+        // Copied: a fetched frame's coordinates are lent until the next is read.
+        still ??= new Float32Array(stride);
+        still.set(sequence.frame(frame));
+        return pointsIn(still);
+      });
       return true;
     },
 
@@ -703,6 +720,7 @@ export function playbackFor(
     },
 
     dispose(): void {
+      still = undefined;
       before = undefined;
       after = undefined;
       between = undefined;

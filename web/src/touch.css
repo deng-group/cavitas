@@ -1,0 +1,100 @@
+/* Under a finger every control answers within 44 x 44 CSS px and looks as it does under a mouse (`spec/design/design.md`, "Reach under a finger"). A button's reach is a box of its own over its drawn one, and what stands beside or under it is moved clear, so no two reaches meet. */
+@layer base {
+  @media (pointer: coarse) {
+    button:not([class*="ws-"]) { position: relative; }
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --touch: 44px;
+    /* Two buttons of a corner's row stand 44 apart, and each half of the transport capsule is 44 wide (`lib/pointer.ts` says the same gap). */
+    --corner-gap: 8px;
+    --playback-split-w: calc(var(--touch) * 2);
+  }
+
+  button:not([class*="ws-"])::after,
+  .color-picker-hex::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, (100% - var(--touch)) / 2);
+  }
+
+  .frame-rail::after {
+    content: "";
+    position: absolute;
+    inset: 0 calc((100% - var(--touch)) / 2);
+  }
+
+  /* The track is painted on the middle 4px of a box a finger can take. */
+  input[type="range"] {
+    height: var(--touch);
+    padding-block: calc((var(--touch) - 4px) / 2);
+    border-radius: 2px / calc(var(--touch) / 2);
+    background-clip: content-box !important;
+  }
+
+  .field, .save-dialog li label { display: grid; align-content: center; min-height: var(--touch); }
+
+  /* The rows, each one control's reach tall. */
+  .setting-row { row-gap: 0; padding-block: .25rem; }
+  .setting-label { align-content: center; }
+  .setting-row:has(> .setting-reset) > .setting-label, .setting-control, .touch-row, .fold-head, .fold-head > button:not(.toggle), .strip-list li button, .save-dialog label { min-height: var(--touch); }
+  .setting-row:has(.swatch-row) > .setting-control { grid-column: 1 / -1; grid-row: 2; }
+  .cache-table thead th:nth-child(5) { width: var(--touch); }
+
+  /* What is drawn smaller than its reach keeps the difference clear around it. */
+  .scroll-stable .icon-btn[style*="--size"],
+  .playback-rate-popover .icon-btn[style*="--size"] { margin: calc((var(--touch) - var(--size)) / 2); }
+  /* A fold clips what it holds; it leaves a reset at its edge that button's reach. */
+  .reveal > * { margin-inline-end: -12px; padding-inline-end: 12px; }
+  .setting-pin { margin: 0 10px; }
+  .info-button { margin: 0 14px; }
+  .toggle { margin: 13px 6px; }
+  .color-field { margin: 11px; }
+  /* A group's swatch stays under the group's tag, over the card's own indent. */
+  [data-cavity-group] .color-field { margin-inline-start: 0; }
+  .text-button { margin-block: 7px; }
+  .segmented { margin-block: 9px; }
+  .swatch-row { gap: 0; }
+  .swatch-row > button { margin: 12px; }
+  [role="radiogroup"] > [role="radio"], .action-group > button { min-width: var(--touch); }
+  .rate-presets { margin-block: 11px; }
+  .effects-line-opens, .save-place, .save-entry, .widget-set-item { min-height: var(--touch); }
+  form[data-cloud] label { padding-block-end: 9px; }
+  .save-crumb { min-width: var(--touch); }
+  .save-crumbs { min-height: var(--touch); }
+  .save-dialog .icon-btn { margin: 8px; }
+
+  /* A card's edge is dragged from the clear inset beside it, and at its middle from a handle reaching out over the scene, so it covers nothing the card holds. */
+  .panel-resizer { margin-inline: -12px 0; }
+  .strip-resizer { margin-inline: 0 -12px; }
+  .panel-resizer::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - var(--touch) / 2);
+    right: 0;
+    width: var(--touch);
+    height: var(--touch);
+  }
+  .strip-resizer::after { right: auto; left: 0; }
+
+  .playback-split, .panel-search, .scene-title { overflow: visible; }
+  .panel-search input { height: var(--touch); }
+  .panel-search-quit { margin-inline: 8px; }
+
+  .color-picker { gap: 0; }
+  .color-picker-field { margin-bottom: 4px; }
+  .color-picker-hue { margin-block: 17px; }
+  .color-picker-hue::after { content: ""; position: absolute; inset: -17px 0; }
+  .color-picker-hex { position: relative; margin-block: 9px; }
+  .color-picker-tool { margin: 9px; margin-inline-end: 0; }
+  .color-picker-swatches { grid-template-columns: repeat(5, var(--touch)); gap: 0; }
+  .color-picker-swatch { width: 17px; margin: 13.5px; }
+
+  .widget-remove::before { inset: -13px; }
+  .widget-gallery-row { min-height: var(--touch); }
+  .widget-gallery-add, .widget-search-clear { margin: 8px; }
+  .widget-search, .widget-search input { height: var(--touch); }
+  .widget-gallery-head { gap: 8px; padding-block: 12px; }
+}

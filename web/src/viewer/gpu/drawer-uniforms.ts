@@ -5,16 +5,18 @@
  */
 import { Matrix4 } from "three";
 import { htmlBoot } from "../../state/html-boot";
-import { SAMPLES, type DrawerContext, type FrameView, type Item, type Uniforms } from "./drawer-context";
+import type { DrawerContext, FrameView, Item, Uniforms } from "./drawer-context";
 import { ENGINE_ROWS_FLAG } from "./row-store-wgsl";
 import { LISTED_RECORDS_FLAG } from "./listed-shapes-wgsl";
+import { SEE_THROUGH_GROUP_FLAG, SEE_THROUGH_PASS_FLAG } from "./atom-looks-wgsl";
+import { overhangs } from "./tile-viewport";
 import { FRAME_BYTES, GROUP_BYTES, GROUP_SIZE } from "./shaders";
 
 /** `window.__CAVITAS_FAR_POINTS__ = true`, read once at boot, keeps a far copy's atom a moving frame leaves out as one pixel of its colour (Group.flags bit 8). */
 const FAR_POINTS = htmlBoot("__CAVITAS_FAR_POINTS__") === true;
 
-/** The words of `Frame`: the camera, the canvas, the tile, the far copies' inverse lattice, the share and the samples a pixel. */
-function frameWords(frame: Float32Array, view: FrameView): void {
+/** The words of `Frame`: the camera, the canvas, the tile, the far copies' inverse lattice, the share, the samples a pixel and whether a tile hangs. */
+function frameWords(frame: Float32Array, view: FrameView, samples: number, hung: boolean): void {
   frame.fill(0);
   frame.set(view.projection.elements, 0);
   frame.set([2 / view.width, 2 / view.height, view.width, view.height], 16);
@@ -32,7 +34,8 @@ function frameWords(frame: Float32Array, view: FrameView): void {
     }
   }
   frame[36] = view.share ?? 1;
-  frame[37] = SAMPLES;
+  frame[37] = samples;
+  frame[38] = hung ? 1 : 0;
 }
 
 export function drawerUniforms(ctx: DrawerContext) {
@@ -65,29 +68,33 @@ export function drawerUniforms(ctx: DrawerContext) {
   };
 
   /** Group `at`'s words of how it is drawn: packing, listed, splat ids, flags and compact copies. */
-  const drawWords = (item: Item, at: number, listed: boolean, splatBase: number | undefined): void => {
+  const drawWords = (item: Item, at: number, listed: boolean, splatBase: number | undefined, owner: number | undefined): void => {
     const words = new Uint32Array(groups, at * GROUP_BYTES, GROUP_SIZE / 4);
     // Group.packing, the word after inFront.
     words[57] = item.geometry ? ctx.packingOf(item.geometry, item.kind, ctx.value(item.material.uniforms as Uniforms, "useSites", 1) >= 0.5) : 0;
     words[22] = listed ? 1 : 0;
     // Group.splatBelow, splatBase and splatEnd: the rows' ids in the splat pass run from base + 1 to end.
     new Float32Array(groups, at * GROUP_BYTES, GROUP_SIZE / 4)[59] = splatBase === undefined ? 0 : ctx.splatPixels;
-    words.set(splatBase === undefined ? [0, 0] : [splatBase, splatBase + item.count], 60);
+    words.set(splatBase === undefined ? [owner ?? 0, 0] : [splatBase, splatBase + item.count], 60);
     // Group.flags: far copies drawn lighter (1), shapes computed by the draw (2), markers (4), far points (8), the row store's rows (16),
-    // listed draws reading their rows' records (32, gpu/listed-shapes.ts).
-    words[62] = (item.farLod ? 1 : 0) | (ctx.computes(item) ? 2 : 0) | (item.marker ? 4 : 0) |
+    // listed draws reading their rows' records (32, gpu/listed-shapes.ts), the pass of what a layer's values let light through
+    // (64) and a group see-through itself (128, gpu/atom-looks-wgsl.ts).
+    words[62] = (item.farLod ? 1 : 0) | (ctx.computes(item) || owner !== undefined ? 2 : 0) | (item.marker ? 4 : 0) |
       (FAR_POINTS && item.kind === "atoms" && item.farLod && !item.marker && ctx.value(item.material.uniforms as Uniforms, "backFace") < 0.5 ? 8 : 0) |
-      (ctx.isEngine(item) ? ENGINE_ROWS_FLAG : 0) | (listed && ctx.listedShapes.qualifies(item) ? LISTED_RECORDS_FLAG : 0);
+      (ctx.isEngine(item) ? ENGINE_ROWS_FLAG : 0) | (listed && ctx.listedShapes.qualifies(item) ? LISTED_RECORDS_FLAG : 0) |
+      (ctx.looks.seeThrough(item) ? SEE_THROUGH_PASS_FLAG : 0) | (ctx.value(item.material.uniforms as Uniforms, "seeThroughGroup") > 0.5 ? SEE_THROUGH_GROUP_FLAG : 0);
     // Group.copies: a repeat's atom rows kept compact, read back by atomTexel.
     words[63] = item.kind === "atoms" || item.kind === "arrows" || item.kind === "coverage" ? ctx.copiesIn(item.rows) : 0;
   };
 
   /**
    * The frame's camera and canvas, and each item's own uniforms at `GROUP_BYTES` apart, `listed` set for culled and
-   * one-layer items and those drawn from their near rows alone.
+   * one-layer items and those drawn from their near rows alone. `owners` numbers the items of a number pass
+   * (`gpu/number-pass.ts`) in `Group.splatBase`, which computes every shape in the draw.
    */
-  const writeUniforms = (items: readonly Item[], view: FrameView, whole: boolean, splatted: ReadonlyMap<Item, number>, nearOnly?: ReadonlyMap<Item, unknown>): void => {
-    frameWords(frame, view);
+  const writeUniforms = (items: readonly Item[], view: FrameView, whole: boolean, splatted: ReadonlyMap<Item, number>, nearOnly?: ReadonlyMap<Item, unknown>,
+    owners?: ReadonlyMap<Item, number>): void => {
+    frameWords(frame, view, ctx.samples, overhangs(ctx, items, view));
     ctx.device.queue.writeBuffer(ctx.frameBuffer, 0, frame);
     const bytes = Math.max(1, items.length) * GROUP_BYTES;
     if (ctx.groupBuffer.size < bytes) {
@@ -98,7 +105,7 @@ export function drawerUniforms(ctx: DrawerContext) {
     else new Uint8Array(groups).fill(0);
     items.forEach((item, at) => {
       materialWords(item, at, view);
-      drawWords(item, at, ((item.culled || item.layered) && !whole) || Boolean(nearOnly?.has(item)), splatted.get(item));
+      drawWords(item, at, ((item.culled || item.layered) && !whole) || Boolean(nearOnly?.has(item)) || ctx.looks.orderOf(item) !== null, splatted.get(item), owners?.get(item));
     });
     ctx.device.queue.writeBuffer(ctx.groupBuffer, 0, groups, 0, bytes);
   };

@@ -10,9 +10,10 @@ import { describe, expect, it } from "vitest";
 import { SettingsSchema } from "../src/settings/schema";
 import type { CavityDocument, SceneDocument, Settings, Vec3 } from "../src/types";
 import { drawnGroups, type DrawnGroup } from "../src/viewer/drawn";
-import { frameRows, markersFor } from "../src/viewer/shapes";
+import { frameRows } from "../src/viewer/shapes";
+import { markersFor } from "./cavity-parts";
 import { latticeBlockCentre } from "../src/viewer/frame";
-import { cellOrigin, siteHomes } from "../src/viewer/origin";
+import { cellOrigin, imagesInBox, siteHomes } from "../src/viewer/origin";
 
 const cell = SettingsSchema.parse({});
 const corner = SettingsSchema.parse({ window: { origin: [-0.5, -0.5, -0.5] }, showPeriodicContext: false });
@@ -210,13 +211,16 @@ describe("periodic context around a moved window", () => {
     const document = scene();
     const first = document.sites.map((s) => s.cartesian);
     const last = first.map((p, i) => (i === 1 ? [p[0] - 6.5, p[1], p[2]] as Vec3 : p));
-    const keys = (settings: typeof corner, frames?: Vec3[][], sites = first) =>
+    const keys = (settings: typeof corner, frames?: Iterable<Vec3[]>, sites = first) =>
       drawnGroups({ ...document, sites: document.sites.map((s, i) => ({ ...s, cartesian: sites[i] })) }, settings, frames)
         .groups.flatMap((group) => group.entries).map((entry) => `${entry.site}:${entry.image}`).sort();
     const laid = keys(cornerInContext, [first, last]);
     for (const sites of [first, last]) for (const key of keys(corner, undefined, sites)) expect(laid).toContain(key);
     expect(laid.filter((key) => key.startsWith("1:"))).toHaveLength(2);
     expect(keys(corner, [first, last])).toEqual(keys(corner));
+    // Read one at a time into the same points, as a run's frames are.
+    const read = function* () { const points = first.map((p) => [...p] as Vec3); for (const frame of [first, last]) { frame.forEach((p, i) => points[i].splice(0, 3, ...p)); yield points; } };
+    expect(keys(cornerInContext, read())).toEqual(laid);
   });
 });
 
@@ -312,6 +316,31 @@ describe("a single frame", () => {
     expect(added(SettingsSchema.parse({ ...on, showGuestPeriodicContext: true }))).toEqual(["0@1,0,0", "1@-1,0,0", "2@-1,0,0", "3@1,0,0"]);
     expect(added(SettingsSchema.parse({ ...on, boundaryPadding: 0.2 }))).toEqual(["1@-1,0,0"]);
     expect(added(SettingsSchema.parse({ ...on, showPeriodicContext: false }))).toEqual([]);
+  });
+});
+
+describe("the copy that stands in the box", () => {
+  const settings = SettingsSchema.parse({});
+  /** Every site moved `cells` along the first vector, as a run's own places go. */
+  const gone = (cells: number) => Float64Array.from(scene().sites.flatMap(({ cartesian: [first, second, third] }: { cartesian: Vec3 }) => [first + 10 * cells, second, third]));
+
+  it("is named for places any number of cells away, a guest's atoms by one image", () => {
+    const here = imagesInBox(scene(), settings, gone(0)), far = imagesInBox(scene(), settings, gone(-7));
+    // The first two stand at the tolerance itself, where rounding says which face they are drawn by.
+    expect([2, 3, 4, 5].map((site) => far[site][0] - here[site][0])).toEqual([7, 7, 7, 7]);
+    const guest = imagesInBox(scene(), settings, gone(3.45));
+    expect(guest[4]).toEqual([-3, 0, 0]);
+    expect(guest[5]).toEqual(guest[4]);
+  });
+
+  it("is the run's own copy in a frame of a run whose cell changes, but for a body that travels", () => {
+    const frame = scene();
+    const points = frame.sites.map(({ fractional }: { fractional: Vec3 }) => fractional);
+    frame.periodicContext = { id: "run-1", index: 3, tracks: [0, 1, 2, 3, 4, 5], units: [], required: [], low: [], high: [],
+      fractionalLow: points, fractionalHigh: points, travels: [[4, 5]] };
+    const images = imagesInBox(frame, settings, gone(2));
+    expect(images[0]).toEqual([0, 0, 0]);
+    expect(images[4]).toEqual([-2, 0, 0]);
   });
 });
 

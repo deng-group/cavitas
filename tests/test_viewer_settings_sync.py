@@ -176,7 +176,9 @@ def test_every_setting_is_reachable_by_hand_somewhere_in_the_panel() -> None:
     draws no control for.
     """
     panels = "\n".join(
-        path.read_text(encoding="utf-8") for path in (WEB / "src" / "panels").rglob("*.tsx")
+        path.read_text(encoding="utf-8")
+        for pages in ("panels", "features")
+        for path in (WEB / "src" / pages).rglob("*.tsx")
     )
     # Named rather than reached through `settings.`, because a tab that reads
     # several at once destructures them and the name is all that is left.
@@ -185,7 +187,7 @@ def test_every_setting_is_reachable_by_hand_somewhere_in_the_panel() -> None:
     )
 
     assert not unreachable, (
-        f"no control anywhere in web/src/panels reads {unreachable}; "
+        f"no control anywhere in web/src/panels or web/src/features reads {unreachable}; "
         "give each one a control or take the setting out"
     )
 

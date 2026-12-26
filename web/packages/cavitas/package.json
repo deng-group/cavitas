@@ -1,0 +1,56 @@
+{
+  "name": "cavitas",
+  "version": "0.4.0",
+  "description": "A viewer for crystals, molecules, proteins and runs of up to millions of atoms, on WebGPU and WebGL",
+  "keywords": [
+    "crystal",
+    "molecule",
+    "protein",
+    "trajectory",
+    "materials-science",
+    "chemistry",
+    "viewer",
+    "webgpu",
+    "webgl"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://cavitas.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deng-group/cavitas.git",
+    "directory": "web/packages/cavitas"
+  },
+  "bugs": "https://github.com/deng-group/cavitas/issues",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/studio/index.d.ts",
+      "import": "./dist/studio/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    },
+    "./io": {
+      "types": "./dist/io/index.d.ts",
+      "import": "./dist/io/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "THIRD-PARTY.md"
+  ],
+  "sideEffects": false,
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

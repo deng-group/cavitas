@@ -23,7 +23,7 @@ function device() {
 }
 function volume(): SurfaceField {
   const data = new Uint8Array(8 * 8 * 8 * 4);
-  return { key: data, data, size: [8, 8, 8], volume: true, extrema: "scalar", version: 1, name: "test field" };
+  return { key: data, data, size: [8, 8, 8], volume: true, version: 1, name: "test field" };
 }
 
 describe("surface engine residency and output contract", () => {
@@ -63,25 +63,25 @@ describe("surface engine residency and output contract", () => {
   });
   it("holds float cell opacities once and refuses incompatible field layouts", () => {
     const { engine, count } = device(), data = new Float32Array([1, .4]);
-    const source: SurfaceField = {key:data,data,format:"r32float",size:[2,1,1],volume:true,extrema:"none",version:1,name:"opacity"};
+    const source: SurfaceField = {key:data,data,format:"r32float",size:[2,1,1],volume:true,version:1,name:"opacity"};
     const first=engine.field(source), before=count();
     expect(engine.field(source)).toBe(first);expect(count()).toEqual(before);
-    expect(engine.held()).toEqual({opacity:8,"surface bricks":0});
-    expect(()=>engine.field({...source,extrema:"scalar"})).toThrow("without extrema");
+    expect(engine.held()).toEqual({opacity:8});
+    expect(()=>engine.field({...source,format:"rgba8unorm"})).toThrow("require RGBA8 bytes");
     expect(()=>engine.field({...source,size:[3,1,1]})).toThrow("byte length");
   });
-  it("shares one borrowed field and its conservative bricks across consumers", () => {
+  it("shares one borrowed field across consumers", () => {
     const { engine, count } = device(), source = volume();
     const a = engine.field(source), before = count();
     expect(engine.field({ ...source, version: 200 })).toBe(a);
     expect(count()).toEqual(before);
-    expect(engine.held()).toEqual({ "test field": 2048, "surface bricks": 1 });
-    expect(engine.uploaded).toBe(2049);
+    expect(engine.held()).toEqual({ "test field": 2048 });
+    expect(engine.uploaded).toBe(2048);
   });
   it("updates a palette without reallocating it and retains volumes across pane resizes", () => {
     const { engine, count } = device(), source = volume();
     engine.field(source);
-    const palette = { ...source, key: {}, size: [2, 1, 1] as const, data: new Uint8Array(8), volume: false, extrema: "none" as const };
+    const palette = { ...source, key: {}, size: [2, 1, 1] as const, data: new Uint8Array(8), volume: false };
     const first = engine.field(palette), before = count();
     expect(engine.field({ ...palette, version: 2 })).toBe(first);
     expect(count()).toEqual({ ...before, writes: before.writes + 1 });
@@ -109,7 +109,7 @@ describe("surface engine residency and output contract", () => {
     const { engine, textures } = device(), source = volume(), layer = {};
     engine.field(source); engine.layer(layer, 16, 16, true);
     engine.retain(new Set([source.key]), new Set());
-    expect(textures.slice(2).every(t => t.destroyCount === 1)).toBe(true);
+    expect(textures.slice(1).every(t => t.destroyCount === 1)).toBe(true);
     engine.dispose(); engine.dispose();
     expect(textures.every(t => t.destroyCount === 1)).toBe(true);
     expect(engine.held()).toEqual({});

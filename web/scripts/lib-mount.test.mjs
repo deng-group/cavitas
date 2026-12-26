@@ -59,13 +59,13 @@ try {
   await page.goto(`http://127.0.0.1:${port}/`);
   await page.evaluate(() => window.ready);
   await page.waitForTimeout(250);
-  const drawn = () => page.evaluate(() => [...document.querySelectorAll('#one, #two')].map((host) => {
-    const canvas = host.shadowRoot.querySelector('canvas');
+  const drawn = () => page.evaluate(() => Promise.all([window.a, window.b].map(async (handle) => {
+    const canvas = await handle.automation().renderer().picture();
     const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     let varying = false;
     for (let i = 4; i < pixels.length; i += 4) if (pixels[i] !== pixels[0] || pixels[i + 1] !== pixels[1] || pixels[i + 2] !== pixels[2]) { varying = true; break; }
     return varying;
-  }));
+  })));
   if (!(await drawn()).every(Boolean)) throw new Error("Both viewers must draw a structure");
   const before = await page.evaluate(() => JSON.stringify(window.b.snapshot()));
   await page.evaluate(() => window.a.set({ settings: { fog: 3 } }));
@@ -79,7 +79,8 @@ try {
   await page.keyboard.press('p');
   await page.locator('#two').getByRole('button', { name: 'Close the panel (P)', exact: true }).waitFor();
   if (await page.locator('#one').getByRole('button', { name: 'Close the panel (P)', exact: true }).count()) throw new Error("Keyboard shortcut escaped focus");
-  await page.locator('#two').getByRole('button', { name: 'Scene', exact: true }).click();
+  await page.locator('#two').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#two').getByRole('button', { name: /^Preferences/ }).click();
   const info = page.locator('#two').getByRole('button', { name: 'What Share across viewers does', exact: true });
   await info.scrollIntoViewIfNeeded();
   await info.focus();

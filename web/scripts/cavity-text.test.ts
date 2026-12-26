@@ -4,7 +4,7 @@
  */
 
 import { check } from "./harness";
-import { planCavityText, type CavitySpot, type CavityTextSpec } from "../src/viewer/cavity-text";
+import { planCavityText, type CavitySpot, type CavityTextSpec } from "./cavity-parts";
 import { planLabels } from "../src/viewer/labels";
 import type { Vec3 } from "../src/types";
 import type { ArrowMark } from "../src/viewer/arrows";
@@ -69,7 +69,7 @@ function plan(spots: CavitySpot[], labels: string[], texts = labels, overrides: 
   check("where two texts would share a centre, the nearer cavity's is printed there", plain.texts.map((one) => one.label).sort().join() === "B1,B2", JSON.stringify(plain.texts));
   check("by default the one behind is left out, naming the one in front and leader=True", !plain.beside.length && plain.omitted.length === 1 && plain.omitted[0].label === "A1" && plain.omitted[0].reason.includes("B1") && plain.omitted[0].reason.includes("leader=True"), JSON.stringify(plain.omitted));
   const { texts, beside, omitted } = plan(inLine, ["A1", "B1", "B2"], ["LC", "SC", "SC"], { leader: true });
-  check("with leader, the one behind is handed to the label planner, not left out", texts.length === 2 && beside.length === 1 && beside[0].spec.cavity?.label === "A1" && !omitted.length, JSON.stringify(beside));
+  check("with leader, the one behind is handed to the label planner, not left out", texts.length === 2 && beside.length === 1 && beside[0].spec.mark?.label === "A1" && !omitted.length, JSON.stringify(beside));
   check("as a label on a leader to its own marker, in the look of text on atoms", beside[0].spec.leader && beside[0].marker.radius === 2.4 && beside[0].spec.color === "#111111", JSON.stringify(beside[0]));
 
   const markerOf = new Map(beside.map(({ spec, marker }) => [spec, marker]));
@@ -101,7 +101,7 @@ function plan(spots: CavitySpot[], labels: string[], texts = labels, overrides: 
     widthOf: (runs) => 0.6 * runs.reduce((sum, one) => sum + one.text.length, 0),
   });
   const { texts, beside, omitted } = onArrow(false);
-  check("a text whose centre an arrow covers is moved out without leader=True, the arrow kept", texts.map((one) => one.label).join() === "B2" && beside.length === 1 && beside[0].spec.cavity?.label === "B1" && !omitted.length, JSON.stringify(beside));
+  check("a text whose centre an arrow covers is moved out without leader=True, the arrow kept", texts.map((one) => one.label).join() === "B2" && beside.length === 1 && beside[0].spec.mark?.label === "B1" && !omitted.length, JSON.stringify(beside));
   const led = onArrow(true);
   check("and the same with leader=True", led.texts.length === 1 && led.beside.length === 1, JSON.stringify(led));
   const stacked = planCavityText({

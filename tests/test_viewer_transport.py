@@ -65,6 +65,9 @@ class FakeTransport:
     def bind_agent(self, handler):
         self.agent = handler
 
+    def bind_compute(self, handler):
+        self.computer = handler
+
     def bind_device(self, handler):
         self.device = handler
 

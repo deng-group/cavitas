@@ -123,7 +123,7 @@ export interface Detail {
 export interface RowSet {
   kind: "atoms" | "bonds";
   count: number;
-  /** Which brick each row is in. */
+  /** Which brick each row is in. This and the three below are made from the rows when first read (`RowColumns`). */
   brickOf: Uint32Array;
   /** How many of this set's rows each brick holds. */
   perBrick: Uint32Array;
@@ -141,6 +141,16 @@ export interface RowSet {
   bits: RowBits | null;
   /** How many of `meshes` draw this frame, which is what a row costs. */
   drawn: number;
+}
+
+/**
+ * What WebGL's plan and an exact depth read of a set's rows, made when one is first read: WebGPU chooses its rows on the
+ * card, and a scene it draws never makes them (20 bytes an atom, 4 a bond).
+ */
+export interface RowColumns {
+  brickOf(): Uint32Array;
+  /** The atoms' columns in brick order; absent for bonds. */
+  ordered?(): { site: Uint32Array; radius: Float32Array; alpha: Float32Array };
 }
 
 /** Where each of `bricks` bricks' rows begin in brick order, `brickOf` naming each row's brick, and where the last ends. */
@@ -162,7 +172,7 @@ export interface DetailContext {
   space: Object3D<Object3DEventMap>;
   tiles: Int32Array<ArrayBufferLike> | undefined;
   sites: number;
-  siteBrickOf: Int32Array<ArrayBuffer>;
+  siteBrickOf: Int32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>;
   siteBricks: number;
   slotBounds: Float32Array<ArrayBuffer>[];
   measured: number[];
@@ -180,7 +190,7 @@ export interface DetailContext {
   brickOf: (site: number, offset: readonly number[]) => number;
   sets: RowSet[];
   meshes: Pulled[];
-  setOf: (kind: RowSet["kind"], count: number, rowBrick: Uint32Array, drawnBy: readonly Pulled[], group: RowSet["group"]) => RowSet;
+  setOf: (kind: RowSet["kind"], count: number, columns: RowColumns, perBrick: ArrayLike<number>, drawnBy: readonly Pulled[], group: RowSet["group"]) => RowSet;
   sealed: boolean;
   seal: () => void;
   measureSlot: (slot: number) => void;

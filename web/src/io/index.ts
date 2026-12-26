@@ -1,6 +1,7 @@
 import { resourcePath } from "../library/source";
 import type { Source } from "../core/source-types";
 import type { SceneDocument } from "../types";
+import { blocksOf, pageOf, type ScenePieces } from "../core/pieces";
 import { loadReader, type NamedBytes, type Request } from "./reader";
 
 export type { NamedBytes };
@@ -56,6 +57,17 @@ export async function open(bytes: ArrayBuffer | Uint8Array, name: string, option
   }
   const { scene, frames, changing } = opened;
   if (frames === 1) end(`cavitas: ${name} is one structure and has no frames to read.`);
+  // Mounting fills the scene's own columns from the pages (`core/pieces.ts`): from then on a page is cut from its column, and is not kept beside it.
+  const rows = (scene as { pieces?: ScenePieces }).pieces?.rows ?? 1;
+  const columns = new Map(blocksOf(scene as unknown as Record<string, unknown>).map(({ block }) => [`scene/${block.piece}`, block]));
+  const columnOf = (path: string) => columns.get(path.slice(0, path.lastIndexOf("/")));
+  const letGo = () => { for (const path of pages.keys()) if (columnOf(path)?.values) pages.delete(path); };
+  const page = (path: string): ArrayBuffer | undefined => {
+    const column = columnOf(path);
+    if (column?.values) return pageOf(column, Number(path.slice(path.lastIndexOf("/") + 1)), rows);
+    setTimeout(letGo);
+    return pages.get(path)?.slice(0);
+  };
   return {
     scene,
     frames,
@@ -64,7 +76,7 @@ export async function open(bytes: ArrayBuffer | Uint8Array, name: string, option
         signal.throwIfAborted();
         if (key.kind === "polyhedra") throw new Error("a file opened in the browser has none: they are built by cavitas in Python and by the app");
         const path = resourcePath(key);
-        const found = pages.get(path)?.slice(0) ?? await ask({ ask: "resource", path }, signal);
+        const found = page(path) ?? await ask({ ask: "resource", path }, signal);
         signal.throwIfAborted();
         return found;
       },

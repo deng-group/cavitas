@@ -1,5 +1,6 @@
 /** What `open` of cavitas/io does around the reader: its worker's life, the order of requests, cancelling and closing. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadDocumentPieces } from "../src/core/pieces";
 import { open } from "../src/io";
 import type { Request } from "../src/io/reader";
 
@@ -51,6 +52,30 @@ describe("a file opened in the browser", () => {
     const structure = await open(file, "a.cif");
     expect(workers[0].ended).toBe(true);
     for (let time = 0; time < 2; time += 1) expect(await read(structure.source.read({ kind: "scene-page", id: "0/0" }, signal()))).toBe("page");
+  });
+
+  it("lets a structure's pages go once the scene holds their columns, and cuts a page asked for again from its column", async () => {
+    const ROWS = 8, wide = Float32Array.from({ length: 3 * (ROWS + 5) }, (_, at) => at / 7), narrow = Uint8Array.from({ length: ROWS + 5 }, (_, at) => at % 251);
+    const planed = (values: Float32Array) => {
+      const bytes = new Uint8Array(values.slice().buffer), out = new Uint8Array(bytes.length);
+      for (let at = 0; at < bytes.length; at += 1) out[(at % 4) * values.length + Math.floor(at / 4)] = bytes[at];
+      return out.buffer;
+    };
+    const pages: Record<string, ArrayBuffer> = { "scene/0/0": planed(wide.subarray(0, 3 * ROWS)), "scene/0/1": planed(wide.subarray(3 * ROWS)),
+      "scene/1/0": narrow.slice(0, ROWS).buffer, "scene/1/1": narrow.slice(ROWS).buffer };
+    const paged = { version: 10, sites: { count: ROWS + 5, cartesian: { dtype: "f32", shape: [ROWS + 5, 3], piece: 0, planes: true }, symbolOf: { dtype: "u8", shape: [ROWS + 5], piece: 1 } },
+      pieces: { token: "t", urls: [], rows: ROWS, pages: 4, bytes: 0 } };
+    answers = (request) => request.ask === "open" ? text({ frames: 1, changing: false, pages: Object.keys(pages), scene: paged }) : pages[(request as { path: string }).path].slice(0);
+    const { scene, source } = await open(file, "a.cif");
+    const ask = (id: string) => source.read({ kind: "scene-page", id }, signal());
+    await loadDocumentPieces(scene as never, source);
+    await new Promise((done) => setTimeout(done, 5));
+    const columns = (scene as unknown as typeof paged).sites as unknown as Record<"cartesian" | "symbolOf", { values: ArrayLike<number> }>;
+    expect(columns.cartesian.values).toEqual(wide);
+    for (const path of Object.keys(pages)) expect(new Uint8Array(await ask(path.slice(6)))).toEqual(new Uint8Array(pages[path]));
+    // Cut from the column, not kept: what the column says now is what a page holds.
+    (columns.symbolOf.values as Uint8Array)[3] = 200;
+    expect(new Uint8Array(await ask("1/0"))[3]).toBe(200);
   });
 
   it("gives a run whose cell changes a scene a frame, as read unless damped", async () => {

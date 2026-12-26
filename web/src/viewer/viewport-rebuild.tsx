@@ -209,7 +209,7 @@ export function useViewportRebuild(ctx: ViewportContext) {
     const textures = texturesFor(drawsPoints && !playsPoints ? 1 : sitesOf(ctx.document).length, viewer.sendSlice,
       streamed?.offThread ? { tileOf: streamed.tileOf, groupSites: streamed.groupSites, tiles: streamed.tiles,
         keepPacked: playsPoints } : undefined,
-      initial ? { data: initial, boxes: openingPrepared!.data.geometry.referenceBounds } : undefined);
+      initial ? { data: initial, boxes: openingPrepared!.data.geometry.referenceBounds } : !drawsPoints && !streamed && ctx.positions.column ? { column: ctx.positions.column } : undefined);
     textures.onSwap((from, to) => rebindUnder(viewer.subject, from, to));
     ctx.texturesRef.current = textures;
 

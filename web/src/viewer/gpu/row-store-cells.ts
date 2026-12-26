@@ -18,7 +18,7 @@ export interface SiteCells {
   sites: number;
   cells: number;
   /** Site to cell; `cells` for a site whose place was not known, which no cell holds. */
-  cellOf: Uint32Array;
+  cellOf: Uint32Array | Uint16Array;
   /** The known places' box at the frame the cells were made from: lowest corner then highest (empty: Infinity, -Infinity). */
   box?: Float64Array;
 }
@@ -129,7 +129,7 @@ export function siteCellsOf(sites: number, siteXyz: SiteXyz): SiteCells {
     held = at + 1;
   }
   for (let at = held; at < sites; at += 1) cellOf[order[at]] = cells;
-  return { sites, cells, cellOf, box };
+  return { sites, cells, cellOf: cells < 0x10000 ? Uint16Array.from(cellOf) : cellOf, box };
 }
 
 /** The cell of a site index given as a float (a row's site word); `cells` where it is outside the sites. */

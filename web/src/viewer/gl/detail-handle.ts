@@ -1,11 +1,20 @@
 
 
 import { DetailGroup, Detail, startsOf, DetailContext } from "./detail-context";
-import { preparationOf } from "./prepared-rows";
+import { preparationOf, type PreparedRows } from "./prepared-rows";
 import { detailSeen } from "./detail-seen";
 export function detailHandle(ctx: DetailContext) {
 
   const looking = detailSeen(ctx);
+  /** Rows whose columns came prepared, taken as they are. */
+  const adopt = (kind: "atoms" | "bonds", count: number, held: NonNullable<PreparedRows["detail"]>, drawnBy: Parameters<DetailGroup["atoms"]>[1], group: { opacity: number; hides: boolean }): void => {
+    const { site, radius, alpha } = held;
+    const set = ctx.setOf(kind, count, { brickOf: () => held.brickOf, ...(site ? { ordered: () => ({ site, radius: radius!, alpha: alpha! }) } : {}) }, held.perBrick, drawnBy, group);
+    set.start = held.start;
+  };
+  /** `counts`, 0 where a brick holds none of the rows counted. */
+  const dense = (counts: readonly number[]): Uint32Array => Uint32Array.from({ length: counts.length }, (_, brick) => counts[brick] ?? 0);
+
   const handle: Detail = {
     onPlan: null,
     meshes: ctx.meshes,
@@ -15,42 +24,43 @@ export function detailHandle(ctx: DetailContext) {
       return {
         atoms(rows, drawnBy) {
           const prepared = preparationOf(rows);
-          if (prepared.detail) {
-            Object.assign(ctx.setOf("atoms", rows.length, prepared.detail.brickOf, drawnBy, group), prepared.detail);
-            return;
-          }
-          const rowBrick = new Uint32Array(rows.length);
-          rows.forEach((row, at) => {
+          if (prepared.detail) return adopt("atoms", rows.length, prepared.detail, drawnBy, group);
+          const counts: number[] = [];
+          rows.forEach((row) => {
             const brick = ctx.brickOf(row.site, row.offset);
-            rowBrick[at] = brick;
+            counts[brick] = (counts[brick] ?? 0) + 1;
             ctx.brickAtoms[brick] += 1;
             ctx.brickReach[brick] = Math.max(ctx.brickReach[brick], row.radius + 1);
           });
-          const set = ctx.setOf("atoms", rows.length, rowBrick, drawnBy, group);
-          // Written straight into brick order, so the counting walks memory in order. A brick made
-          // after this set holds none of its rows, so the order is the one sealing finds.
-          const site = (set.site = new Uint32Array(rows.length));
-          const radius = (set.radius = new Float32Array(rows.length));
-          const alpha = (set.alpha = new Float32Array(rows.length));
-          const next = startsOf(rowBrick, ctx.brickSite.length);
-          rows.forEach((row, at) => {
-            const to = next[rowBrick[at]]++;
-            site[to] = row.site;
-            radius[to] = row.radius;
-            alpha[to] = row.alpha;
-          });
-          prepared.detail = set;
+          const brickOf = () => {
+            const rowBrick = new Uint32Array(rows.length);
+            rows.forEach((row, at) => { rowBrick[at] = ctx.brickOf(row.site, row.offset); });
+            return rowBrick;
+          };
+          prepared.detail = ctx.setOf("atoms", rows.length, { brickOf, ordered() {
+            // Written straight into brick order, so the counting walks memory in order. A brick made
+            // after this set holds none of its rows, so the order is the one sealing finds.
+            const rowBrick = brickOf();
+            const site = new Uint32Array(rows.length);
+            const radius = new Float32Array(rows.length);
+            const alpha = new Float32Array(rows.length);
+            const next = startsOf(rowBrick, ctx.brickSite.length);
+            rows.forEach((row, at) => {
+              const to = next[rowBrick[at]]++;
+              site[to] = row.site;
+              radius[to] = row.radius;
+              alpha[to] = row.alpha;
+            });
+            return { site, radius, alpha };
+          } }, dense(counts), drawnBy, group);
         },
         bonds(rows, drawnBy) {
           const prepared = preparationOf(rows);
-          if (prepared.detail) {
-            Object.assign(ctx.setOf("bonds", rows.length, prepared.detail.brickOf, drawnBy, group), prepared.detail);
-            return;
-          }
-          const rowBrick = new Uint32Array(rows.length);
-          rows.forEach((row, at) => {
+          if (prepared.detail) return adopt("bonds", rows.length, prepared.detail, drawnBy, group);
+          const counts: number[] = [];
+          rows.forEach((row) => {
             const brick = ctx.brickOf(row.start, row.offset);
-            rowBrick[at] = brick;
+            counts[brick] = (counts[brick] ?? 0) + 1;
             const start = 3 * row.start;
             const end = 3 * row.end;
             const lx = ctx.reference[end] + row.endOffset[0] - ctx.reference[start] - row.offset[0];
@@ -61,7 +71,11 @@ export function detailHandle(ctx: DetailContext) {
             // in the next one; a frame may stretch it, so a margin.
             ctx.brickReach[brick] = Math.max(ctx.brickReach[brick], length * 1.25 + row.radius + Math.abs(row.lateral ?? 0) + 1);
           });
-          prepared.detail = ctx.setOf("bonds", rows.length, rowBrick, drawnBy, group);
+          prepared.detail = ctx.setOf("bonds", rows.length, { brickOf() {
+            const rowBrick = new Uint32Array(rows.length);
+            rows.forEach((row, at) => { rowBrick[at] = ctx.brickOf(row.start, row.offset); });
+            return rowBrick;
+          } }, dense(counts), drawnBy, group);
         },
         opacity(alpha) {
           group.opacity = alpha;
@@ -75,7 +89,7 @@ export function detailHandle(ctx: DetailContext) {
     depthRange: ctx.depthRange,
     boxRange: ctx.boxRange,
     get atoms() {
-      return ctx.sets.reduce((sum, set) => sum + (set.site ? set.count : 0), 0);
+      return ctx.sets.reduce((sum, set) => sum + (set.kind === "atoms" ? set.count : 0), 0);
     },
     values(reach) {
       ctx.widened = reach?.largest ?? 1;

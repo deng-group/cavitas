@@ -1,6 +1,7 @@
 import { htmlBoot } from "../../state/html-boot";
 import { type DataTexture, type Material, type Object3D, type Texture } from "three";
-import { changed, floatViews, frameOf, markPacked, pendingSite, type Packed, type Packing } from "./packed-textures";
+import { changed, columnOf, floatsOf, floatViews, frameOf, markColumn, markPacked, pendingSite, type Packed, type Packing } from "./packed-textures";
+import type { Floats } from "../../types";
 import { texture, grow, write, shapeOf, type Presence } from "./position-texture";
 export { shapeOf } from "./position-texture";
 export type { Presence } from "./position-texture";
@@ -186,6 +187,10 @@ export interface Positions {
   flank(slot: "before" | "after", coordinates: ArrayLike<number>, offset?: number, present?: Presence, boxes?: Float32Array): void;
   /** Write a solved pose into the texture sampled when `phase` is zero. */
   solve(coordinates: ArrayLike<number>, present?: Presence, boxes?: Float32Array): void;
+  /** Take `column`, three floats a site that nobody writes again, as the `from` texture's frame, read where it is (`markColumn`). */
+  stand(column: Floats, boxes?: Float32Array): void;
+  /** The column texture `slot` stands from, or null where it has floats or a packed frame of its own. */
+  columnOf(slot: number): Floats | null;
   /** Record the tween's phase: `from` and `to` mixed, nothing else. */
   mixAt(phase: number): void;
   /** Record a curve's four weights. */
@@ -211,9 +216,10 @@ export function rebindUnder(root: Object3D, from: Texture, to: Texture): void {
  * card, and `packing`, for a run composed off the page's thread, lets a staged frame go packed.
  */
 export function positionsFor(sites: number, send?: RowSender, packing?: Packing,
-  initial?: { data: Float32Array; boxes?: Float32Array }): Positions {
+  initial?: { data: Float32Array; boxes?: Float32Array } | { column: Floats }): Positions {
   const positions = positionsOver([texture(1), texture(initial || packing?.keepPacked ? 1 : sites), texture(1), texture(1)], sites, send, packing);
-  if (initial) positions.adopt(1, initial.data, initial.boxes);
+  if (initial && "column" in initial) positions.stand(initial.column);
+  else if (initial) positions.adopt(1, initial.data, initial.boxes);
   return positions;
 }
 
@@ -222,6 +228,9 @@ export function positionsFor(sites: number, send?: RowSender, packing?: Packing,
  * after: a split's page writes its copy of a notebook pane's textures this
  * way, the pane having made them.
  */
+/** Floats of the array a texture has while its frame is held some other way (packed, or a scene's own column). */
+const EMPTY = 4;
+
 /** The last stage token given (`Positions.stage`): each staged frame's own, read by WebGPU's staged upload. */
 let stageSerial = 0;
 
@@ -270,7 +279,7 @@ export function positionsOver(
       texture.dispose();
     }
     changed(texture);
-    return full && before.length ? before : null;
+    return full && before.length > EMPTY ? before : null;
   };
   /**
    * `texture` at the frame's full size, holding a packed frame: no float mirror is made for it here. Its floats are
@@ -388,9 +397,12 @@ export function positionsOver(
       // The buffer the leaving texture held goes back to the composer: whatever is staged next replaces it.
       const letGo = leaving.image.width === width && leaving.image.height === rows ? (leaving.image.data as Float32Array) : null;
       if (letGo?.length) leaving.image.data = new Float32Array(0);
-      return letGo?.length ? letGo : null;
+      return letGo && letGo.length > EMPTY ? letGo : null;
     },
-    frameOf: (slot) => frameOf(slots[slot]) ?? (slots[slot].image.data as Float32Array),
+    frameOf(slot) {
+      if (columnOf(slots[slot])) floatsOf(slots[slot]);
+      return frameOf(slots[slot]) ?? (slots[slot].image.data as Float32Array);
+    },
     onSwap(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -398,6 +410,7 @@ export function positionsOver(
     // Each index decodes only that slot, and follows texture swaps without retaining replaced arrays.
     data: dataViews as Positions["data"],
     writable: (slot) => {
+      if (columnOf(slots[slot])) floatsOf(slots[slot]);
       unpacked(slots[slot]);
       present[slot] = true;
       return grow(slots[slot], sites);
@@ -421,6 +434,19 @@ export function positionsOver(
       // none of those bytes could affect a pixel.
       put(1, coordinates, 0, present, boxes);
     },
+    stand(column, known) {
+      const standing = slots[1];
+      unpacked(standing);
+      if (standing.image.width !== width || standing.image.height !== rows) standing.dispose();
+      standing.image = { data: new Float32Array(EMPTY), width, height: rows };
+      markColumn(standing, column);
+      standing.needsUpdate = true;
+      changed(standing);
+      present[1] = false;
+      boxes[1] = known ?? null;
+      written[1] += 1;
+    },
+    columnOf: (slot) => columnOf(slots[slot]),
     mixAt(phase) {
       weights[0] = 0;
       weights[1] = 1 - phase;

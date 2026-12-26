@@ -19,7 +19,7 @@ interface Fetched {
 }
 
 /** Every block of `document` that names a piece, with the collection it is in. */
-function blocksOf(document: Record<string, unknown>): { block: Block; collection: string }[] {
+export function blocksOf(document: Record<string, unknown>): { block: Block; collection: string }[] {
   const found: { block: Block; collection: string }[] = [];
   const visit = (value: unknown, collection: string, depth: number): void => {
     if (typeof value !== "object" || value === null || ArrayBuffer.isView(value) || depth > 3) return;
@@ -76,6 +76,17 @@ export async function fetchDocumentPieces(document: Record<string, unknown> & { 
     delete block.chunks;
   }
   delete (document as { pieces?: unknown }).pieces;
+}
+
+/** Page `page` of a column `block` holds, as it was sent: `rows` rows a page, in byte planes where the column says so. */
+export function pageOf(block: Block, page: number, rows: number): ArrayBuffer {
+  const values = block.values!, perRow = values.length / Math.max(block.shape[0], 1), width = values.BYTES_PER_ELEMENT;
+  const part = values.slice(page * rows * perRow, (page + 1) * rows * perRow);
+  const bytes = new Uint8Array(part.buffer, part.byteOffset, part.byteLength);
+  if (!block.planes || width === 1) return bytes.buffer as ArrayBuffer;
+  const planes = new Uint8Array(bytes.length);
+  for (let plane = 0, to = 0; plane < width; plane += 1) for (let from = plane; from < bytes.length; from += width) planes[to++] = bytes[from];
+  return planes.buffer;
 }
 
 /** One page's `count` values written at `at`, out of byte planes where it was sent in them. */

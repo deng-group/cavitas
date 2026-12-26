@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **A large structure takes less of the page's memory**: a scene's coordinates, atoms and bonds are held once, a file opened by `cavitas/io` lets its bytes go once it is mounted, and what only WebGL draws from is made when WebGL draws. The picture is the same.
+- **The npm package's scripts are smaller**, without comments and spare whitespace.
+
 ## 0.4.2 (2026-12-27)
 
 - **A viewer takes much less memory**: while WebGPU draws, no WebGL context is held beside it; shaders are made when a scene needs them; and a view at rest gives back everything but its picture. A split still holds its page's one WebGL context.

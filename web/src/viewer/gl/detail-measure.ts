@@ -29,13 +29,15 @@ export function detailMeasure(ctx: DetailContext) {
       bounds[brick * 6] = bounds[brick * 6 + 1] = bounds[brick * 6 + 2] = Infinity;
       bounds[brick * 6 + 3] = bounds[brick * 6 + 4] = bounds[brick * 6 + 5] = -Infinity;
     }
-    const data = ctx.positions.data[slot];
+    const column = ctx.positions.columnOf(slot), stride = column ? 3 : 4;
+    const data = column ?? ctx.positions.data[slot];
     recordWork("measureWalks", 1);
     for (let site = 0; site < ctx.sites; site += 1) {
       const at = ctx.siteBrickOf[site] * 6;
-      const x = data[site * 4];
-      const y = data[site * 4 + 1];
-      const z = data[site * 4 + 2];
+      // As the card holds them: a column written exact is rounded there.
+      const x = Math.fround(data[site * stride]);
+      const y = Math.fround(data[site * stride + 1]);
+      const z = Math.fround(data[site * stride + 2]);
       if (x < bounds[at]) bounds[at] = x;
       if (y < bounds[at + 1]) bounds[at + 1] = y;
       if (z < bounds[at + 2]) bounds[at + 2] = z;
@@ -135,10 +137,11 @@ export function detailMeasure(ctx: DetailContext) {
       const offset = ctx.offsets[ctx.brickOffset[brick]];
       const shift = dx * offset[0] + dy * offset[1] + dz * offset[2];
       for (const set of ctx.sets) {
-        if (!set.site) continue;
+        if (set.kind !== "atoms") continue;
         sitesRead += set.start[brick + 1] - set.start[brick];
-        for (let at = set.start[brick]; at < set.start[brick + 1]; at += 1) {
-          ctx.positions.siteAt(set.site[at], place);
+        const { site, start } = set;
+        for (let at = start[brick]; at < start[brick + 1]; at += 1) {
+          ctx.positions.siteAt(site![at], place);
           const depth = dx * place[0] + dy * place[1] + dz * place[2] + shift;
           if (depth > front) front = depth;
           if (depth < back) back = depth;

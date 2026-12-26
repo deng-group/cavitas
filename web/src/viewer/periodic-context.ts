@@ -9,7 +9,9 @@ import { sitesOf, forEachSite } from "../document/sites";
 import { bondsOf } from "../document/bonds";
 import { envelopeOf } from "../document/context";
 import { timeOpening } from "../lib/open-timing";
-import { appendStick, compactSticks } from "./compact-sticks";
+import { compactEntries } from "./compact-entries";
+import { appendBond, compactSticks, settleSticks } from "./compact-sticks";
+import { FADE_MOST_ATOMS } from "./fade";
 import { holdGroupOwners } from "./group-owner";
 
 /**
@@ -332,6 +334,7 @@ export function contextGroups(document: SceneDocument, settings: Settings, cells
 /** Atoms in their draw groups, with every bond drawn between two of them. */
 export function groupedEntries(document: SceneDocument, entries: readonly Entry[], compact = false, unique = false): DrawnGroup[] {
   const guest = new Set(document.guestIndices);
+  const bonds = bondsOf(document);
   const partNames = (document.parts ?? []).map(p => p.name);
   const partOf = new Int32Array(sitesOf(document).length).fill(-1);
   (document.parts ?? []).forEach((p, index) => { for (const site of p.sites) partOf[site] = index; });
@@ -356,7 +359,7 @@ export function groupedEntries(document: SceneDocument, entries: readonly Entry[
     if (!group) {
       const part = partIndex >= 0 ? partNames[partIndex] : undefined;
       const name = `${context ? "context" : central ? "central" : "image"} ${isGuest ? "guest" : "framework"}${part ? ` ${part}` : ""}${bare ? " untraced" : ""}`;
-      group = { key: name, central, context, guest: isGuest, part, entries: [], sticks: compact ? compactSticks() : [], ...(bare ? { untraced: true } : {}) };
+      group = { key: name, central, context, guest: isGuest, part, entries: [], sticks: compact ? compactSticks(bonds) : [], ...(bare ? { untraced: true } : {}) };
       byCode.set(code, group);
       order.push(group);
     }
@@ -368,7 +371,6 @@ export function groupedEntries(document: SceneDocument, entries: readonly Entry[
   // A bond between two drawn atoms is drawn whether or not atoms are added to
   // complete others: adding atoms and drawing the bonds already there are two
   // decisions, and only the first is `completeBondsAcrossFaces`.
-  const bonds = bondsOf(document);
   const named = partBonds(document);
   const outgoing = outgoingBonds(document);
   const far: number[] = [0, 0, 0];
@@ -393,10 +395,15 @@ export function groupedEntries(document: SceneDocument, entries: readonly Entry[
       const owner = flipped ? b : a, other = flipped ? a : b;
       const endEntry = from !== to ? entries[other] : undefined;
       if (endEntry) owners.set(endEntry, order[groupAt[other]]);
-      appendStick(order[groupAt[owner]].sticks, indexAt[owner], indexAt[other], bonds.strain(bond), bonds.order(bond), endEntry);
+      appendBond(order[groupAt[owner]].sticks, indexAt[owner], indexAt[other], bonds, bond, endEntry);
     }
   }
   holdGroupOwners(order, owners);
+  if (compact) for (const group of order) {
+    settleSticks(group.sticks);
+    // A scene whose atoms may fade is told apart by its atoms' own records (`fade.ts`), and one that small holds few.
+    if (entries.length > FADE_MOST_ATOMS) group.entries = compactEntries(group.entries);
+  }
   return order;
 }
 

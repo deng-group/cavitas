@@ -1,5 +1,6 @@
 import type { Rows } from "../rows";
 import type { RowSet } from "./detail-context";
+import type { RadiusOrder } from "./radius-order";
 
 export interface PreparedRows {
   length: number;
@@ -8,7 +9,8 @@ export interface PreparedRows {
   widest?: number;
   /** The area of the squares these rows are drawn in, Å² (`footprintOf`, gl/instances.ts). */
   footprint?: number;
-  coverage?: { radii: Float64Array; upTo: Uint32Array; list: Float32Array };
+  /** The rows by radius; `list` only where the rows came prepared, which have no walk to list them by (`coverageRows`, gl/instances.ts). */
+  coverage?: RadiusOrder & { list?: Float32Array };
   detail?: Pick<RowSet, "brickOf" | "start" | "perBrick" | "site" | "radius" | "alpha">;
 }
 const prepared = new WeakMap<object, PreparedRows>();

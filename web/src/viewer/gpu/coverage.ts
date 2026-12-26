@@ -10,6 +10,7 @@
  */
 import { coverageListOf } from "../gl/instances";
 import type { DataTexture } from "three";
+import { inverseOf } from "./row-store-encode";
 import { BASE, positionsAt } from "./shader-common";
 import { LIGHTING } from "./shader-draw";
 
@@ -55,25 +56,28 @@ const PI = 3.14159265359;
 }
 `;
 
-const lists = new WeakMap<Float32Array, GPUBuffer>();
-/** Lists renumbered to a row store's order, by that order's inverse (`gpu/row-store.ts`). */
-const renumbered = new WeakMap<Uint32Array, WeakMap<Float32Array, GPUBuffer>>();
+/** The buffers made, by what they list (`coverageListOf`) and the row store's order they were renumbered to, if any. */
+const lists = new WeakMap<object, WeakMap<object, GPUBuffer>>();
+const AS_THEY_ARE = {};
 
 /**
- * The coverage mesh's list of rows on the card, as u32 indices, made once a list; with `inverse` (each original row's
- * place in the row store's order) each index renumbered to it, the list's own order kept.
+ * The coverage mesh's list of rows on the card, as u32 indices, made once a list; with `stored`, the row store's order of
+ * the rows (`gpu/row-store.ts`), each index renumbered to its row's place there, the list's own order kept.
  */
-export function coverListBuffer(device: GPUDevice, rows: DataTexture, inverse: Uint32Array | null = null): GPUBuffer | null {
-  const list = coverageListOf(rows);
-  if (!list) return null;
-  const cache = inverse ? (renumbered.get(inverse) ?? renumbered.set(inverse, new WeakMap()).get(inverse)!) : lists;
-  let buffer = cache.get(list);
+export function coverListBuffer(device: GPUDevice, rows: DataTexture, stored: Uint32Array | null = null): GPUBuffer | null {
+  const covering = coverageListOf(rows);
+  if (!covering) return null;
+  const key = stored ?? AS_THEY_ARE;
+  let made = lists.get(covering.order);
+  if (!made) lists.set(covering.order, (made = new WeakMap()));
+  let buffer = made.get(key);
   if (!buffer) {
+    const list = covering.list(), places = stored && inverseOf(stored);
     const indices = new Uint32Array(Math.max(4, list.length));
-    for (let at = 0; at < list.length; at += 1) indices[at] = inverse ? inverse[Math.round(list[at])] : Math.round(list[at]);
+    for (let at = 0; at < list.length; at += 1) indices[at] = places ? places[list[at]] : list[at];
     buffer = device.createBuffer({ label: "coverage list", size: indices.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(buffer, 0, indices);
-    cache.set(list, buffer);
+    made.set(key, buffer);
   }
   return buffer;
 }

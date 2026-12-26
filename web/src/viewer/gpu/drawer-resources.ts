@@ -2,7 +2,7 @@
 import { copiesOf } from "./copy-rows";
 import { decoderFor, unpackerFor } from "./unpack";
 import { isStaging, stagedUploads, takeStaged } from "./stage-upload";
-import type { Packed } from "../gl/packed-textures";
+import { columnOf, columnTexels, type Packed } from "../gl/packed-textures";
 import type { BufferGeometry, ShaderMaterial, Texture } from "three";
 
 import { BLOCK, FRAME_BYTES, GROUP_BYTES, GROUP_SIZE, VERTEX_FLOATS } from "./shaders";
@@ -88,7 +88,8 @@ export function drawerResources(ctx: DrawerContext) {
     const data = image.data;
     // A packed frame's texture may hold no floats on the page (`gl/positions.ts` `shaped`): its card copy is sized by
     // the texture, four floats a texel, and decoded there.
-    const bytes = texture.userData.packed ? image.width * image.height * 16 : data.byteLength;
+    const column = columnOf(texture);
+    const bytes = texture.userData.packed || column ? image.width * image.height * 16 : data.byteLength;
     let held = mirrored.get(texture);
     // Rows changed under a compact buffer are laid out again from nothing.
     if (held?.copies && data.length && (held.version !== texture.version || held.written !== writtenOf(texture))) {
@@ -123,6 +124,15 @@ export function drawerResources(ctx: DrawerContext) {
       // A frame packed at eight bytes a site is sent so and decoded on the card (`gpu/unpack.ts`).
       const packed = texture.userData.packed as Packed | undefined;
       if (packed) uploaded += unpack(packed, held.buffer, bytes / 16, data);
+      else if (column) {
+        // Read from the scene's own column a page at a time: the page holds no texels of it (`gl/packed-textures.ts`).
+        const page = new Float32Array(Math.min(bytes, ROWS_PAGE_BYTES) / 4);
+        for (let start = 0; start < bytes; start += page.byteLength) {
+          columnTexels(column, start / 16, page);
+          ctx.device.queue.writeBuffer(held.buffer, start, page, 0, Math.min(page.length, (bytes - start) / 4));
+        }
+        uploaded += bytes;
+      }
       else if (data.byteLength > ROWS_PAGE_BYTES) {
         // Large rows or float positions sent in pages, as `points/build.ts` sends a card: one whole write leaves the
         // browser's staging at the write's size in the renderer for the life of the page. What the frame carries itself

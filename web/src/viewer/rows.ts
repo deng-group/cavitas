@@ -5,6 +5,7 @@ import { drawStyleFor, partColor } from "../lib/draw-style";
 import { sitesOf } from "../document/sites";
 import { bondsOf } from "../document/bonds";
 import { atomRadius, type DrawnGroup, type Entry, type Stick } from "./drawn";
+import { entryReader, walkEntries } from "./compact-entries";
 import { walkSticks } from "./compact-sticks";
 
 /**
@@ -349,7 +350,7 @@ export function atomRows(
   return {
     get length() { return group.entries.length; },
     forEach(take) {
-      group.entries.forEach((entry, at) => {
+      walkEntries(group.entries, (entry, at) => {
         row.site = entry.site;
         row.offset = entry.offset;
         row.radius = radiusOf(sites.symbol(entry.site));
@@ -445,10 +446,13 @@ export function bondRows(
     start: 0, end: 0, offset: [0, 0, 0], endOffset: [0, 0, 0], radius, startColor: 0, endColor: 0, alpha: 1,
     veil: 0, startCover: 0, endCover: 0, lateral: 0,
   };
+  // A travelling group's atoms are listed anew as the run plays, so what reads them is made with the list.
+  let read = { entries: group.entries, first: entryReader(group.entries), second: entryReader(group.entries) };
   /** One stick as one row, which is the whole of a single bond and what a multiple one's lanes are cut from. */
   const stickRow = (stick: Stick): BondRow => {
-    const first = group.entries[stick.first];
-    const second = stick.endEntry ?? group.entries[stick.second];
+    if (read.entries !== group.entries) read = { entries: group.entries, first: entryReader(group.entries), second: entryReader(group.entries) };
+    const first = read.first(stick.first);
+    const second = stick.endEntry ?? read.second(stick.second);
     const stretched = stick.strain > settings.stretchedBondThreshold;
     row.start = first.site;
     row.end = second.site;

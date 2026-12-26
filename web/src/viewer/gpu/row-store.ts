@@ -75,7 +75,7 @@ function siteXyzOf(texture: Texture): SiteXyz {
 }
 
 /** One rows texture's encoding: what it was made from, the order a later encoding may keep, its buffer (null: not held). */
-interface Entry { version: number; written: number; count: number; kind: Item["kind"]; encoded: EncodedRows | null; buffer: GPUBuffer | null; inverse?: Uint32Array }
+interface Entry { version: number; written: number; count: number; kind: Item["kind"]; encoded: EncodedRows | null; buffer: GPUBuffer | null }
 
 export interface RowStore {
   /**
@@ -96,8 +96,8 @@ export interface RowStore {
   forget(texture: Texture): void;
   /** The store's buffer for `item`, or null where it does not hold its rows. */
   bufferOf(item: Item): GPUBuffer | null;
-  /** Each original row's place in the store's order, for a reader that names rows (the coverage list); null where not held. */
-  inverseOf(item: Item): Uint32Array | null;
+  /** The store's order, each stored row's original row, the same array while the order stands, for a reader that names rows (`inverseOf`); null where not held. */
+  orderOf(item: Item): Uint32Array | null;
   /** The cells the store sorted `item`'s rows by, or null. */
   cellsOf(item: Item): SiteCells | null;
   /** The box of `item`'s sites when its cells were made and its rows' largest radius (the header's), or null where not held. */
@@ -153,7 +153,7 @@ export function rowStoreFor(device: GPUDevice, sent: (bytes: number) => void): R
     last.unshift({ kind: item.kind, count: encoded.count, styles: encoded.styles, places: encoded.places, bytes: encoded.words.byteLength });
     last.length = Math.min(last.length, 4);
     // The order and sites stay on the page for the next encoding; the words live on the card alone.
-    entry.encoded = { ...encoded, words: new Uint32Array(0) };
+    entry.encoded = { ...encoded, words: new Uint32Array(0), sites: { inOrder: encoded.sites.inOrder, rest: encoded.sites.rest.slice() } };
     return entry;
   };
 
@@ -230,16 +230,7 @@ export function rowStoreFor(device: GPUDevice, sent: (bytes: number) => void): R
       const box = encoded?.cells?.box;
       return encoded && box && box[0] <= box[3] && encoded.radius !== undefined ? { box, radius: encoded.radius } : null;
     },
-    inverseOf(item) {
-      const entry = item.rows ? entries.get(item.rows) : undefined;
-      if (!entry?.encoded) return null;
-      if (!entry.inverse) {
-        const { order } = entry.encoded;
-        entry.inverse = new Uint32Array(order.length);
-        for (let at = 0; at < order.length; at += 1) entry.inverse[order[at]] = at;
-      }
-      return entry.inverse;
-    },
+    orderOf: (item) => (item.rows ? entries.get(item.rows)?.encoded?.order ?? null : null),
     last,
     held: () => [...entries.values()].reduce((sum, entry) => sum + (entry.buffer?.size ?? 0), 0),
     dispose() {

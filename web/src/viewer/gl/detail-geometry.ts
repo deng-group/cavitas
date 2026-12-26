@@ -2,8 +2,9 @@
 
 import { listOf, type Pulled } from "./instances";
 import { rowBitsFor } from "./row-bits";
+import { once } from "../../lib/once";
 
-import { BRICK, RowSet, startsOf, DetailContext } from "./detail-context";
+import { BRICK, RowColumns, RowSet, DetailContext } from "./detail-context";
 /**
  * Give `set` its list of drawn rows and its row bits, made the first time a plan writes a list (`gl/detail-plan.ts`):
  * only WebGL draws from them, and a scene WebGPU draws never makes them (a list a row and a bit index, about 4 bytes a
@@ -20,7 +21,7 @@ export function detailGeometry(ctx: DetailContext) {
 
   const sites = ctx.reference.length / 3;
 
-  let siteBrickOf = ctx.prepared?.siteBrickOf ?? new Int32Array(sites);
+  let siteBrickOf: DetailContext["siteBrickOf"] = ctx.prepared?.siteBrickOf ?? new Int32Array(sites);
 
   let siteBricks = 0;
 
@@ -48,9 +49,17 @@ export function detailGeometry(ctx: DetailContext) {
     }
     siteBricks = siteBrickKey.size;
   }
+  if (siteBricks <= 0x10000 && siteBrickOf instanceof Int32Array) siteBrickOf = Uint16Array.from(siteBrickOf);
 
   /** Each site brick's box in each of the four position textures: min xyz, max xyz. */
-  const slotBounds = [0, 1, 2, 3].map(() => new Float32Array(siteBricks * 6));
+  const slotBounds: Float32Array<ArrayBuffer>[] = [];
+  // A scene at rest measures one of the four; each is made when it is first read.
+  for (let slot = 0; slot < 4; slot += 1) Object.defineProperty(slotBounds, slot, { configurable: true, enumerable: true,
+    get() {
+      const value = new Float32Array(siteBricks * 6);
+      Object.defineProperty(slotBounds, slot, { value, configurable: true, enumerable: true, writable: true });
+      return value;
+    } });
 
   const measured = [-1, -1, -1, -1];
 
@@ -108,12 +117,16 @@ export function detailGeometry(ctx: DetailContext) {
 
   const meshes: Pulled[] = [];
 
-  function setOf(kind: RowSet["kind"], count: number, rowBrick: Uint32Array, drawnBy: readonly Pulled[], group: RowSet["group"]): RowSet {
+  function setOf(kind: RowSet["kind"], count: number, columns: RowColumns, perBrick: ArrayLike<number>, drawnBy: readonly Pulled[], group: RowSet["group"]): RowSet {
+    const brickOf = once(columns.brickOf), ordered = columns.ordered && once(columns.ordered);
     const set: RowSet = {
       kind,
       count,
-      brickOf: rowBrick,
-      perBrick: new Uint32Array(0),
+      get brickOf() { return brickOf(); },
+      get site() { return ordered?.().site; },
+      get radius() { return ordered?.().radius; },
+      get alpha() { return ordered?.().alpha; },
+      perBrick: Uint32Array.from(perBrick),
       start: new Uint32Array(0),
       group,
       meshes: drawnBy,
@@ -135,8 +148,11 @@ export function detailGeometry(ctx: DetailContext) {
     const count = brickSite.length;
     for (const set of sets) {
       if (!ctx.prepared) {
-        set.start = startsOf(set.brickOf, count);
-        set.perBrick = new Uint32Array(count).map((_, brick) => set.start[brick + 1] - set.start[brick]);
+        const rows = set.perBrick;
+        set.perBrick = new Uint32Array(count);
+        set.perBrick.set(rows);
+        set.start = new Uint32Array(count + 1);
+        for (let brick = 0; brick < count; brick += 1) set.start[brick + 1] = set.start[brick] + set.perBrick[brick];
       }
     }
   }

@@ -4,7 +4,7 @@ import type { AtomRow, Rows } from "../rows";
 import { preparationOf } from "./prepared-rows";
 import type { Detail } from "./detail";
 import { FOG, rowsOf, SAMPLE, shared, VEIL, type SceneUniforms } from "./imposters";
-import { ATOM_TEXELS, atomPoints, listOf, ROW_WIDTH } from "./instances";
+import { ATOM_TEXELS, atomPoints, coverageTexture, ROW_WIDTH } from "./instances";
 import { HIDDEN_PIXELS } from "./primitives";
 import { MEASURED_BY_BRICKS } from "./detail-box-range";
 import { ATOM_LOOK } from "../atom-values-shader";
@@ -148,41 +148,22 @@ interface ByRadius {
  * draws only the tail of rows that can be under the size rule: a vertex the shader drops costs SwiftShader about what a
  * drawn point does. Larger first, too, because the largest is the next to be drawn as an atom, which comes before
  * every coverage point: painted after the smaller ones, its point lay over them wherever it stood, and the picture
- * jumped when it crossed the rule. The list goes once to the card and the page lets its copy go.
+ * jumped when it crossed the rule. The list is made when a card is sent it, once, and the page keeps no copy.
  */
 export function coverageOf(rows: Rows<AtomRow>, material: ShaderMaterial): Points {
   const points = atomPoints(rows, material);
-  const prepared = preparationOf(rows);
-  const known = prepared.coverage;
-  const counts = new Map<number, number>();
-  if (!known) rows.forEach((row) => counts.set(row.radius, (counts.get(row.radius) ?? 0) + 1));
-  const radii = known?.radii ?? Float64Array.from(counts.keys()).sort();
-  const upTo = known?.upTo ?? new Uint32Array(radii.length);
-  const next = new Map<number, number>();
-  let reached = 0;
-  if (!known) radii.forEach((radius, at) => {
-    reached += counts.get(radius)!;
-    upTo[at] = reached;
-    next.set(radius, rows.length - reached);
-  });
-  const list = listOf(rows.length);
-  if (known) list.data.set(known.list);
-  else rows.forEach((row, at) => {
-    const slot = next.get(row.radius)!;
-    list.data[slot] = at;
-    next.set(row.radius, slot + 1);
-  });
-  prepared.coverage = { radii, upTo, list: list.data };
-  list.texture.needsUpdate = true;
-  list.texture.onUpdate = () => ((list.texture.image as { data: unknown }).data = new Float32Array(0));
+  const { radii, upTo } = preparationOf(rows).coverage!;
+  const list = coverageTexture(rows);
+  const letGo = () => ((list.image as { data: unknown }).data = new Float32Array(0));
+  list.onUpdate = letGo;
   const dispose = () => {
     points.geometry.removeEventListener("dispose", dispose);
-    list.texture.dispose();
-    list.texture.image.data = new Float32Array(0);
+    list.dispose();
+    letGo();
   };
   points.geometry.addEventListener("dispose", dispose);
   material.uniforms.listed.value = 1;
-  material.uniforms.rowList.value = list.texture;
+  material.uniforms.rowList.value = list;
   points.userData.coverage = { radii, upTo } satisfies ByRadius;
   return points;
 }

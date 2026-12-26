@@ -1,6 +1,7 @@
 /**
  * The atoms' looks on one WebGPU device: a layer's values (`viewer/atom-values.ts`) sent plane by plane, worked out for every atom in one compute pass where they changed, and the shaders and pipelines that read them. Nothing here is made until a frame has values to draw.
  */
+import { inverseOf } from "./row-store-encode";
 import type { DataArrayTexture, DataTexture } from "three";
 import { AtomValues, PLANE_WIDTH } from "../atom-values";
 import { ATOM_LOOKS, LOOKS_GROUP, valued } from "./atom-looks-wgsl";
@@ -127,10 +128,10 @@ export function atomLooksFor(ctx: DrawerContext): AtomLooks {
     layoutOver,
     compute: (layout, code, entryPoint) => once(computes, `${entryPoint} ${code}`, () => device.createComputePipeline({ layout: layoutOver(layout), compute: { module: module(code), entryPoint } })),
     orderOf(item) {
-      const inverse = item.material.userData.seeThrough && ctx.isEngine(item) ? ctx.rowStore.inverseOf(item) : null;
-      if (!inverse) return null;
-      let made = orders.get(inverse);
-      if (!made) { orders.set(inverse, (made = ctx.filled(inverse, ctx.U.STORAGE) as GPUBuffer)); orderBytes += made.size; }
+      const order = item.material.userData.seeThrough && ctx.isEngine(item) ? ctx.rowStore.orderOf(item) : null;
+      if (!order) return null;
+      let made = orders.get(order);
+      if (!made) { orders.set(order, (made = ctx.filled(inverseOf(order), ctx.U.STORAGE) as GPUBuffer)); orderBytes += made.size; }
       return made;
     },
     held: () => (card ? card.codes.width * card.codes.height * (2 * card.codes.depthOrArrayLayers + 16) : 0) + orderBytes,

@@ -128,7 +128,7 @@ export function drawerEncode(ctx: DrawerContext) {
     /** The coverage pass's points of item n (gpu/coverage.ts): the tail of its list this frame draws. */
     const drawCoverage = (into: GPURenderPassEncoder, n: number) => {
       const { item, offset } = live[n];
-      const list = coverListBuffer(ctx.device, item.rows as DataTexture, ctx.isEngine(item) ? ctx.rowStore.inverseOf(item) : null);
+      const list = coverListBuffer(ctx.device, item.rows as DataTexture, ctx.isEngine(item) ? ctx.rowStore.orderOf(item) : null);
       if (!list || item.count <= 0) return;
       into.setScissorRect(0, 0, ...drawnSize(view));
       into.setPipeline(ctx.coverPipelineFor(depthFormat, ctx.looks.valued(item)));

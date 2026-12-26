@@ -19,6 +19,7 @@ import { preparedScene } from "./gl/prepared-scene";
 
 import type { PointSet, SitePoints, Vec3 } from "../types";
 import { sitesOf } from "../document/sites";
+import { walkEntries } from "./compact-entries";
 import type { ViewportContext } from "./viewport-context";
 import { flatten } from "./viewport-helpers";
 
@@ -44,22 +45,21 @@ export function cameraLogic(ctx: ViewportContext) {
       const column = sites.column;
       // The surroundings a moving box shows are not part of the scene: nothing
       // turns about them or measures the depth from them.
-      for (const group of scene.groups) if (!group.around || around) for (let entry = 0; entry < group.entries.length; entry += 1) {
-        const { site, offset } = group.entries[entry];
+      for (const group of scene.groups) if (!group.around || around) walkEntries(group.entries, ({ site, offset }) => {
         if (column) {
-          if (site < 0 || site >= sites.length) continue;
+          if (site < 0 || site >= sites.length) return;
           point[0] = column[site * 3] + offset[0];
           point[1] = column[site * 3 + 1] + offset[1];
           point[2] = column[site * 3 + 2] + offset[2];
         } else {
           const at = sites.at(site);
-          if (!at) continue;
+          if (!at) return;
           point[0] = at[0] + offset[0];
           point[1] = at[1] + offset[1];
           point[2] = at[2] + offset[2];
         }
         visit(point);
-      }
+      });
       for (const shape of useScene.of(ctx.runtime).getState().document.shapes ?? []) visit(shape.center);
     },
   });
@@ -114,7 +114,7 @@ export function cameraLogic(ctx: ViewportContext) {
     // The worker measured exactly these reference texels. A posed or fetched column needs its own bounds.
     const reference = !ctx.framedRef.current && sites.column && sites.column === sitesOf(ctx.document).coordinates()
       ? preparedScene(ctx.document, ctx.settings)?.data.geometry.referenceBounds : undefined;
-    textures.solve(sites.column ?? flatten(sites), undefined, reference);
+    textures.stand(sites.column ?? flatten(sites), reference);
     textures.mixAt(0);
     ctx.sceneRef.current?.uniform("phase", 0);
     ctx.sceneRef.current?.uniform("curved", 0);

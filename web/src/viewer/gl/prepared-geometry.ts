@@ -1,7 +1,7 @@
 import type { Detail, DetailContext } from "./detail-context";
 
 export interface PreparedGeometry {
-  siteBrickOf: Int32Array<ArrayBuffer>;
+  siteBrickOf: Int32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>;
   siteBricks: number;
   offsets: [number, number, number][];
   brickSite: number[];

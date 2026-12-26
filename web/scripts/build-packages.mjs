@@ -1,5 +1,5 @@
 // Bundle the existing entries, with one runtime-neutral core boundary.
-import { build } from 'vite';
+import { build, transformWithEsbuild } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'node:path';
@@ -20,6 +20,18 @@ const coreModules = new Map([
 ].map(([path, name]) => [resolve(path), name]));
 /** One package, a folder of `dist` for each entry; one entry finds another beside its own folder. */
 const paths = { 'cavitas:core': '../core/index.js', 'cavitas:studio': '../studio/index.js' };
+/**
+ * A page keeps the text of its scripts for as long as it lives, at two bytes a letter where one letter is past ASCII. So
+ * the packages go out without comments and spare whitespace, which vite leaves in a library, and in plain ASCII.
+ */
+const compact = {
+  name: 'cavitas-compact', enforce: 'post',
+  async generateBundle(_, bundle) {
+    for (const file of Object.values(bundle)) {
+      if (file.type === 'chunk') file.code = (await transformWithEsbuild(file.code, file.fileName, { minifyWhitespace: true, charset: 'ascii', sourcemap: false })).code;
+    }
+  },
+};
 const place = (name) => `packages/cavitas/dist/${name}`;
 for (const name of ['core', 'io', 'studio', 'react']) {
   const entry = { core: 'src/core/index.ts', io: 'src/io/index.ts', studio: 'src/index.ts', react: 'src/react/index.ts' }[name];
@@ -34,7 +46,7 @@ for (const name of ['core', 'io', 'studio', 'react']) {
   };
   await build({
     configFile: false, root, base: './', define: { 'process.env.NODE_ENV': JSON.stringify('production') },
-    plugins: [boundary, react(), tailwindcss(), plainWorkerAddresses],
+    plugins: [boundary, react(), tailwindcss(), plainWorkerAddresses, compact],
     resolve: { alias: [libraryWorkers] },
     build: {
       outDir: place(name), sourcemap: false,

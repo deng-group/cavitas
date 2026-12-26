@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { SettingsSchema } from "../src/settings/schema";
 import type { SceneDocument } from "../src/types";
 import { drawnGroups } from "../src/viewer/drawn";
-import { compactSticks, packedSticks, walkSticks } from "../src/viewer/compact-sticks";
+import { bondsOf } from "../src/document/bonds";
+import { compactEntries, entryReader, walkEntries } from "../src/viewer/compact-entries";
+import type { Entry } from "../src/viewer/drawn";
+import { appendBond, compactSticks, packedSticks, settleSticks, walkSticks } from "../src/viewer/compact-sticks";
 import { packGroups, unpackGroups } from "../src/viewer/packed-groups";
 import { atomRows, bondRows, listed } from "../src/viewer/rows";
 import { groupOwner } from "../src/viewer/group-owner";
@@ -27,6 +30,51 @@ it("grows compact bond columns without losing order, strain or foreign ends", ()
   expect(walked).toEqual(source.map(stick => ({ ...stick, endEntry: stick.endEntry })));
   expect(Array.from(sticks)).toEqual(source);
   expect(packedSticks(sticks)?.strain.length).toBe(3000);
+});
+
+it.each([["few", 97], ["most", 3], ["all", 1]])("keeps a document's bonds by number, with %s of them joining other places than their sites", (_, every) => {
+  const count = 3000;
+  const bonds = bondsOf({ bonds: { count, ends: Uint32Array.from({ length: 2 * count }, (_, at) => at % 1009), length: new Float32Array(count),
+    strain: Float32Array.from({ length: count }, (_, at) => at / 701), order: Uint8Array.from({ length: count }, (_, at) => at % 5) }, crossBonds: [] });
+  const sticks = compactSticks(bonds), expected: unknown[] = [];
+  for (let at = 0; at < count; at += 1) {
+    const bond = count - 1 - at, moved = at % every === 0;
+    const first = bonds.start(bond) + (moved ? 5000 : 0), second = bonds.end(bond);
+    const endEntry = at % 11 ? undefined : { site: second, offset: [0, 1, 2] as Vec3 };
+    appendBond(sticks, first, second, bonds, bond, endEntry);
+    expected.push({ first, second, strain: bonds.strain(bond), order: bonds.order(bond), ...(endEntry ? { endEntry } : {}) });
+  }
+  const before = Array.from(sticks), packed = packedSticks(sticks);
+  settleSticks(sticks);
+  expect(before).toEqual(expected);
+  expect(Array.from(sticks)).toEqual(expected);
+  expect(sticks[count]).toBeUndefined();
+  expect(packedSticks(sticks)).toEqual(packed);
+  const walked: unknown[] = [];
+  walkSticks(sticks, (stick) => walked.push(stick.endEntry ? { ...stick } : { first: stick.first, second: stick.second, strain: stick.strain, order: stick.order }));
+  expect(walked).toEqual(expected);
+  expect(() => appendBond(sticks, 0, 1, bonds, 0)).toThrow("already settled");
+});
+
+it("reads atoms kept as columns as the records they were", () => {
+  const offsets: Vec3[] = [[0, 0, 0], [1, 0, 0], [0, 2, 0]];
+  const images = [[0, 0, 0], [1, 0, 0], [0, 1, 0]] as unknown as NonNullable<Entry["image"]>[];
+  const records: Entry[] = Array.from({ length: 700 }, (_, at) => at < 600
+    ? { site: at, offset: offsets[0], image: images[0], central: true }
+    : { site: at * 7 % 600, offset: offsets[at % 3], image: images[at % 3], ...(at % 2 ? { completion: true } : { periodic: true }) });
+  const compact = compactEntries(records.slice());
+  expect(compact).not.toBe(records);
+  expect(compact.length).toBe(records.length);
+  expect(Array.from(compact)).toEqual(records);
+  expect(compact[650].offset).toBe(records[650].offset);
+  expect(compact.some((entry) => entry.periodic)).toBe(true);
+  const read = entryReader(compact);
+  expect({ ...read(640) }).toEqual(records[640]);
+  const walked: Entry[] = [];
+  walkEntries(compact, (entry, at) => { walked[at] = { ...entry }; });
+  expect(walked).toEqual(records);
+  const foggy = [{ site: 0, offset: offsets[0], around: 0.7 }];
+  expect(compactEntries(foggy)).toBe(foggy);
 });
 
 describe.each(["triclinic", "disordered", "trajectory-envelope"])("opening columns: %s", kind => {

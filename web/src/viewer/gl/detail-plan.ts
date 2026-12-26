@@ -287,7 +287,7 @@ export function detailPlan(ctx: DetailContext) {
       visible += 1;
       for (const set of sets) {
         shownQuads += set.perBrick[brick] * set.drawn;
-        if (set.site && set.drawn && set.group.hides && set.group.opacity >= 1) shownAtoms += set.perBrick[brick];
+        if (set.kind === "atoms" && set.drawn && set.group.hides && set.group.opacity >= 1) shownAtoms += set.perBrick[brick];
       }
     }
     let nearest = Infinity;
@@ -342,16 +342,17 @@ export function detailPlan(ctx: DetailContext) {
       const offset = ctx.offsets[ctx.brickOffset[brick]];
       for (const set of ctx.sets) {
         spent += set.perBrick[brick] * set.drawn;
-        if (!set.site || !set.drawn || !set.group.hides || set.group.opacity < 1) continue;
+        if (set.kind !== "atoms" || !set.drawn || !set.group.hides || set.group.opacity < 1) continue;
+        const site = set.site!, radius = set.radius!, alpha = set.alpha!;
         for (let at = set.start[brick]; at < set.start[brick + 1]; at += 1) {
           if (sliced && (at & 4095) === 0 && performance.now() - sliceAt >= 4) { paused += yield; sliceAt = performance.now(); }
-          if (set.alpha![at] < 1) continue;
-          ctx.positions.siteAt(set.site[at], place);
+          if (alpha[at] < 1) continue;
+          ctx.positions.siteAt(site[at], place);
           const x = place[0] + offset[0];
           const y = place[1] + offset[1];
           const z = place[2] + offset[2];
           const depth = -(mv[2] * x + mv[6] * y + mv[10] * z + mv[14]);
-          const r = set.radius![at];
+          const r = radius[at];
           // A clipped sphere's projected disc is not fully opaque. Frustum planes are in local scene units.
           if (frustum.planes[5].distanceToPoint(probe.center.set(x, y, z)) <= r) continue;
           const across = r * perUnit(depth);

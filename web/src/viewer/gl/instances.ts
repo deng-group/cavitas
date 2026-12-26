@@ -14,7 +14,7 @@ import {
 } from "three";
 import type { AtomRow, BondRow, Rows } from "../rows";
 import { preparationOf } from "./prepared-rows";
-import { radiusOrder } from "./radius-order";
+import { radiusOrder, rowsByRadius, type RadiusOrder } from "./radius-order";
 import { quadPrice, SOFTWARE_QUAD } from "./budget";
 
 /**
@@ -192,9 +192,25 @@ export function footprintOf(texture: DataTexture, sticks: boolean): number {
   }
   return prepared.footprint;
 }
-/** The coverage pass's list of these rows, largest radius first (`gl/coverage.ts`), kept after its own texture is let go. */
-export function coverageListOf(texture: DataTexture): Float32Array | undefined {
-  const rows = rowSources.get(texture); return rows && preparationOf(rows).coverage?.list;
+/** The coverage pass's list of `rows`, largest radius first (`gl/coverage.ts`): made for whoever sends it to a card, and not kept. */
+export function coverageRows(rows: Rows<AtomRow>): Float32Array {
+  const coverage = preparationOf(rows).coverage!;
+  return coverage.list ?? rowsByRadius(coverage, (take) => rows.forEach((row, at) => take(row.radius, at)));
+}
+/** What the coverage pass draws of a row texture: how its rows stand by radius, the same object for as long as they do, and their list. */
+export function coverageListOf(texture: DataTexture): { order: RadiusOrder; list(): Float32Array } | undefined {
+  const rows = rowSources.get(texture) as Rows<AtomRow> | undefined;
+  const order = rows && preparationOf(rows).coverage;
+  return order && { order, list: () => coverageRows(rows) };
+}
+/** The coverage pass's list as the texture its WebGL shader reads, four rows a texel, made when that draws it. */
+export function coverageTexture(rows: Rows<AtomRow>): DataTexture {
+  const texels = Math.ceil(rows.length / 4);
+  return lazyRowTexture(texels, () => {
+    const data = rowBuffer(texels);
+    data.set(coverageRows(rows));
+    return data;
+  });
 }
 
 /** A pulled mesh: two triangles or one a row, or one point a row. */
@@ -242,14 +258,14 @@ function atomTexels(rows: Rows<AtomRow>): Float32Array {
   const prepared = preparationOf(rows);
   if (prepared.texels) return prepared.texels;
   const texels = rowBuffer(rows.length * ATOM_TEXELS);
-  const coverage = radiusOrder(rows.length);
+  const coverage = radiusOrder();
   let sectors = 0;
   let footprint = 0;
   // Written field by field: an array literal a row was a few hundred megabytes of garbage at a million rows.
   rows.forEach((row, at) => {
     prepared.widest = Math.max(prepared.widest ?? 0, row.radius);
     footprint += atomFootprint(row.radius);
-    coverage.add(row.radius, at);
+    coverage.add(row.radius);
     const base = at * ATOM_TEXELS * 4;
     texels[base] = row.site;
     texels[base + 1] = row.offset[0];

@@ -26,6 +26,27 @@ export const BOND_PLACE_TEXELS = 3;
 /** The most styles or placements an atom row can name in its 16 bits. */
 export const ATOM_INDEX_LIMIT = 0x10000;
 
+/** Site words, floats' bits: the first `inOrder` of them are the sites 0, 1, 2 on, as a structure's own atoms are, and `rest` the others. */
+export interface SiteWords { inOrder: number; rest: Uint32Array }
+
+const float = new Float32Array(1), bits = new Uint32Array(float.buffer);
+/** `words` with the run they start by told by its length. */
+function siteWords(words: Uint32Array): SiteWords {
+  let inOrder = 0;
+  for (; inOrder < words.length; inOrder += 1) {
+    float[0] = inOrder;
+    if (words[inOrder] !== bits[0]) break;
+  }
+  return { inOrder, rest: words.subarray(inOrder) };
+}
+
+/** Each original row's place in `order`, a store's order of them. */
+export function inverseOf(order: Uint32Array): Uint32Array {
+  const inverse = new Uint32Array(order.length);
+  for (let at = 0; at < order.length; at += 1) inverse[order[at]] = at;
+  return inverse;
+}
+
 /** Rows encoded for the card, and what a later encoding of the same rows may reuse. */
 export interface EncodedRows {
   /** The buffer's words: header, styles, placements, rows. */
@@ -37,7 +58,7 @@ export interface EncodedRows {
   /** Store row to original row. */
   order: Uint32Array;
   /** Each original row's site words (an atom one, a bond two), to tell whether a later encoding may keep `order`. */
-  sites: Uint32Array;
+  sites: SiteWords;
   /** The cells the rows were sorted by. */
   cells: SiteCells | null;
   /** The largest radius over the styles, as the header holds it (kept here: the words may be let go once sent). */
@@ -122,8 +143,10 @@ const BOND_PLACE_WORDS = [4, 5, 6, 23, 8, 9, 10, 11, 20, 21, 22] as const;
 
 /** The order a previous encoding of the same rows used, where every row names the same sites by the same cells; else null. */
 function reusedOrder(previous: EncodedRows | null | undefined, kind: EncodedRows["kind"], sites: Uint32Array, cells: SiteCells | null): Uint32Array | null {
-  if (!previous || previous.kind !== kind || previous.cells !== cells || previous.sites.length !== sites.length) return null;
-  for (let at = 0; at < sites.length; at += 1) if (previous.sites[at] !== sites[at]) return null;
+  if (!previous || previous.kind !== kind || previous.cells !== cells) return null;
+  const now = siteWords(sites), { inOrder, rest } = previous.sites;
+  if (now.inOrder !== inOrder || now.rest.length !== rest.length) return null;
+  for (let at = 0; at < rest.length; at += 1) if (rest[at] !== now.rest[at]) return null;
   return previous.order;
 }
 
@@ -233,7 +256,7 @@ function assemble({ kind, count, styles, places, rows, order, sites, cells }: Pa
   words.set(styles.values.subarray(0, styleWords), stylesAt * 4);
   words.set(places.values.subarray(0, placeWords), placesAt * 4);
   words.set(rows, rowsAt * 4);
-  return { words, kind, count, styles: styles.count, places: places.count, order, sites, cells, radius: reach[0] };
+  return { words, kind, count, styles: styles.count, places: places.count, order, sites: siteWords(sites), cells, radius: reach[0] };
 }
 
 /**

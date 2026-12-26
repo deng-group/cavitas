@@ -25,6 +25,20 @@
   the frame's targets, the regions' and effects' layers and the canvas's spare textures; the next frame makes them again.
   A quick scene is drawn once more for the canvas to let go of its spares; one with a density, far cells or a points
   scene is not.
+- **The page holds each thing about an atom once** (2026-12-27: "keep pushing for cavitas memory reduction ... do not
+  damage fps"). What is kept is the scene's own columns; what repeats them is read from them or made when it is asked for:
+  - A standing scene's position texture is read from the scene's coordinates (`Positions.stand`, `gl/packed-textures.ts`
+    `markColumn`): WebGPU's mirror is sent from the column a page at a time, and floats are made only for WebGL or a frame
+    written by hand.
+  - A group's atoms past 200,000 are a site and a kind each (`viewer/compact-entries.ts`), its bonds the numbers of the
+    scene's bonds and the ends that differ from them (`viewer/compact-sticks.ts` `settleSticks`).
+  - What only WebGL's plan or an exact depth reads of the rows, which brick each is in and the atoms' columns in brick order,
+    is made when first read (`gl/detail-context.ts` `RowColumns`). So is the coverage pass's list, for whichever card it is
+    sent to (`gl/instances.ts` `coverageRows`).
+  - A file opened by `cavitas/io` lets its pages go once the scene is mounted; one asked for again is cut from the
+    scene's column (`core/pieces.ts` `pageOf`).
+  - The packages' scripts are plain ASCII without comments or spare whitespace (`scripts/build-packages.mjs`): the browser
+    holds a script's text while the page lives, at two bytes a letter if one letter is past ASCII.
 - **Shaders and pipelines are made when a scene first draws with them** (`viewer/gpu/drawer-setup.ts` `moduleLater`,
   `compute`), and the smaller frames' only for a scene the frame-cost governor may draw smaller (`viewer/gpu/backend.ts`
   `WARM_FROM_MS`).

@@ -19,7 +19,7 @@ import { detailFor, type Detail, type DetailGroup } from "./detail";
 import { cutByPartsDepth, feedsPartsDepth } from "./edge-depth";
 import { cylinderMaterial, sphereMaterial, UNLIT, type SceneUniforms } from "./imposters";
 import { partsDepthPass } from "./parts-depth";
-import { atomMesh, atomPoints, bondMesh, bondTexels, STICK_CORNERS, type Pulled } from "./instances";
+import { atomMesh, atomPoints, bondMesh, coverageRows, bondTexels, STICK_CORNERS, type Pulled } from "./instances";
 import { coverageMaterial, coverageOf } from "./coverage";
 import { HIDDEN_PIXELS, twin } from "./primitives";
 import type { Positions } from "./positions";
@@ -513,7 +513,7 @@ function stickSnapshot(rows: Rows<BondRow>): PreparedRows {
 
 function rowSnapshot(rows: Rows<unknown>): PreparedRows {
   const { length, texels, sectors, widest, footprint, coverage, detail } = preparationOf(rows);
-  return { length, texels, sectors, widest, footprint, coverage, ...(detail ? { detail: {
+  return { length, texels, sectors, widest, footprint, coverage: coverage && { ...coverage, list: coverageRows(rows as Rows<import("../rows").AtomRow>) }, ...(detail ? { detail: {
     brickOf: detail.brickOf, start: detail.start, perBrick: detail.perBrick, site: detail.site, radius: detail.radius, alpha: detail.alpha,
   } } : {}) };
 }

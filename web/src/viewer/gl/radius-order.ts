@@ -1,27 +1,29 @@
-/** Build the coverage list while the atom texels are already being written; keep original double radii. */
-export function radiusOrder(count: number) {
-  const codes = new Uint32Array(count);
-  const byRadius = new Map<number, { code: number; count: number }>();
+/** How many rows have each radius, for the coverage pass: its list is these rows ordered by it (`rowsByRadius`). */
+export interface RadiusOrder { radii: Float64Array; upTo: Uint32Array }
+
+/** The rows of `order`, largest radius first and in their own order within one; `radiusOf` walks the rows' radii. */
+export function rowsByRadius(order: RadiusOrder, radiusOf: (take: (radius: number, row: number) => void) => void): Float32Array {
+  const { radii, upTo } = order, count = upTo[upTo.length - 1] ?? 0;
+  const next = new Map<number, number>();
+  radii.forEach((radius, at) => next.set(radius, count - upTo[at]));
+  const list = new Float32Array(count);
+  radiusOf((radius, row) => {
+    const slot = next.get(radius)!;
+    list[slot] = row;
+    next.set(radius, slot + 1);
+  });
+  return list;
+}
+
+/** Count the rows by radius while the atom texels are already being written; keep original double radii. */
+export function radiusOrder() {
+  const counts = new Map<number, number>();
   return {
-    add(radius: number, row: number) {
-      let known = byRadius.get(radius);
-      if (!known) byRadius.set(radius, known = { code: byRadius.size, count: 0 });
-      known.count++;
-      codes[row] = known.code;
-    },
-    finish() {
-      const radii = Float64Array.from(byRadius.keys()).sort();
-      const upTo = new Uint32Array(radii.length), next = new Uint32Array(radii.length);
+    add(radius: number) { counts.set(radius, (counts.get(radius) ?? 0) + 1); },
+    finish(): RadiusOrder {
+      const radii = Float64Array.from(counts.keys()).sort();
       let reached = 0;
-      radii.forEach((radius, at) => {
-        const known = byRadius.get(radius)!;
-        reached += known.count;
-        upTo[at] = reached;
-        next[known.code] = count - reached;
-      });
-      const list = new Float32Array(count);
-      for (let row = 0; row < count; row++) list[next[codes[row]]++] = row;
-      return { radii, upTo, list };
+      return { radii, upTo: Uint32Array.from(radii, (radius) => (reached += counts.get(radius)!)) };
     },
   };
 }

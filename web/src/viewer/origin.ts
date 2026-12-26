@@ -92,7 +92,10 @@ function along(inverse: Mat3, cartesian: ArrayLike<number>, axis: number, at = 0
   return cartesian[at] * inverse[0][axis] + cartesian[at + 1] * inverse[1][axis] + cartesian[at + 2] * inverse[2][axis];
 }
 
-const homesOf = new WeakMap<object, Map<string, CellIndex[]>>();
+type Kept = { deref(): CellIndex[] | undefined };
+const homesOf = new WeakMap<object, Map<string, Kept>>();
+/** Past this many sites a placement is kept only while something else holds it: it is asked for as a scene is built, and four bytes a site is much to keep for that. */
+const HELD_SITES = 200_000;
 /** How many windows' placements are kept per document. */
 const KEPT_WINDOWS = 4;
 
@@ -112,14 +115,14 @@ const KEPT_WINDOWS = 4;
  * document's sites. A chain is not cut into the box: a scene with residues is drawn where its file has it.
  */
 export function siteHomes(document: SceneDocument, settings: WindowSettings, sparse = false): CellIndex[] {
-  const byWindow = homesOf.get(document.sites) ?? new Map<string, CellIndex[]>();
+  const byWindow = homesOf.get(document.sites) ?? new Map<string, Kept>();
   homesOf.set(document.sites, byWindow);
-  const known = byWindow.get(windowKey(settings));
+  const known = byWindow.get(windowKey(settings))?.deref();
   if (known) return known;
   const homes = homesOver(document, settings, sitesOf(document).coordinates(), sparse);
   // A drag visits a new window every frame; keep the last few, not all of them.
   if (byWindow.size >= KEPT_WINDOWS) byWindow.delete(byWindow.keys().next().value!);
-  byWindow.set(windowKey(settings), homes);
+  byWindow.set(windowKey(settings), homes.length > HELD_SITES ? new WeakRef(homes) : { deref: () => homes });
   return homes;
 }
 

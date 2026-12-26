@@ -1,5 +1,6 @@
 import type { CellIndex, Vec3 } from "../types";
 import type { DrawnGroup, Entry, Stick } from "./drawn";
+import { columnArray } from "./column-array";
 import { packedSticks } from "./compact-sticks";
 
 /** Draw membership crossing a worker boundary as columns, never one cloned object per atom or bond. */
@@ -38,22 +39,6 @@ export function packGroups(groups: readonly DrawnGroup[]): PackedGroup[] {
       if (stick.endEntry) far.push([at, stick.endEntry]);
     });
     return { ...group, sites, cells, flags, offsets, images, aroundValues, ends, strain, order, far };
-  });
-}
-
-/** Array-compatible column views for the infrequent readers of membership (picking, fitting and exports).
- * The draw loop reads the prepared GPU rows and brick columns directly. */
-function columnArray<T>(length: number, read: (index: number) => T): T[] {
-  const target: T[] = [];
-  return new Proxy(target, {
-    has: (_, key) => typeof key === "string" && /^\d+$/.test(key) ? Number(key) < length : key in target,
-    get: (_, key) => {
-      if (key === "length") return length;
-      if (key === Symbol.iterator) return function* () { for (let at = 0; at < length; at++) yield read(at); };
-      if (key === "forEach") return (take: (value: T, at: number) => void) => { for (let at = 0; at < length; at++) take(read(at), at); };
-      if (typeof key === "string" && /^\d+$/.test(key)) { const at = Number(key); return at < length ? read(at) : undefined; }
-      return Reflect.get(target, key);
-    },
   });
 }
 

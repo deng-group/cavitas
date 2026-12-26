@@ -26,6 +26,23 @@ What a structure looks like, how a run plays and what a setting means is the sam
 
 CIF (with symmetry), mmCIF, POSCAR/CONTCAR, XDATCAR, XYZ and extended XYZ, PDB, LAMMPS data and dump, XTC and DCD with their topology, and anything else pymatgen or ASE reads from Python.
 
+## Speed and memory
+
+Six open-source web viewers, each at its default settings, on five metal–organic frameworks of about a million atoms each. Speed is measured while the whole block turns, memory at rest.
+
+<p align="center"><a href="https://cavitas.app/benchmark/"><img src="https://raw.githubusercontent.com/deng-group/cavitas/main/docs/images/benchmark-2026-12-27.png" width="560" alt="Speed against memory at rest for six viewers on a million atoms: cavitas at 100 fps and 0.59 GB, megane, Mol*, 3Dmol.js, NGL and matterviz between 12 and 32 fps and 0.60 and 5.79 GB"></a></p>
+
+| Viewer | Speed, median fps | Memory at rest, GB |
+|---|---|---|
+| cavitas 0.4.2 | 100 | 0.59 |
+| megane 0.22.0 | 32 | 0.60 |
+| Mol* 5.14.0 | 28 | 0.62 |
+| 3Dmol.js 3.0.0 | 22 | 2.48 |
+| NGL 2.5.0 | 22 | 2.31 |
+| matterviz 0.12.0 | 12 | 5.79 |
+
+Averages over aluminium formate, MOF-5, HKUST-1, ZIF-8 and UiO-66, measured on 27 December 2026 on a MacBook Pro with an M1 chip in Chrome 159, at 1440 × 900 with the screen's 60 Hz limit off. cavitas was run once on each framework. With the whole block in view, cavitas and Mol* draw no bonds; the others do. More: [cavitas.app/benchmark](https://cavitas.app/benchmark/).
+
 ## Cavities
 
 Cavitas finds the empty cavities of a porous framework and draws them three ways: a sphere at each cavity's widest point, the region of space each cavity owns, or the channels left between them. Below, an NEB band of a CO2 crossing from one cavity of aluminium formate to the next plays with its cavities as light filled regions, then as solid channels, then not drawn, beside the panel plotting the band's energy at each frame.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A pane no longer turns grey and stays empty when atoms are taken away**: in the app, on Mac and Windows, by the first change after opening a file that removes atoms (periodic context or its guests switched off, the lattice box moved, bonds across faces off); in every viewer, by lowering a repeat with the Lattice box page open.
+
 ## 0.4.2 (2026-12-27)
 
 - **A viewer takes much less memory**: while WebGPU draws, no WebGL context is held beside it; shaders are made when a scene needs them; and a view at rest gives back everything but its picture. A split still holds its page's one WebGL context.

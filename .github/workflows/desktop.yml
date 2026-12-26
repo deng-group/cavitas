@@ -6,8 +6,6 @@ on:
         description: Release tag to attach the installers to (empty attaches nothing)
         required: false
         default: ""
-  release:
-    types: [published]
 permissions:
   contents: write
 jobs:

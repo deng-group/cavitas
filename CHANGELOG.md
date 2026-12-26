@@ -1,9 +1,12 @@
 # Changelog
 
-## 0.4.1 (2026-12-27)
+## 0.4.2 (2026-12-27)
 
 - **A viewer takes much less memory**: while WebGPU draws, no WebGL context is held beside it; shaders are made when a scene needs them; and a view at rest gives back everything but its picture. A split still holds its page's one WebGL context.
 - **The picture a notebook keeps of a viewer is no longer blank where WebGPU draws it.**
+
+## 0.4.1 (2026-12-27)
+
 - **On Windows the tabs share the title bar's row** with minimise, maximise and close, on the system's glass. The menu bar is gone and its keys stay, and the window opens small, at its least size of 480×360.
 - **An empty window says that nothing is open**, with what it offers on its centre line.
 - **A small window draws its scene at full density**; one under 800×600 was drawn at three quarters of it and looked blocky.

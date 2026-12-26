@@ -1,6 +1,6 @@
 {
   "name": "cavitas",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "A viewer for crystals, molecules, proteins and runs of up to millions of atoms, on WebGPU and WebGL",
   "keywords": [
     "crystal",

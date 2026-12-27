@@ -10,6 +10,7 @@ export async function shellChecks({ context, origin, call, temp, root }) {
   const page = await context.newPage();
   await page.setViewportSize({ width: 1100, height: 760 });
   const cache = join(temp, "shell-cache");
+  const reports = [];
   await page.exposeFunction("nativeCommand", async (command, args = {}) => {
     if (command === "open_file") return call({ command: "open", ...args, cache });
     if (command === "warm_file") throw new Error("nothing to warm up with");
@@ -20,6 +21,9 @@ export async function shellChecks({ context, origin, call, temp, root }) {
     if (command === "export_static") return call({ command: "export", ...args });
     if (command === "file_identity") return { run: null, pending: false, cacheRefused: null };
     if (["take_pending_paths", "take_handed"].includes(command)) return [];
+    if (command === "issue_setting") return { version: "0.0.0", system: "test", home: temp, user: "tester" };
+    if (command === "issue_login") return "octocat";
+    if (command === "issue_submit") { reports.push(args); return "https://github.com/deng-group/cavitas/issues/0"; }
     if (command === "feature_ask") return call({ command: "feature", ask: args.ask });
     return null;
   });
@@ -85,7 +89,18 @@ export async function shellChecks({ context, origin, call, temp, root }) {
   await page.locator("#sheet-close").click();
 
   await menu("open", join(temp, "missing.cif"));
-  await notice("missing.cif");
+  const problem = page.locator("#problem");
+  await problem.filter({ hasText: "missing.cif" }).waitFor();
+  assert.equal((await page.locator("#problem-text").innerText()).split("missing.cif").length, 2, "the error names its path once");
+  await page.locator("#problem-report").click();
+  await page.locator("#issue-state").filter({ hasText: "octocat" }).waitFor();
+  assert.doesNotMatch(await page.locator("#issue-text").inputValue(), /missing|[\\/]/, "the report names no path");
+  await page.locator("#issue-text").fill("Opened a file that is not there.");
+  assert.deepEqual(reports, [], "nothing is sent before the press");
+  await page.locator("#issue-send").click();
+  await page.locator("#issue-state").filter({ hasText: "issues/0" }).waitFor();
+  assert.deepEqual(reports.map((report) => report.text), ["Opened a file that is not there."], "the words on the card are the words sent");
+  await page.locator("#issue-close").click();
   assert.equal(await front.textContent(), "triclinic.vasp", "a file that will not open leaves the one showing");
 
   const png = join(temp, "native-image.png");
@@ -115,5 +130,5 @@ export async function shellChecks({ context, origin, call, temp, root }) {
   await page.locator(".ws-empty[data-fresh] .ws-recent-item", { hasText: "triclinic.vasp" }).click();
   await ready("triclinic.vasp");
   await page.close();
-  console.log("Shell: open, drop and recent, refusal, image and static export, changing-cell play and graphics passed");
+  console.log("Shell: open, drop and recent, refusal, its report, image and static export, changing-cell play and graphics passed");
 }

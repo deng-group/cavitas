@@ -194,7 +194,7 @@ CASES = [
     ["close", "p2"], ["close", "p9"], ["focus", "p1"], ["window", "p2"], ["windows"], ["split", "p1", "down"],
     ["group", "--frames", "normalize", "rotation=on", "zoom=off"], ["group", "playhead=false"], ["group", "--frames", "leading"],
     ["group"], ["group", "spin=on"], ["group", "rotation=maybe"],
-    ["graphics"], ["measure"], ["measure", "--view", "p1", "--frames", "60", "--density", "1.5", "--gesture", "rotate"],
+    ["graphics"], ["issue"], ["issue", "--title", "A pane turns grey", "--text", "Steps: open, switch"], ["measure"], ["measure", "--view", "p1", "--frames", "60", "--density", "1.5", "--gesture", "rotate"],
     ["manual"], ["skill", "install", "--dir", "skills"],
     ["sessions"], ["link", "cluster"],
     ["--present", "quiet", "set", "atom_scale=0.4"], ["--app", "1", "apps"], ["viewing", "--app", "1"],

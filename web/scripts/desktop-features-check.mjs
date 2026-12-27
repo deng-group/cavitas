@@ -107,7 +107,7 @@ export async function featureChecks({ context, origin, call, temp, root }) {
   const listed = async () => (await call({ command: "feature", ask: { do: "list" } }))[0];
   await drop(join(temp, "diffusion-paths-0.2.0.zip"));
   await card.getByRole("button", { name: "Install" }).click();
-  await page.locator("#notice").filter({ hasText: "Diffusion Paths 0.2.0 did not start, so 0.1.0 is kept: no such shape" }).waitFor({ timeout: 30000 });
+  await page.locator("#problem").filter({ hasText: "Diffusion Paths 0.2.0 did not start, so 0.1.0 is kept: no such shape" }).waitFor({ timeout: 30000 });
   await page.getByText("Path radius 0.1.0").first().waitFor();
   assert.deepEqual([(await listed()).version, (await listed()).next], ["0.1.0", null]);
   const features = process.env.CAVITAS_FEATURES;
@@ -138,7 +138,7 @@ export async function featureChecks({ context, origin, call, temp, root }) {
 
   // What cannot be installed is said by name and shows no card.
   await drop(join(root, "package.zip"));
-  await page.locator("#notice").filter({ hasText: "package.zip" }).waitFor();
+  await page.locator("#problem").filter({ hasText: "package.zip" }).waitFor();
   assert.ok(!await card.isVisible());
   // The same version again is a script the window has run before: it is run anew.
   await drop(join(temp, "diffusion-paths-0.3.0.zip"));

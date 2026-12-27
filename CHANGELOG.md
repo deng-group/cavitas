@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.4.3 (2026-12-27)
 
-- **A large structure takes about half the memory it took**: a scene's coordinates, atoms and bonds are held once, a file opened by `cavitas/io` lets its bytes go once it is mounted, what only WebGL draws from is made when WebGL draws, and what goes to the card goes in small steps. 1.1 million atoms of aluminium formate rest at 221 MB in Chrome on an Apple M1, where they rested at 448 MB. The picture is the same.
+- **A large structure takes about half the memory it took**: a scene's coordinates, atoms and bonds are held once, a file opened by `cavitas/io` lets its bytes go once it is mounted, what only WebGL draws from is made when WebGL draws, and what goes to the card goes in small steps. 1.1 million atoms of aluminium formate rest at 221 MB in Chrome on an Apple M1, where they rested at 448 MB.
 - **A view that comes to rest stays at rest**: it drew once more after three seconds, which took the card's working memory again for a second.
 - **The npm package's scripts are smaller**, without comments and spare whitespace.
+- **A pane no longer turns grey and stays empty when atoms are taken away**: in the app, on Mac and Windows, by the first change after opening a file that removes atoms (periodic context or its guests switched off, the lattice box moved, bonds across faces off); in every viewer, by lowering a repeat with the Lattice box page open.
+- **An error in the app stands in a box of its own shape** and stays until it is closed, with the file's path said once. **Report issue…** shows the report, which leaves out paths, your name and what the file holds, and submits it to the project's public issues when you press; an agent can write it with `cavitas issue`.
 
 ## 0.4.2 (2026-12-27)
 

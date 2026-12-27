@@ -498,7 +498,7 @@ fn xyz(text: &str) -> Result<(Structure, Vec<i64>)> {
                 positions.push(
                     field
                         .parse::<f64>()
-                        .map_err(|_| refused(format!("XYZ coordinate {field} is not a number; repair this atom row")))?,
+                        .map_err(|_| refused(format!("XYZ coordinate {field:?} is not a number; repair this atom row")))?,
                 );
             }
             ids.push(if let Some(col) = idcol {

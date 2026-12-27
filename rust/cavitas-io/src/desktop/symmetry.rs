@@ -45,12 +45,12 @@ fn component(expression: &str, xyz: [f64; 3]) -> Result<f64> {
                 1.0
             } else {
                 number(coef).ok_or_else(|| {
-                    refused(format!("invalid symmetry operation {expression}; repair its coefficients"))
+                    refused(format!("invalid symmetry operation {expression:?}; repair its coefficients"))
                 })?
             }) * xyz[d]
         } else {
             number(body)
-                .ok_or_else(|| refused(format!("invalid symmetry operation {expression}; supply x,y,z expressions")))?
+                .ok_or_else(|| refused(format!("invalid symmetry operation {expression:?}; supply x,y,z expressions")))?
         };
         value += sign * term;
     }
@@ -64,7 +64,7 @@ pub(super) fn expand(structure: &mut Structure, operations: &[String]) -> Result
         for op in operations {
             let terms: Vec<_> = op.split(',').collect();
             if terms.len() != 3 {
-                return Err(refused(format!("invalid CIF symmetry {op}; provide three components")));
+                return Err(refused(format!("invalid CIF symmetry {op:?}; provide three components")));
             }
             let mut p = [0.0; 3];
             for d in 0..3 {

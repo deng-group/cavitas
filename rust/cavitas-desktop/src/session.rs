@@ -79,10 +79,9 @@ impl Session {
         let input = Arc::new(
             if let Some(topology) = topology { Input::with_topology(path, topology) } else { Input::open(path) }
                 .map_err(|e| {
-                    Error::Refused(format!(
-                        "cannot open {}: {e}; check the file path, format and matching topology",
-                        path.display()
-                    ))
+                    let (shown, said) = (path.display().to_string(), e.to_string());
+                    let reason = said.strip_prefix(&format!("{shown}: ")).unwrap_or(&said).replace(&shown, "it");
+                    Error::Refused(format!("cannot open {shown}: {reason}; check the file path, format and matching topology"))
                 })?,
         );
         stages.mark("read and index");

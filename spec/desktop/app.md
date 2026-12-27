@@ -153,6 +153,15 @@ Windows/macOS window verification remains for those platform jobs.
   - the Windows build;
   - a picture of the native window, which needs the Screen Recording permission.
 
+### Report an issue
+
+- *(user, 2026-12-27: "also when report bug, this is ugly make it proper rounded corner thing. with a button for agents to submit issue automatically")*
+- An error's box carries **Report issue…**, which opens a card holding the title and the text of an issue for github.com/deng-group/cavitas. Issues there are public: the card says so, every word can be changed, and nothing leaves the computer before the person presses its filled button.
+- The report is written without paths, names of open files, the home folder, the user's name, accounts, addresses, and what the error quotes from a file (`desktop/src/issue-text.ts`). It adds the app's version and the system's.
+- **Submit issue** sends those words with GitHub's command line, as the account it is signed in to, which the card names. No agent stands between the press and GitHub: an agent given the text of a file's error could be steered by it, and would need the same sign-in.
+- With no `gh` or no sign-in the button is **Open GitHub**: the project's new-issue page in the browser, filled in, submitted there. **Copy for an agent** hands the words to an agent with a sign-in of its own.
+- An agent writes a report with `cavitas issue --title T --text X` (`app.issue`), which shows it on the card. It cannot submit it.
+
 ### Notebook links open in the app
 
 *(user, 2026-11-04: "can u edit cavitas so that when notebook makes a link to open in browser, the app acts like

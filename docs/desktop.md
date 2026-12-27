@@ -130,6 +130,7 @@ Following a run's cavities through its frames, and **Auto search**'s tracks, sta
 
 - **File → Save Image…** writes the focused pane's picture as PNG.
 - **File → Export Static Folder…** writes the same `cavitas-static/1` folder as Python's `View.export` ([library.md](library.md)).
+- **An error stays in a box at the foot of the window** until you close it. **Report issue…** opens a card with the report's title and text, to read and change before anything is sent; issues at github.com/deng-group/cavitas are public. Paths, your user name and what an error quotes from your file are left out. **Submit issue** sends it with GitHub's command line (`gh`) as the account it is signed in to; without `gh` or its sign-in, **Open GitHub** opens the page in your browser with the text filled in. **Copy for an agent** gives the same words to an agent that has a GitHub sign-in of its own. An agent can fill the card in (`cavitas issue --title T --text X`) but not submit it.
 - **Help → Graphics Report** names the backend and adapter in use, and says so when WebGPU is unavailable.
 
 ## Not yet

@@ -17,6 +17,7 @@ import { SettingsSchema } from "../src/settings/schema";
 import type { SceneDocument } from "../src/types";
 import { drawnGroups, type DrawnGroup, type Entry } from "../src/viewer/drawn";
 import { AROUND_A, AROUND_VEIL, aroundEntries, drawnBox, drawnKeys, entryKey, leavingGroups, splitFading } from "../src/viewer/fade";
+import { packGroups, unpackGroups } from "../src/viewer/packed-groups";
 import { atomRows, listed } from "../src/viewer/rows";
 import { fractionalOf } from "../src/viewer/origin";
 import { groupedEntries } from "../src/viewer/periodic-context";
@@ -67,6 +68,43 @@ describe("fading atoms in and out", () => {
     const touching = pairs(old).filter(({ first, second }) => !staying.has(entryKey(first)) || !staying.has(entryKey(second)));
     expect(pairs(leaving).map((each) => each.pair).sort()).toEqual(touching.map((each) => each.pair).sort());
     expect(leaving.every((group) => group.fade === "out")).toBe(true);
+  });
+
+  /** The groups as the app opens them: prepared in a worker, and read back from columns that make each atom anew. */
+  const opened = (groups: readonly DrawnGroup[]) => unpackGroups(structuredClone(packGroups(groups)));
+  const CHANGES: [string, object][] = [
+    ["periodic context switched off", { showPeriodicContext: false }],
+    ["the boundary's guests switched off", { showGuestPeriodicContext: false }],
+    ["bonds no longer completed across faces", { completeBondsAcrossFaces: false }],
+    ["the box's tolerance lowered", { window: { origin: [0, 0, 0], offset: [0, 0, 0], tolerance: 0 } }],
+    ["the box moved", { window: { origin: [0, 0, 0], offset: [0.3, 0.1, 0], tolerance: 1 } }],
+    ["the repeat shortened", { repeat: undefined }],
+  ];
+  for (const [change, settings] of CHANGES) {
+    it(`a scene the app opened loses the same atoms and bonds as one drawn here: ${change}`, () => {
+      const once = { count: 1, mode: "both" };
+      const wide = { repeat: { a: { count: 2, mode: "positive" }, b: once, c: once } };
+      const groups = (given: object) => drawnGroups(document, SettingsSchema.parse({ showPeriodicContext: true, ...given })).groups;
+      const old = groups(wide), staying = drawnKeys(groups({ ...wide, ...settings }));
+      const leaving = leavingGroups(opened(old), staying);
+      expect(pairs(leaving).map((each) => each.pair)).toEqual(pairs(leavingGroups(old, staying)).map((each) => each.pair));
+      expect(leaving.flatMap((group) => group.entries)).toEqual(leavingGroups(old, staying).flatMap((group) => group.entries));
+      const held = new Set(leaving.flatMap((group) => group.entries)), keys = new Set([...held].map(entryKey));
+      for (const { second } of pairs(leaving)) if (keys.has(entryKey(second))) expect(held).toContain(second);
+    });
+  }
+
+  it("a bond from a leaving atom to one around the box leaves with it", () => {
+    const drawnNow = drawnGroups(document, SettingsSchema.parse({ window: { origin: [0, 0, 0], offset: [0, 0, 0], tolerance: 1 }, showPeriodicContext: false }));
+    const { lower, upper } = drawnBox(drawnNow.cells, [0, 0, 0]);
+    const around = aroundEntries(document, document.sites.map((site) => site.cartesian), lower, upper, drawnKeys(drawnNow.groups));
+    const shell = splitFading(groupedEntries(document, [...drawnNow.groups.flatMap((group) => group.entries), ...around]),
+      (entry) => (entry.around !== undefined ? "around" : undefined), () => ({ around: true }));
+    const arrived = splitFading(shell, (entry) => (entry.around === undefined ? "arriving1" : undefined));
+    const own = arrived.filter((group) => !group.around);
+    const outside = (groups: readonly DrawnGroup[]) => pairs(groups).filter(({ second }) => second.around !== undefined).map((each) => each.pair).sort();
+    expect(outside(own).length).toBeGreaterThan(0);
+    expect(outside(leavingGroups(own, new Set()))).toEqual(outside(own));
   });
 
   it("the same box drawn again fades nothing", () => {

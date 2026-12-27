@@ -54,28 +54,30 @@ export function atomCount(groups: readonly DrawnGroup[]): number {
   return groups.reduce((sum, group) => sum + group.entries.length, 0);
 }
 
+interface Place { group: DrawnGroup; index: number; entry: Entry; tag: string | undefined }
+
 /**
  * The groups regrouped by `tagOf`: an atom with a tag moves into a copy of its
  * group keyed `<group> <tag>` and carrying `fade: tag`, and a stick moves with
- * an end that carries a tag, the end it moves with becoming its first.
+ * an end that carries a tag, the end it moves with becoming its first. An atom
+ * is found by its place or its key, never by its object: a scene the app opened
+ * makes a new one at every read (`packed-groups.ts`). A stick to an atom none
+ * of `groups` holds stays with its first.
  */
 export function splitFading(
   groups: readonly DrawnGroup[],
   tagOf: (entry: Entry) => string | undefined,
   marked: (tag: string) => Partial<DrawnGroup> = (tag) => ({ fade: tag }),
 ): DrawnGroup[] {
-  const tags = new Map<Entry, string | undefined>();
-  const tagged = (entry: Entry) => {
-    if (!tags.has(entry)) tags.set(entry, tagOf(entry));
-    return tags.get(entry);
-  };
-  if (!groups.some((group) => group.entries.some((entry) => tagged(entry) !== undefined))) return [...groups];
+  const tags = groups.map((group) => Array.from(group.entries, tagOf));
+  if (!tags.some((tagged) => tagged.some((tag) => tag !== undefined))) return [...groups];
   const out: DrawnGroup[] = [];
-  const at = new Map<Entry, { group: DrawnGroup; index: number }>();
-  for (const group of groups) {
+  const placed = groups.map((): Place[] => []);
+  const byKey = new Map<string, Place>();
+  for (const [from, group] of groups.entries()) {
     const parts = new Map<string, DrawnGroup>();
     for (const entry of group.entries) {
-      const tag = tagged(entry);
+      const tag = tags[from][placed[from].length];
       const name = tag ?? "";
       let part = parts.get(name);
       if (!part) {
@@ -83,18 +85,24 @@ export function splitFading(
         parts.set(name, part);
         out.push(part);
       }
-      at.set(entry, { group: part, index: part.entries.length });
+      const place = { group: part, index: part.entries.length, entry, tag };
+      placed[from].push(place);
+      byKey.set(entryKey(entry), place);
       part.entries.push(entry);
     }
   }
-  for (const group of groups) {
+  for (const [from, group] of groups.entries()) {
     for (const stick of group.sticks) {
-      const first = group.entries[stick.first];
-      const second = stick.endEntry ?? group.entries[stick.second];
-      const [owner, other] = tagged(first) === undefined && tagged(second) !== undefined ? [second, first] : [first, second];
-      const own = at.get(owner)!, far = at.get(other)!;
-      const moved: Stick = { first: own.index, second: far.index, strain: stick.strain, order: stick.order };
-      if (far.group !== own.group) moved.endEntry = other;
+      const first = placed[from][stick.first];
+      const second = stick.endEntry ? byKey.get(entryKey(stick.endEntry)) : placed[from][stick.second];
+      const { strain, order } = stick;
+      if (!second) {
+        first.group.sticks.push({ first: first.index, second: -1, strain, order, endEntry: stick.endEntry });
+        continue;
+      }
+      const [own, far] = first.tag === undefined && second.tag !== undefined ? [second, first] : [first, second];
+      const moved: Stick = { first: own.index, second: far.index, strain, order };
+      if (far.group !== own.group) moved.endEntry = far.entry;
       own.group.sticks.push(moved);
     }
   }
@@ -106,8 +114,7 @@ export function splitFading(
  * (`fade: "out"`): those atoms, and every bond with an end among them.
  */
 export function leavingGroups(groups: readonly DrawnGroup[], staying: ReadonlySet<string>): DrawnGroup[] {
-  const leaving = (entry: Entry) => !staying.has(entryKey(entry));
-  const split = splitFading(groups, (entry) => (leaving(entry) ? "out" : undefined));
+  const split = splitFading(groups, (entry) => (staying.has(entryKey(entry)) ? undefined : "out"));
   return split.filter((group) => group.fade === "out");
 }
 

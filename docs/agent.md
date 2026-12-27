@@ -532,6 +532,25 @@ What draws in the app.
 
 The backend drawing (WebGPU or WebGL) and its adapter.
 
+#### `cavitas issue`
+
+```text
+cavitas issue [--app PID] [--present {pop,quiet,hidden}] [--title TITLE] [--text TEXT]
+```
+
+Show the person an issue to report.
+
+Puts a report on the app's Report issue card: the app's last error, or your own `--title` and `--text`. The issue is public and only the person can submit it.
+
+```bash
+cavitas issue --title 'A pane turns grey' --text 'Steps: ...'
+```
+
+| Argument | What it does |
+| --- | --- |
+| `--title TITLE` | The issue's title |
+| `--text TEXT` | What was done, what happened and what was expected; the app adds its version and the system's, and takes out paths and the user's name |
+
 #### `cavitas measure`
 
 ```text
@@ -618,7 +637,7 @@ The app's links and, through each, the cloud's Workspaces, its linked Macs and i
 cavitas PATH [PATH ...] [--port PORT]
 ```
 
-Every path in its own pane of one split page, turned and stepped together. The page is served until Ctrl-C at an address that is printed, and opened in a browser wherever one can be reached: on this machine's desktop, or through the editor whose terminal this is. Over plain SSH the address is served read-only on the interface your ssh came in on. The other commands are: show, batch, export, describe, tolerance, trace, static, embed, device, layers, viewing, watch, set, keywords, select, selection, annotate, covering, shot, check, signoff, call, state, launch, apps, present, open, close, focus, window, windows, split, group, graphics, measure, manual, skill, sessions, link
+Every path in its own pane of one split page, turned and stepped together. The page is served until Ctrl-C at an address that is printed, and opened in a browser wherever one can be reached: on this machine's desktop, or through the editor whose terminal this is. Over plain SSH the address is served read-only on the interface your ssh came in on. The other commands are: show, batch, export, describe, tolerance, trace, static, embed, device, layers, viewing, watch, set, keywords, select, selection, annotate, covering, shot, check, signoff, call, state, launch, apps, present, open, close, focus, window, windows, split, group, graphics, measure, issue, manual, skill, sessions, link
 
 | Argument | What it does |
 | --- | --- |

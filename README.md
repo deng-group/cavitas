@@ -30,18 +30,18 @@ CIF (with symmetry), mmCIF, POSCAR/CONTCAR, XDATCAR, XYZ and extended XYZ, PDB, 
 
 Six open-source web viewers, each at its default settings, on five metal–organic frameworks of about a million atoms each. Speed is measured while the whole block turns, memory at rest.
 
-<p align="center"><a href="https://cavitas.app/benchmark/"><img src="https://raw.githubusercontent.com/deng-group/cavitas/main/docs/images/benchmark-2026-12-27.png" width="560" alt="Speed against memory at rest for six viewers on a million atoms: cavitas at 100 fps and 0.59 GB, megane, Mol*, 3Dmol.js, NGL and matterviz between 12 and 32 fps and 0.60 and 5.79 GB"></a></p>
+<p align="center"><a href="https://cavitas.app/blog/benchmark-2026-12-27"><img src="https://raw.githubusercontent.com/deng-group/cavitas/main/docs/images/benchmark-0.4.3.png" width="560" alt="Speed against memory at rest for six viewers on a million atoms: cavitas at 94 fps and 0.22 GB, megane, Mol*, NGL, 3Dmol.js and matterviz between 12 and 33 fps and 0.61 and 5.80 GB"></a></p>
 
 | Viewer | Speed, median fps | Memory at rest, GB |
 |---|---|---|
-| cavitas 0.4.2 | 100 | 0.59 |
-| megane 0.22.0 | 32 | 0.60 |
-| Mol* 5.14.0 | 28 | 0.62 |
+| cavitas 0.4.3 | 94 | 0.22 |
+| megane 0.22.0 | 33 | 0.61 |
+| Mol* 5.14.0 | 29 | 0.62 |
+| NGL 2.5.0 | 23 | 2.30 |
 | 3Dmol.js 3.0.0 | 22 | 2.48 |
-| NGL 2.5.0 | 22 | 2.31 |
-| matterviz 0.12.0 | 12 | 5.79 |
+| matterviz 0.12.0 | 12 | 5.80 |
 
-Averages over aluminium formate, MOF-5, HKUST-1, ZIF-8 and UiO-66, measured on 27 December 2026 on a MacBook Pro with an M1 chip in Chrome 159, at 1440 × 900 with the screen's 60 Hz limit off. cavitas was run once on each framework. With the whole block in view, cavitas and Mol* draw no bonds; the others do. More: [cavitas.app/benchmark](https://cavitas.app/benchmark/).
+Averages over aluminium formate, MOF-5, HKUST-1, ZIF-8 and UiO-66, measured on 27 December 2026 on a MacBook Pro with an M1 chip in Chrome 159, at 1440 × 900 with the screen's 60 Hz limit off. Each viewer was run once on each framework. With the whole block in view, cavitas and Mol* draw no bonds; the others do. More: [cavitas.app/blog/benchmark-2026-12-27](https://cavitas.app/blog/benchmark-2026-12-27).
 
 ## Cavities
 

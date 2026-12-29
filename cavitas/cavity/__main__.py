@@ -48,11 +48,11 @@ def main():
               f"{found.separation or 'off'}  {found.seconds:.2f} s  symmetry conflicts {found.symmetry_conflicts}")
         for kind, value in found.close_calls:
             print(f"  close call: {kind} {value:.3f}")
-        print(f"  {'label':<6}{'id':<5}{'kind':<9}{'dims':>5}{'volume A3':>11}{'widest A':>10}{'mult':>6}  "
+        print(f"  {'label':<6}{'id':<5}{'kind':<9}{'dims':>5}{'region A3':>11}{'centre A3':>11}{'widest A':>10}{'mult':>6}  "
               "widest (fractional)")
         for row in found.table:
             print(f"  {row['label']:<6}{row['id']:<5}{row['kind']:<9}{row['periodic_dimensions']:>5}"
-                  f"{row['volume_A3']:>11.1f}{row['widest_clearance_A']:>10.3f}{row['multiplicity']:>6}  "
+                  f"{row['volume_A3']:>11.1f}{row['centre_volume_A3']:>11.1f}{row['widest_clearance_A']:>10.3f}{row['multiplicity']:>6}  "
                   f"{row['widest_fractional']}")
         for window in found.windows:
             print(f"  window {' - '.join(window['cavities']):<12}{window['clearance_A']:.3f} A  at {window['fractional']}")

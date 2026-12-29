@@ -5,7 +5,7 @@
     found = space.cavities(probe=1.26)             # depth threshold automatic, separation off
     found.table, found.windows, found.labels, found.spheres
     space.filled_volumes(found)                    # what the probe fills in each cavity
-    every = cavity.batch(cavity.ase_frames(images), probe=1.26)   # many frames sharing native workers
+    every = cavity.batch(cavity.ase_frames(images), probe=1.26)   # many frames, a process each
 
 It imports nothing from the rest of cavitas; `cavitas.cavity` exports its names beside the analysis built on it.
 """

@@ -76,9 +76,8 @@ class CavitySearchSettings:
     the search's floor, and at least 0.3 (:func:`cavitas.cavity.grid.region_floor`)."""
 
     depth: float | None = None
-    """A space is its own cavity when its widest clearance exceeds the window leading out of it by at least this, in
-    angstroms; None chooses it automatically, at the largest relative gap among the spaces' depths
-    (:mod:`cavitas.components.cavity`)."""
+    """A space is its own cavity when its widest clearance exceeds the window leading out of it by at least this
+    fraction of its rise above the probe; None is the policy's, 1/3 (:mod:`cavitas.cavity.engine`)."""
 
     separation: float | None = None
     """Windows at least this wide, in angstroms, always join the spaces on either side; None joins nothing this way."""

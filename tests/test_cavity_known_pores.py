@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from cavitas.cavity.engine import Map
+from cavitas.cavity.engine.skeleton import skeleton
 
 FRAMES = json.loads((Path(__file__).parent / "data" / "pores.json").read_text())
 #        cavity   window  centre volume  filled volume  families (count, diameter) at 1.2 A
@@ -107,3 +108,66 @@ def test_the_compiled_grid_is_the_python_grid(monkeypatch):
     again, whose = space.grid(0.3, 1.2)
     np.testing.assert_allclose(height, again, atol=1e-6)
     np.testing.assert_array_equal(owner, whose)
+
+
+def crowded(seed):
+    """A cell with three clusters of small atoms beside open space, so an atom can touch a path between two empty spheres and leave again."""
+    rng = np.random.default_rng(1000 + seed)
+    size = rng.uniform(9, 13)
+    clusters = [rng.normal(rng.random(3), 0.045, (int(rng.integers(20, 40)), 3)) for _ in range(3)]
+    small = sum(map(len, clusters))
+    frac = np.concatenate([*clusters, rng.random((10, 3))])
+    radii = np.r_[rng.choice([0.1, 0.3], small), rng.choice([0.5, 1.2, 2.2], 10)]
+    return np.eye(3) * size + rng.uniform(-2, 2, (3, 3)) * (seed % 2), frac, radii
+
+
+SPHERES = {0: 488, 26: 423, 31: 586, 42: 428, 55: 548, 59: 542, 76: 397}
+"""How many empty spheres touch four atoms, counted alike by this engine and by the page's own (`web/src/features/cavity/engine/network.ts`)."""
+
+
+@pytest.mark.parametrize("seed", SPHERES)
+def test_no_atom_beside_a_path_is_missed(seed):
+    (_, radii, (start, end, _, narrow, _), given_up), _ = skeleton(*crowded(seed))
+    assert given_up == 0
+    assert np.count_nonzero(radii > 0) == SPHERES[seed]
+    assert np.all(narrow <= np.minimum(radii[start], radii[end]) + 1e-9)
+
+
+def boxed(name, side):
+    from ase.build import molecule
+
+    atoms = molecule(name, cell=[side] * 3, pbc=True)
+    atoms.center()
+    return atoms
+
+
+def extremes():
+    from ase import Atoms
+    from ase.build import bulk, fcc111, graphene
+
+    yield "no empty space", bulk("Cu", "fcc", a=3.6), []
+    yield "no empty space, two elements", bulk("NaCl", "rocksalt", a=5.64), []
+    yield "one atom", Atoms("H", cell=[5] * 3, pbc=True), [(3.130, 3)]
+    yield "one atom in a skewed cell", Atoms("Ar", cell=[[4, 0, 0], [3.5, 3, 0], [3.5, 1.5, 3]], pbc=True), [(0.830, 0)]
+    yield "a slab under vacuum", fcc111("Cu", (2, 2, 4), vacuum=10, periodic=True), [(7.728, 2)]
+    yield "a flat layer", graphene(vacuum=10), [(8.330, 2)]
+    yield "a molecule in a box", boxed("H2O", 12), [(8.661, 3)]
+
+
+@pytest.mark.parametrize("name, atoms, expected", extremes(), ids=[case[0] for case in extremes()])
+def test_structures_at_the_extremes(name, atoms, expected):
+    atoms.pbc = True
+    space = Map(atoms.cell.array, atoms.get_scaled_positions(), atoms.numbers, workers=1)
+    found = space.cavities(0.25, spacing=0.6)
+    assert space.edges_given_up == 0
+    assert [row["periodic_dimensions"] for row in found.table] == [dimensions for _, dimensions in expected]
+    assert [row["widest_clearance_A"] for row in found.table] == pytest.approx([radius for radius, _ in expected], abs=0.002)
+    assert space.filled_volumes(found).sum() <= atoms.cell.volume
+
+
+def test_what_cannot_be_mapped_is_said():
+    cell = np.eye(3) * 8.0
+    with pytest.raises(ValueError, match="no atoms are left"):
+        Map(cell, np.zeros((1, 3)), [6], excluded=[0])
+    with pytest.raises(ValueError, match="two atoms at one place"):
+        Map(cell, np.zeros((2, 3)), [6, 6], workers=1).cavities(0.25, spacing=1.0)

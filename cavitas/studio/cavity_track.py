@@ -7,22 +7,18 @@ reference search ran at, the voids linked frame to frame by
 :func:`cavitas.cavity.tracking.track`, and each guest placed in whichever
 tracked cavity holds its centre of mass in each frame.
 
-Every frame is searched independently. With the native frame API, Python threads pipeline the maps while
-their f64 queries and walkers share bounded Rayon pools and frame collections. The resident app uses
-two native cohorts on eight or more cores to keep Python graph/region work from serialising all frames.
-Older or absent extensions retain the spawned process pool (hosted by a helper for plain scripts).
+Every frame is searched independently, in spawned processes that search one frame at a time each (hosted by a helper
+for plain scripts).
 The answer is written into the scene document once it has been paid for.
 """
 
 from __future__ import annotations
 
-import multiprocessing
-import os
 import sys
 import threading
 import warnings
 from collections import OrderedDict
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from functools import partial
 from typing import Any, Callable, Mapping, Sequence
@@ -56,9 +52,7 @@ _finding = threading.Lock()
 def frame_searchers() -> Any:
     """The workers a track's frames are searched in, started once per session.
 
-    The native frame API shares a bounded Rayon pool within each interpreter (two interpreters for the
-    resident app on eight cores). Older extensions use one frame per spawned process. Spawning avoids
-    copying a notebook kernel's thread locks mid-hold. A spawned
+    One frame per spawned process. Spawning avoids copying a notebook kernel's thread locks mid-hold. A spawned
     worker imports the parent's ``__main__`` first, which in a kernel or under
     ``python -m`` is a guarded launcher and in a plain script is the whole
     script run again, so a script's processes live in a helper interpreter
@@ -69,26 +63,12 @@ def frame_searchers() -> Any:
     with _starting:
         if _pool is None:
             from ..queries import searches
-            from .frame_pool import FramePool, frame_worker
-
-            from ..cavity.engine.native import FrameThreads, frame_threads_available
+            from .frame_pool import FramePool
+            from .frame_workers import FrameWorkers
 
             main = sys.modules.get("__main__")
             script = getattr(getattr(main, "__spec__", None), "name", None) is None and hasattr(main, "__file__")
-            if frame_threads_available():
-                if not script and searches().limit >= 8:
-                    from .frame_cohorts import FrameCohorts
-
-                    _pool = FrameCohorts(searches().limit)
-                else:
-                    _pool = FrameThreads(searches().limit)
-                return _pool
-            _pool = (
-                FramePool(searches().limit)
-                if script
-                else ProcessPoolExecutor(searches().limit, mp_context=multiprocessing.get_context("spawn"),
-                                         initializer=frame_worker, initargs=(os.getpid(),))
-            )
+            _pool = FramePool(searches().limit) if script else FrameWorkers(searches().limit)
     return _pool
 
 

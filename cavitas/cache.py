@@ -19,7 +19,8 @@ handed.
 refine tolerances and the stationarity bound, so an upgrade changes the answer
 at identical settings. ``cavitas.__version__`` is therefore part of the key, and
 a version bump invalidates every entry rather than serving stale geometry in
-silence. That is legitimate here and nowhere else, because this is a rebuildable
+silence. So is the cavity engine's own version, for a checkout between two
+releases whose engine already answers differently. That is legitimate here and nowhere else, because this is a rebuildable
 cache and not a database: nothing is lost when a key stops matching.
 
 The locator is deliberately *not* in the key. The same bytes in another
@@ -85,10 +86,13 @@ class SearchIdentity:
 
     def key(self, content_sha256: str) -> str:
         """The cache key for these settings against those input bytes."""
+        from .cavity.engine.map import VERSION
+
         payload = json.dumps(
             {
                 "schema": CACHE_SCHEMA,
                 "cavitas": __version__,
+                "cavity_engine": VERSION,
                 "content": content_sha256,
                 "settings": self.settings_sha256,
                 "guest": self.guest,

@@ -4166,6 +4166,7 @@ of them.
 | `from_ase` | The map of an ASE `Atoms` object's framework: its widest points and the windows between them |
 | `Map` | The same from a cell, fractional coordinates and atomic numbers |
 | `cavities` | Cut a map at a probe, depth and separation into cavities |
+| `filled_volumes` | What the probe fills in each cavity of a cut: the volume an adsorption isotherm measures |
 | `Cavities` | What that cut gives: the table, the windows, the grid labels, one sphere per cavity |
 | `batch` | The cavities of every frame of a run, in parallel |
 | `ase_frames` | Frames from ASE `Atoms` objects, with the same guest atoms left out of every one |
@@ -4369,7 +4370,7 @@ analyze_cavities(
     accuracy: str = 'exact',
     narrowing: float = 0.4,
     region_probe: float | None = None,
-    radii: str = 'pymatgen',
+    radii: str | None = None,
     depth: float | None = None,
     separation: float | None = None,
 ) -> CavityAnalysis
@@ -4537,7 +4538,7 @@ Frames from ASE Atoms objects, with the same guest atoms left out of every one.
 cavity.batch(frames, probe, depth=None, separation=None, spacing=0.3, policy=Policy(), processes=None)
 ```
 
-The cavities of every frame, in frame order: a `Cavities` per frame, or the exception that frame raised. `processes` is the CPU budget (available cores, capped at sixteen by default). With the new native API, frames share a Rayon pool in this process. Without it, spawned workers each use one geometry thread.
+The cavities of every frame, in frame order: a `Cavities` per frame, or the exception that frame raised. `processes` is how many frames are searched at once (available cores, capped at sixteen by default), each on one thread; one frame, or one process, is searched in the caller's own. The processes are spawned, so a script calls it under `if __name__ == "__main__":`.
 
 #### `cavity.Cavities`
 
@@ -4572,6 +4573,14 @@ Cut the map: spaces where a guest centre has at least `probe` clearance, separat
 
 The whole map is merged before the probe cuts it, so a bulge whose neck is a hair narrower than the probe (it stands less than the policy's noise depth above the neck) stays with its space instead of becoming a cavity of its own. Only passages a guest centre can cross, and that would join the spaces on either side, count towards channels: a window too deep to join a space to its own copy in the next cell leaves it a pocket, as it is in a supercell, where the copy is a cavity of its own.
 
+#### `cavity.filled_volumes`
+
+```python
+cavity.filled_volumes(map_, found)
+```
+
+What the probe fills in each cavity of `found` (a cut of `map_`), in cubic angstroms: every point inside some empty sphere at least as wide as the probe whose centre the cavity holds. This is the volume a measured pore volume and PLATON's void volume mean; a row's `centre_volume_A3` counts only where the probe's centre can be, and its `volume_A3` is the region that is drawn. Measured on the grid `found` was cut on, and it grows by some per cent as that grid is made finer.
+
 #### `cavity.from_ase`
 
 ```python
@@ -4603,24 +4612,25 @@ The tolerance changes nothing about the search -- that is the whole finding of t
 #### `cavity.Map`
 
 ```python
-cavity.Map(cell, frac, numbers, excluded=(), policy=Policy(), workers=-1)
+cavity.Map(cell, frac, numbers, excluded=(), policy=Policy(), workers=-1, radii=None)
 ```
 
 Nodes (the widest points of the empty space, one per lattice orbit) and the windows between them.
 
-A window is where the passage between two spaces is narrowest: the point in the plane of three atoms equally far from their three surfaces, taken for every three neighbouring atoms. From just either side of it clearance rises to a widest point, so the window joins the two widest points reached by walking uphill from it, with its own clearance. Every empty sphere touching four atoms walks uphill too, which places each tetrahedron in a space.
+Both are read off the skeleton of the empty space: every empty sphere touching four atoms, and the paths between them that touch three, each with its narrowest place. A node is a sphere no path leads up from; a window is the widest way between two nodes, with the clearance and the position of its narrowest place.
 
-cell: 3x3 lattice vectors as rows, angstrom. frac: (n, 3) fractional coordinates. numbers: (n,) atomic numbers. excluded: indices of atoms that are not framework (guests), left out of the map. workers: processes for the geometry queries (-1 automatic, at most 16; 1 when frames are already built in parallel).
+cell: 3x3 lattice vectors as rows, angstrom. frac: (n, 3) fractional coordinates. numbers: (n,) atomic numbers. excluded: indices of atoms that are not framework (guests), left out of the map. workers: threads for the geometry queries (-1 automatic, at most 16; 1 when frames are already built in parallel). radii: a radius per atom, angstrom, in place of the policy's table.
 
 Refuses: `ValueError` radii must be one of {', '.join(RADII)}; got {policy.radii}; `ValueError` no {policy.radii} radius for atomic numbers {missing}.
 
 | Member | What it does |
 | --- | --- |
-| `cavity.Map.cavities(probe, depth=None, separation=None, spacing=0.3)` | Cut the map: spaces where a guest centre has at least `probe` clearance, separated where the window out of a space lies below the space's widest point by at least the fraction `depth` of how far that point rises above the probe (the policy's fraction when None), joined across windows of at least `separation` (off when None), and joined where two widest points are nearer than two probe radii. Grid labels are on the stored cell at `spacing`, -1 where no guest centre fits. |
-| `cavity.Map.containing_nodes(points, chunk=20000)` | The node of the tetrahedron containing each point: the 8 nearest tetrahedra first, then 32 for the rest. |
-| `cavity.Map.grid(spacing, floor=-inf)` | Grid points on the stored cell, their clearance, and the node of the tetrahedron containing each point with clearance at least `floor` (-1 outside every tetrahedron, -2 for points below every floor asked so far). Points are located once, the first time a floor reaches them. |
+| `cavity.Map.cavities(probe, depth=None, separation=None, spacing=0.3)` | Cut the map into cavities, as `cavity.cavities` does. |
+| `cavity.Map.filled_volumes(found)` | What the probe fills in each cavity of a cut, as `cavity.filled_volumes` does. |
+| `cavity.Map.grid(spacing, floor)` | Clearance at each grid point of the stored cell, and the node each point with clearance of at least `floor` belongs to: that of the empty sphere it lies deepest in. Kept, and measured again only when a lower floor is asked for. |
 | `cavity.Map.node_images(nodes)` | A KD-tree over the given nodes and their 26 neighbouring lattice copies, and which node each point is. |
 | `cavity.Map.operations()` | The crystal's whole space group, from spglib's standardized cell, as (A, b) acting on this cell's fractional coordinates (x -> A x + b): a supercell keeps every operation of its crystal, including those that do not map its own cell edges onto each other, and the standardized cell's lattice translations, which in a supercell move one copy of a pore onto another. |
+| `cavity.Map.place(shape, index)` | Cartesian positions of the grid points with the given (n, 3) indices. |
 | `cavity.Map.standard()` | spglib's dataset for this cell (standardization included), at the policy's tolerance. |
 | `cavity.Map.symmetry()` | Space-group rotations, translations and the symbol, from spglib at the policy's tolerance. |
 
@@ -4633,13 +4643,7 @@ Refuses: `ValueError` radii must be one of {', '.join(RADII)}; got {policy.radii
 ```python
 cavity.Policy(
     radii: str = 'alvarez',
-    core_A: float = 4.0,
-    margin_A: float = 10.0,
-    same_point_A: float = 0.05,
-    snap_A: float = 0.1,
-    gate_step_A: float = 0.02,
-    seed_reach_A: float = 1.0,
-    line_step_A: float = 0.02,
+    same_top_A: float = 1e-05,
     symprec: float = 0.1,
     noise_depth_A: float = 0.05,
     depth_fraction: float = 0.3333333333333333,
@@ -4723,7 +4727,7 @@ CavitySearchSettings(
     label_angle_symprec: float = 5.0,
     accuracy: str = 'exact',
     narrowing: float = 0.4,
-    radii: str = 'pymatgen',
+    radii: str | None = None,
     region_probe: float | None = None,
     depth: float | None = None,
     separation: float | None = None,
@@ -5401,7 +5405,7 @@ find_cavities(
     label_symprec: float = 0.01,
     label_position_tolerance: float = 0.1,
     label_angle_symprec: float = 5.0,
-    radii: str = 'pymatgen',
+    radii: str | None = None,
 ) -> list[Cavity]
 ```
 

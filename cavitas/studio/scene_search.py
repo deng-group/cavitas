@@ -57,7 +57,7 @@ def _search_key(
     min_radius: float | None,
     min_separation: float | None,
     accuracy: str = "low",
-    shape: tuple = (0.4, None, "pymatgen", None, None),
+    shape: tuple = (0.4, None, None, None, None),
 ) -> str | None:
     """What two searches have to agree on to be the same search, or ``None``.
 

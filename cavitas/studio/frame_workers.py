@@ -1,8 +1,8 @@
-"""A few spawned interpreters, each pipelining frames through a shared native pool.
+"""Spawned interpreters that search a run's frames, one frame at a time each, for a session or the app.
 
-On the eight-core M1, two four-thread native pools avoid serialising every frame's Python graph and
-region work under one GIL. Each submitted chunk contains independent frames, with two maps in flight
-per interpreter. This is also bounded in memory: completed maps release their native frame slots.
+A frame's search is many short numpy steps, which hold Python's lock between them, so frames share processes and not
+threads. Work is handed over a few frames at a time, each frame with a future of its own, and a piece of work nobody
+waits for any more is not started, or stops at its searches' next checkpoint.
 """
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from typing import Any
 
-_frames: Any = None
 #: One flag a chunk, shared with the session's process, which raises it to stop a chunk already running.
 _stops: Any = None
 #: How many chunks have a flag of their own: far more than are ever in flight at once.
@@ -25,15 +24,12 @@ class Stopped(Exception):
     """Nobody waits for this chunk any more."""
 
 
-def _start(parent: int, workers: int, stops: Any) -> None:
+def _start(parent: int, stops: Any) -> None:
     from .frame_pool import frame_worker
-    from ..cavity.engine.native import FrameThreads
 
     frame_worker(parent)
-    os.environ['NCPUS'] = str(workers)
-    global _frames, _stops
+    global _stops
     _stops = stops
-    _frames = FrameThreads(workers, pipelines=2)
 
 
 def _invoke(task: tuple[Any, tuple[Any, ...]], flag: int) -> tuple[bool, Any]:
@@ -53,21 +49,23 @@ def _invoke(task: tuple[Any, tuple[Any, ...]], flag: int) -> tuple[bool, Any]:
 
 
 def _chunk(tasks: list[tuple[Any, tuple[Any, ...]]], flag: int) -> list[tuple[bool, Any]]:
-    return list(_frames.map(_invoke, tasks, [flag] * len(tasks)))
+    return [_invoke(task, flag) for task in tasks]
 
 
-class FrameCohorts:
+class FrameWorkers:
     """Session pool with per-frame futures and explicit chunks, never timer-based coalescing.
 
-    ``submit_many`` receives all of a run's ready work, so its last, short chunk starts immediately too.
+    ``submit_many`` receives all of a run's ready work, and hands it over in chunks of at most eight frames, fewer
+    where eight would leave workers idle at the end.
     A chunk whose frames are all cancelled is not started, or stops at its searches' next checkpoint.
     """
     def __init__(self, workers: int):
         spawn = multiprocessing.get_context('spawn')
+        self._workers = workers
         self._stops = spawn.RawArray('b', FLAGS)
         self._flags = itertools.count()
         self._pool = ProcessPoolExecutor(
-            2, mp_context=spawn, initializer=_start, initargs=(os.getpid(), max(1, workers // 2), self._stops),
+            workers, mp_context=spawn, initializer=_start, initargs=(os.getpid(), self._stops),
         )
 
     def submit(self, function, /, *arguments, **keywords):
@@ -79,10 +77,11 @@ class FrameCohorts:
         try:
             pickle.dumps(tasks)
         except Exception as error:
-            raise BrokenProcessPool(f'the native frame cohort cannot load this search ({error!r})') from error
+            raise BrokenProcessPool(f'the frame workers cannot load this search ({error!r})') from error
         results = []
-        for start in range(0, len(tasks), 8):
-            chunk = tasks[start:start + 8]
+        size = min(8, max(1, len(tasks) // (4 * self._workers)))
+        for start in range(0, len(tasks), size):
+            chunk = tasks[start:start + size]
             frames = [Future() for _ in chunk]
             flag = next(self._flags) % FLAGS
             self._stops[flag] = 0

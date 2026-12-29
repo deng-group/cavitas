@@ -1,4 +1,4 @@
-"""Native cavity geometry against the unchanged Python scientific oracle."""
+"""The compiled cavity grid against the Python one, and batches of frames."""
 
 from pathlib import Path
 
@@ -30,8 +30,7 @@ def test_native_full_map_and_regions_match_python_oracle(compiled, monkeypatch, 
     monkeypatch.setenv("CAVITAS_CAVITY_BACKEND", "python")
     oracle = Map(*frame, workers=1).cavities(0.25, spacing=0.5)
     monkeypatch.delenv("CAVITAS_CAVITY_BACKEND")
-    for mode, threads in (("cpu", 1), ("cpu", 2), ("gpu", 2)):
-        monkeypatch.setenv("CAVITAS_CAVITY_BACKEND", mode)
+    for threads in (1, 2):
         found = Map(*frame, workers=threads).cavities(0.25, spacing=0.5)
         assert len(found.table) == len(oracle.table)
         assert found.space_group == oracle.space_group
@@ -64,20 +63,6 @@ def test_the_last_bit_of_the_coordinates_chooses_neither_a_centre_nor_a_name(com
         assert np.abs((apart + 0.5) % 1 - 0.5).max() < 2e-3
 
 
-def test_gpu_triangles_are_exact_or_fall_back_with_a_reason(compiled, monkeypatch):
-    from scipy.spatial import Delaunay
-
-    points = np.random.default_rng(718).normal(size=(200, 3))
-    simplices = Delaunay(points).simplices
-    monkeypatch.setenv("CAVITAS_CAVITY_BACKEND", "cpu")
-    cpu = compiled.neighbour_triangles(np.asarray(simplices, np.int64), points)
-    monkeypatch.setenv("CAVITAS_CAVITY_BACKEND", "gpu")
-    gpu = compiled.neighbour_triangles(np.asarray(simplices, np.int64), points)
-    np.testing.assert_array_equal(cpu, gpu)
-    assert compiled.triangle_backend.startswith(("gpu:", "cpu:"))
-    print("triangle backend:", compiled.triangle_backend)
-
-
 def test_batch_matches_serial_and_keeps_frame_errors_in_place(compiled):
     atoms = ase.io.read(Path(__file__).resolve().parents[1] / "sample_data/Al_0co2-1.cif")
     frame = (atoms.cell.array, atoms.get_scaled_positions(wrap=True), atoms.numbers)
@@ -100,6 +85,34 @@ def test_missing_and_disabled_native_kernel_use_the_python_path(monkeypatch):
     assert kernels(1) is None
     monkeypatch.setenv("CAVITAS_CAVITY_BACKEND", "python")
     assert kernels(1) is None
+
+
+@pytest.mark.parametrize("geometry", [{}, {"CavityKernels": lambda workers: object()}])
+def test_an_extension_too_old_for_the_grid_is_named_once(monkeypatch, geometry):
+    import warnings
+    from types import SimpleNamespace
+
+    from cavitas.cavity.engine import native
+
+    monkeypatch.delenv("CAVITAS_CAVITY_BACKEND", raising=False)
+    monkeypatch.setattr(native, "_told", False)
+    old = SimpleNamespace(geometry=SimpleNamespace(**geometry))
+    monkeypatch.setattr(native.importlib, "import_module", lambda _name: old)
+    with pytest.warns(RuntimeWarning, match="too old to hold the cavity kernels"):
+        assert kernels(1) is None
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert kernels(1) is None
+
+
+@pytest.mark.parametrize("broken", ["shape", "position", "spheres"])
+def test_the_compiled_grid_refuses_input_it_cannot_read(compiled, broken):
+    given = dict(cell=np.eye(3) * 5, shape=[4, 4, 4], atoms=np.zeros((1, 3)), radii=np.ones(1),
+                 centres=np.full((1, 3), 2.5), sizes=np.ones(1), node=np.zeros(1, np.int64))
+    assert compiled.grid_fields(*given.values(), 0.5)[0].shape == (4, 4, 4)
+    given |= {"shape": dict(shape=[4, 4]), "position": dict(atoms=np.zeros((1, 2))), "spheres": dict(sizes=np.ones(2))}[broken]
+    with pytest.raises(ValueError):
+        compiled.grid_fields(*given.values(), 0.5)
 
 
 def test_worker_budget_respects_scheduler_and_automatic_cap(monkeypatch):
@@ -158,21 +171,6 @@ def test_hall_database_has_the_same_standard_operations():
         assert keys(found) == keys(oracle)
 
 
-def test_range_maximum_snap_matches_sorted_ball_query_including_ties(compiled):
-    from scipy.spatial import cKDTree
-
-    rng = np.random.default_rng(885)
-    centres = rng.normal(size=(1000, 3))
-    centres[:6] = np.vstack([np.eye(3), -np.eye(3)]) * 0.1
-    centres[6:20] = centres[0]
-    heights = rng.integers(0, 10, len(centres)).astype(float)
-    points = np.vstack([np.zeros((1, 3)), rng.normal(size=(1000, 3))])
-    close = cKDTree(centres).query_ball_point(points, 0.1)
-    expected = [row[int(np.argmax(heights[row]))] if row else -1 for row in close]
-    np.testing.assert_array_equal(compiled.highest_spheres(points, centres, heights, 0.1), expected)
-    np.testing.assert_array_equal(compiled.highest_spheres(points, np.empty((0, 3)), np.empty(0), 0.1), -1)
-
-
 def test_marker_nearest_sites_match_full_minimum_image_search_with_ties_and_fallback():
     from types import SimpleNamespace
     from pymatgen.core import Lattice
@@ -229,9 +227,3 @@ def test_exact_repeat_certificate_rejects_inexact_replicas():
     atoms = ase.io.read(Path(__file__).resolve().parents[1] / "sample_data/Al_0co2-1.cif").repeat((2, 2, 2))
     atoms.positions[0, 0] += 1e-5
     assert repeated_dataset(atoms.cell.array, atoms.get_scaled_positions(wrap=True), atoms.numbers, 0.1) is None
-
-
-@pytest.mark.parametrize("shape", [(4, 5, 3), (4, 6, 2)])
-def test_native_gradient_rejects_invalid_shapes(compiled, shape):
-    with pytest.raises(ValueError, match="vectors"):
-        compiled.shortest_in_hull(np.zeros(shape), np.ones(shape[:2], bool))

@@ -2,11 +2,6 @@
 //! (`spec/rust/workspace.md`).
 
 pub mod bonds;
-pub mod cavity;
-#[cfg(any(feature = "python", test))]
-mod cavity_snap;
-#[cfg(feature = "cavity-gpu")]
-mod cavity_gpu;
 pub mod components;
 pub mod contacts;
 pub mod hull;
@@ -32,10 +27,3 @@ mod python_scene;
 mod python_cavity;
 #[cfg(feature = "python")]
 mod python_cavity_fields;
-#[cfg(feature = "python")]
-mod python_cavity_gradient;
-
-#[cfg(any(feature = "python", test))]
-mod cavity_clearance;
-#[cfg(feature = "python")]
-mod python_cavity_frames;

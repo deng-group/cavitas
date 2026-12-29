@@ -16,6 +16,9 @@ from .stopping import checkpoint
 
 RADII = {"alvarez": vdw_radii}
 
+VERSION = 2
+"""Raised whenever the same structure and settings give a different map, so nothing stored under an older engine is read as this one's. 1 was the map walked uphill from sampled points (cavitas 0.4.3 and before); 2 is read off the exact network of empty spheres."""
+
 
 @dataclass(frozen=True)
 class Policy:
@@ -82,6 +85,8 @@ class Map:
         if policy.radii not in RADII:
             raise ValueError(f"radii must be one of {', '.join(RADII)}; got {policy.radii!r}")
         keep = np.setdiff1d(np.arange(len(numbers)), np.asarray(excluded, int))
+        if not len(keep):
+            raise ValueError("no atoms are left to map: every one of them is excluded")
         self.policy = policy
         self.cell = np.asarray(cell, float)
         self.frac = np.mod(np.asarray(frac, float)[keep], 1.0)
@@ -182,6 +187,9 @@ class Map:
             if getattr(self, "_standard", None) is None:
                 self._standard = spglib.get_symmetry_dataset((self.cell, self.frac, self.numbers),
                                                              symprec=self.policy.symprec)
+            if self._standard is None:
+                raise ValueError(f"spglib cannot read this structure's symmetry at {self.policy.symprec} A: "
+                                 "are two atoms at one place?")
         return self._standard
 
     def operations(self):

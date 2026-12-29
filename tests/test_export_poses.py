@@ -492,3 +492,11 @@ def test_the_loop_that_closes_export_filter_show(corpus, tmp_path, plan):
         assert f"{len(tight)} of {len(frame):,} structures" in repr(shown)
     finally:
         shown.stop()
+
+
+def test_a_new_cavity_engine_invalidates_every_entry(plan, monkeypatch):
+    """A checkout between two releases answers differently under the same package version."""
+    identity = plan.identity()
+    before = identity.key("deadbeef")
+    monkeypatch.setattr("cavitas.cavity.engine.map.VERSION", 0)
+    assert identity.key("deadbeef") != before

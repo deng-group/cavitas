@@ -1,7 +1,8 @@
-"""Cavities of many frames at once: concurrent frame pipelines sharing a native pool and frame collection.
+"""Cavities of many frames at once, one process a frame at a time.
 
 A frame is `(cell, frac, numbers)` or `(cell, frac, numbers, excluded)`. A frame that fails gives its exception in
-its place, so one bad frame does not lose the others.
+its place, so one bad frame does not lose the others. Processes and not threads: a frame is many short numpy steps,
+which hold Python's lock between them.
 """
 
 from concurrent.futures import ProcessPoolExecutor
@@ -9,8 +10,8 @@ from functools import partial
 from multiprocessing import get_context
 
 from .map import Map, Policy
+from .native import worker_count
 from .view import cavities
-from .native import worker_count, FrameThreads, frame_threads_available
 
 
 def frame_cavities(frame, probe, depth, separation, spacing, policy):
@@ -24,16 +25,15 @@ def frame_cavities(frame, probe, depth, separation, spacing, policy):
 
 def batch(frames, probe, depth=None, separation=None, spacing=0.3, policy=Policy(), processes=None):
     """The cavities of every frame, in frame order: a `Cavities` per frame, or the exception that frame raised.
-    `processes` is the CPU budget (available cores, capped at sixteen by default). With the new native API,
-    frames share a Rayon pool in this process. Without it, spawned workers each use one geometry thread."""
+    `processes` is how many frames are searched at once (available cores, capped at sixteen by default), each on one
+    thread; one frame, or one process, is searched here."""
+    frames = list(frames)
     run = partial(frame_cavities, probe=probe, depth=depth, separation=separation, spacing=spacing, policy=policy)
-    workers = worker_count(-1) if processes is None else processes
-    if frame_threads_available():
-        with FrameThreads(workers) as pool:
-            return list(pool.map(run, frames))
-    with ProcessPoolExecutor(workers,
-                             mp_context=get_context("spawn")) as pool:
-        return list(pool.map(run, frames))
+    workers = min(worker_count(-1 if processes is None else processes), len(frames))
+    if workers <= 1:
+        return [run(frame) for frame in frames]
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
+        return list(pool.map(run, frames, chunksize=max(1, len(frames) // (8 * workers))))
 
 
 def ase_frames(images, excluded=()):

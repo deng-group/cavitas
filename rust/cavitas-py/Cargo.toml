@@ -9,9 +9,6 @@ license.workspace = true
 name = "_native"
 crate-type = ["cdylib"]
 
-[features]
-cavity-gpu = ["cavitas-geometry/cavity-gpu"]
-
 [dependencies]
 cavitas-core.workspace = true
 pyo3 = { workspace = true, features = ["extension-module"] }

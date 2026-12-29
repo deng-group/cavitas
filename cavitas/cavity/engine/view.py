@@ -92,7 +92,7 @@ def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0,
             parent[rj], shift[rj] = ri, delta
             top[ri] = max(top[ri], top[rj])
             loops.setdefault(ri, []).extend(loops.pop(rj, []))
-    roots = np.array([find(i) for i in range(n)])
+    roots = np.array([find(i) for i in range(n)], int)
     rank = {r: int(np.linalg.matrix_rank(np.array(loops[r]))) if loops.get(r) else 0 for r in set(roots.tolist())}
     return roots, rank
 
@@ -143,7 +143,7 @@ def join_within_a_guest(map_, root, nodes, reach, probe, tie=1e-3):
     leader = {}
     for r in sorted(tops, key=lambda r: -tops[r]):
         leader.setdefault(component[index[r]], r)
-    joined = np.array([leader[component[index[r]]] if r in index else r for r in root.tolist()])
+    joined = np.array([leader[component[index[r]]] if r in index else r for r in root.tolist()], int)
     return joined, np.array(compared)
 
 
@@ -339,10 +339,10 @@ def cavities(map_, probe, depth=None, separation=None, spacing=0.3):
     widest = widest_nodes(map_, root, nodes)
     roots = sorted(widest, key=lambda r: tuple(np.round(map_.node_frac[widest[r]] % 1, 3) % 1))
     index = {r: i for i, r in enumerate(roots)}
-    cavity = np.array([index.get(r, -1) for r in root.tolist()])
+    cavity = np.array([index.get(r, -1) for r in root.tolist()], int)
 
     component, orbit, conflicts = symmetry_classes(map_, cavity, nodes, len(roots))
-    tops = np.array([map_.node_height[widest[r]] for r in roots])
+    tops = np.array([map_.node_height[widest[r]] for r in roots], float)
     classes = sorted(set(component.tolist()), key=lambda k: (-round(float(tops[component == k].max()), 3), k))
     letter = {k: family_name(i) for i, k in enumerate(classes)}
     families = [letter[k] for k in component]
@@ -361,7 +361,8 @@ def cavities(map_, probe, depth=None, separation=None, spacing=0.3):
     height, owner = map_.grid(spacing, probe)
     shape = np.array(height.shape)
     free = (height >= probe) & (owner >= 0)
-    labels = np.where(free, cavity[owner], -1).astype(np.int32)
+    labels = np.full(height.shape, -1, np.int32)
+    labels[free] = cavity[owner[free]]
     for bulge, sides in shared.items():
         rows = np.argwhere(free & np.isin(owner, np.flatnonzero(root == bulge)))
         if not len(rows):

@@ -1,24 +1,25 @@
-"""Native chunks keep ordering, isolate frame errors, and cancel queued work as a unit."""
+"""Chunks keep ordering, isolate frame errors, and cancel queued work as a unit."""
 from concurrent.futures import ThreadPoolExecutor
 import itertools
 import threading
 import pytest
 
 from cavitas.cavity.engine.stopping import checkpoint
-from cavitas.studio import frame_cohorts
+from cavitas.studio import frame_workers
 
 
 def run_chunk(tasks, flag):
-    return [frame_cohorts._invoke(task, flag) for task in tasks]
+    return [frame_workers._invoke(task, flag) for task in tasks]
 
 
 def make_pool(monkeypatch, chunk=None):
-    pool = frame_cohorts.FrameCohorts.__new__(frame_cohorts.FrameCohorts)
+    pool = frame_workers.FrameWorkers.__new__(frame_workers.FrameWorkers)
     pool._pool = ThreadPoolExecutor(1)
-    pool._stops = [0] * frame_cohorts.FLAGS
+    pool._workers = 1
+    pool._stops = [0] * frame_workers.FLAGS
     pool._flags = itertools.count()
-    monkeypatch.setattr(frame_cohorts, '_stops', pool._stops)
-    monkeypatch.setattr(frame_cohorts, '_chunk', chunk or run_chunk)
+    monkeypatch.setattr(frame_workers, '_stops', pool._stops)
+    monkeypatch.setattr(frame_workers, '_chunk', chunk or run_chunk)
     return pool
 
 
@@ -48,11 +49,11 @@ def test_cancelled_chunk_never_runs_and_running_chunk_can_finish(monkeypatch):
     try:
         futures = pool.submit_many((divmod, (index, 3)) for index in range(16))
         assert began.wait(5)
-        for future in futures[8:]:
+        for future in futures[4:]:
             assert future.cancel()
         release.set()
-        assert [future.result(timeout=5) for future in futures[:8]] == [divmod(i, 3) for i in range(8)]
-        assert all(future.cancelled() for future in futures[8:])
+        assert [future.result(timeout=5) for future in futures[:4]] == [divmod(i, 3) for i in range(4)]
+        assert all(future.cancelled() for future in futures[4:])
         assert len(calls) == 1
     finally:
         release.set()
@@ -90,5 +91,18 @@ def test_unpicklable_search_requests_the_existing_thread_fallback(monkeypatch):
     try:
         with pytest.raises(BrokenProcessPool):
             pool.map(lambda a: a, [1])
+    finally:
+        pool.shutdown()
+
+
+@pytest.mark.heavy
+def test_every_worker_is_used_and_a_frame_that_nobody_waits_for_stops():
+    pool = frame_workers.FrameWorkers(2)
+    try:
+        assert len(set(pool.map(eval, ["__import__('time').sleep(0.05) or __import__('os').getpid()"] * 40))) == 2
+        endless = pool.submit_many([(search_for_ever, ())] * 2)
+        for frame in endless:
+            frame.cancel()
+        assert pool.map(divmod, [7, 8], [3, 3]) == [(2, 1), (2, 2)]
     finally:
         pool.shutdown()

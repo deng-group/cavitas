@@ -227,7 +227,7 @@ class Followed:
             return searched(structure, guests)
 
     def start(self, job: Job) -> None:
-        """Start concurrent frame pipelines and return; native frames share bounded pools via frame_searchers."""
+        """Start the frames' searches in the frame workers and return."""
         from .cavity_track import _found, _finding, frame_searchers, frame_task
 
         pool = frame_searchers()

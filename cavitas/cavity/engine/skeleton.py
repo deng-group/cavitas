@@ -1,11 +1,11 @@
 """The exact skeleton of the empty space: every empty sphere touching four atoms, and the paths between them that touch three.
 
-Clearance is the distance to the nearest atom surface. Its Voronoi diagram for spheres of different sizes (the Voronoi S-network, or Apollonius diagram) holds every widest point at a vertex and every narrowest passage on an edge. Each edge is followed from a vertex in closed form: the centres of spheres touching three atoms lie on one conic, and the first atom to touch the growing sphere is its far end. A first guess comes from near atoms; an atom found inside the guessed sphere is met earlier, so it replaces the guess until none is left. No step size, no neighbour limit, no walking.
+Clearance is the distance to the nearest atom surface. Its Voronoi diagram for spheres of different sizes (the Voronoi S-network, or Apollonius diagram) holds every widest point at a vertex and every narrowest passage on an edge. Each edge is followed from a vertex in closed form: the centres of spheres touching three atoms lie on one conic, and the first atom to touch the growing sphere is its far end. A first guess comes from near atoms; an atom found inside the guessed sphere is met earlier, so it replaces the guess until none is left; then every atom that could touch a sphere on the way is tried as well (`on_the_way`), so none that comes near and leaves again is missed. No step size, no neighbour limit, no walking.
 
-Atoms are displaced by about `JITTER` so that no five surfaces are ever equally near; clearance moves by no more than that, and every number returned is taken from the undisplaced atoms.
+Atoms are displaced by about `JITTER`, and the cell's corners too, since the copies of one atom move together, so that no five surfaces are ever equally near; clearance moves by about that much, and every number a map gives is taken from the undisplaced atoms.
 """
 
-from itertools import combinations
+from math import dist
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -15,11 +15,13 @@ from .stopping import checkpoint
 
 JITTER = 1e-6
 FIRST_GUESS = 24
-START_PLACES = 16
-ALIKE = 1e-3
-FLAT = 1e-2
+START_PLACES = 32
+SAME_PLACE = 1e-4
+"""Two centres on the same four atoms nearer than this are one vertex reached along two edges."""
 EMPTY = 1e-10
 """How far inside a sphere another surface may reach before the sphere counts as not empty: rounding, far below JITTER."""
+ROOM = 1e-7
+"""Added to a bound on where an atom can matter, so that rounding never leaves one out."""
 
 
 class Crystal:
@@ -68,6 +70,22 @@ class Crystal:
             nearer = distance - radius < height
             height[nearer], copy[nearer] = distance[nearer] - radius, members[index[nearer]]
         return height, self.atom[copy], self.shift[copy] + home.astype(int)
+
+    def within(self, points, reach):
+        """Every atom whose surface comes within `reach` of each point, as point number, atom and lattice shift."""
+        needed = reach.max(initial=0.0) + self.radii.max()
+        if needed > self.margin:
+            self.spread(needed + 0.5)
+        home = np.floor(points @ self.inverse)
+        inside = points - home @ self.cell
+        rows, copies = [np.empty(0, int)], [np.empty(0, int)]
+        for radius, members, tree in self.groups:
+            found = tree.query_ball_point(inside, np.maximum(reach + radius, 0), workers=self._threads(points), return_sorted=False)
+            counts = np.fromiter(map(len, found), int, len(found))
+            rows.append(np.repeat(np.arange(len(points)), counts))
+            copies.append(members[np.concatenate([np.empty(0, int), *found]).astype(int)])
+        row, copy = np.concatenate(rows), np.concatenate(copies)
+        return row, self.atom[copy], self.shift[copy] + home.astype(int)[row]
 
     def near(self, points, k):
         """The `k` nearest atom centres to each point, as atoms and lattice shifts."""
@@ -138,25 +156,59 @@ def tangent(conic, rho, height):
     return p1 * rise[:, None] + normal * lift[:, None], rise
 
 
-def follow(crystal, atoms, shifts, fourth, centre, rho):
-    """Follow edges to their far ends. `atoms`, `shifts` (n, 4) are the vertex each starts from, at `centre` with radius `rho`; the edge touches the three atoms other than column `fourth` and leaves it behind.
+def passes_widest(start, turn):
+    """Whether the way along a closed conic goes through its widest sphere, which is where the angle is zero."""
+    return np.abs(np.mod(start + 0.5 * turn + np.pi, 2 * np.pi) - np.pi) <= 0.5 * np.abs(turn)
 
-    Returns the atom and shift met at the far end, its centre and radius, and the narrowest radius on the way."""
-    n = len(atoms)
+
+def on_the_way(crystal, origin, conic, begin, end, start, turn, seen):
+    """Every atom that could touch a sphere on the way from one empty sphere to another, as edge number, atom and lattice shift.
+
+    `begin`, `end` are centres and radii, `start` the position on the conic (`position_on`) and `turn` how far the way goes from it; every atom whose centre is nearer to the beginning than `seen` has been tried already.
+    Along an open conic that crosses the plane of its three atoms the radius is convex in the height, and the centre strays from the straight line between the ends by less than the radius falls below its own straight line. So a sphere on the way lies inside the ball interpolated between the two ends, and an atom touches one only if it reaches into such a ball: a quadratic in the place along the line. On the other two kinds of conic every sphere lies in a ball around the middle of the way, and the atoms that reach into it are all kept."""
+    (centre, rho), (far, far_rho) = begin, end
+    line, rise = far - centre, far_rho - rho
+    length = np.linalg.norm(line, axis=1)
+    middle = centre + line * (0.5 * (1 + rise / np.maximum(length, 1e-12)))[:, None]
+    around = 0.5 * (length + rho + far_rho)
+    p0, p1, normal, a, b, c = conic
+    apart = (a >= 0) & (b * b < 4 * a * c)
+    around[apart] += 2 * np.abs(rise[apart])
+    loose = apart | (a < 0)
+    closed = np.flatnonzero(a < 0)
+    if len(closed):
+        a, b, c = (x[closed] for x in conic[3:])
+        centre_rho, half = -b / (2 * a), np.sqrt(np.maximum(b * b - 4 * a * c, 0)) / (2 * -a)
+        angle = start[closed] + 0.5 * turn[closed]
+        widest = passes_widest(start[closed], turn[closed])
+        middle[closed] = (origin[closed] + p0[closed] + p1[closed] * (centre_rho + half * np.cos(angle))[:, None]
+                          + normal[closed] * (np.sqrt(-a) * half * np.sin(angle))[:, None])
+        around[closed] = (np.where(widest, centre_rho + half, np.maximum(rho[closed], far_rho[closed]))
+                          + np.linalg.norm(p1[closed], axis=1) * half * np.minimum(0.5 * np.abs(turn[closed]), 2.0))
+    unseen = np.flatnonzero(np.linalg.norm(middle - centre, axis=1) + around + crystal.radii.max() + ROOM > seen)
+    row, atom, shift = crystal.within(middle[unseen], around[unseen] + ROOM)
+    row = unseen[row]
+    away = crystal.at(atom, shift) - centre[row]
+    size = rho[row] + crystal.radii[atom]
+    square = (length ** 2 - rise ** 2)[row]
+    slope = (away * line[row]).sum(1) + size * rise[row]
+    with np.errstate(all="ignore"):
+        place = np.where(square > 0, np.clip(slope / square, 0, 1), 0.5)
+    inside = (square * place - 2 * slope) * place + (away * away).sum(1) - size ** 2 < -EMPTY
+    kept = np.flatnonzero(inside | loose[row])
+    return row[kept], atom[kept], shift[kept]
+
+
+def travel(crystal, conic, held, held_shift, behind, behind_shift, centre, rho, way):
+    """Move an empty sphere at `centre` with radius `rho` along a curve on which it goes on touching the atoms `held`, until it touches one more. `way` is +1 or -1, towards larger or smaller `position_on`; `behind` is the atom it also touches at the start, -1 for none.
+
+    Returns the atom and shift met (-1 where rounding made it impossible), the centre and radius there, the position on the conic at the start and how far it went."""
+    n = len(held)
     rows = np.arange(n)
-    others = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])[fourth]
-    triple, triple_shift = atoms[rows[:, None], others], shifts[rows[:, None], others]
-    corners, corner_radii = crystal.at(triple, triple_shift), crystal.radii[triple]
-    origin, r0 = corners[:, 0], corner_radii[:, 0]
-    behind, behind_shift = atoms[rows, fourth], shifts[rows, fourth]
-    conic = conics(corners, corner_radii)
+    origin, r0 = crystal.at(held[:, 0], held_shift[:, 0]), crystal.radii[held[:, 0]]
     closed = conic[3] < 0
-    height = ((centre - origin) * conic[2]).sum(1)
-    start = position_on(conic, rho, height)
-    along, grow = tangent(conic, rho, height)
-    leaving = ((centre - crystal.at(behind, behind_shift)) * along).sum(1) / np.maximum(rho + crystal.radii[behind], 1e-12)
-    way = np.where(leaving >= grow, 1.0, -1.0)
-    lowest = -corner_radii.min(1)
+    start = position_on(conic, rho, ((centre - origin) * conic[2]).sum(1))
+    lowest = -crystal.radii[held].min(1)
 
     def same(atom, shift, other, other_shift):
         return (atom == other) & (shift == other_shift).all(-1)
@@ -171,19 +223,19 @@ def follow(crystal, atoms, shifts, fourth, centre, rho):
         ring = closed[edges][:, None, None]
         ahead = np.where(ring, np.mod(ahead, 2 * np.pi), ahead)
         usable = np.isfinite(ahead) & (rho_ > np.maximum(lowest[edges][:, None], -radius)[..., None])
-        for corner in range(3):
-            usable &= ~same(atom, shift, triple[edges, corner][:, None], triple_shift[edges, corner][:, None])[..., None]
+        for corner in range(held.shape[1]):
+            usable &= ~same(atom, shift, held[edges, corner][:, None], held_shift[edges, corner][:, None])[..., None]
         # The start itself is where the atom behind touches: that one place is not ahead, whatever rounding says.
         own = same(atom, shift, behind[edges][:, None], behind_shift[edges][:, None])
         distance = np.where(usable, np.where(ring, np.minimum(ahead, 2 * np.pi - ahead), np.abs(ahead)), np.inf)
         nearer = distance[..., 0] <= distance[..., 1]
         usable[..., 0] &= ~(own & nearer)
         usable[..., 1] &= ~(own & ~nearer)
-        ahead = np.where(usable & (ahead > 0), ahead, np.inf).reshape(len(edges), -1)
+        ahead = np.where(usable & (ahead > 0), ahead, np.inf).reshape(len(edges), 2 * atom.shape[1])
         pick = ahead.argmin(1)
         at = np.arange(len(edges))
         return (ahead[at, pick], atom[at, pick // 2], shift[at, pick // 2],
-                rho_.reshape(len(edges), -1)[at, pick], height_.reshape(len(edges), -1)[at, pick])
+                rho_.reshape(ahead.shape)[at, pick], height_.reshape(ahead.shape)[at, pick])
 
     met, met_shift = np.full(n, -1), np.zeros((n, 3), int)
     reach, new_rho, new_height = np.full(n, np.inf), np.full(n, np.nan), np.full(n, np.nan)
@@ -191,37 +243,80 @@ def follow(crystal, atoms, shifts, fourth, centre, rho):
     def keep(edges, found):
         reach[edges], met[edges], met_shift[edges], new_rho[edges], new_height[edges] = found
 
-    waiting, k = rows, min(FIRST_GUESS, crystal.tree.n)
+    waiting, k, seen = rows, min(FIRST_GUESS, crystal.tree.n), np.zeros(n)
     while len(waiting):
-        found = first(waiting, *crystal.near(centre[waiting], k))
+        atom, shift = crystal.near(centre[waiting], k)
+        seen[waiting] = np.linalg.norm(crystal.at(atom[:, -1], shift[:, -1]) - centre[waiting], axis=1)
+        found = first(waiting, atom, shift)
         ok = np.isfinite(found[0])
         keep(waiting[ok], [x[ok] for x in found])
         waiting = waiting[~ok]
         if k == crystal.tree.n:
             break
         k = min(4 * k, crystal.tree.n)
+
+    def shorten(edges, places, radii):
+        """Where a sphere on the way is not empty, the atom inside it is met earlier. Returns the edges whose sphere is empty and those brought nearer."""
+        clear, atom, shift = crystal.nearest(places)
+        blocked = clear < radii - EMPTY
+        found = first(edges[blocked], atom[blocked][:, None], shift[blocked][:, None])
+        earlier = found[0] < reach[edges[blocked]]
+        # No earlier place: the start was not a vertex to within rounding. The edge is given up, and counted by the caller.
+        met[edges[blocked][~earlier]] = -1
+        keep(edges[blocked][earlier], [x[earlier] for x in found])
+        return edges[~blocked], edges[blocked][earlier]
+
+    a, b, c = conic[3:]
+    with np.errstate(all="ignore"):
+        root = np.sqrt(np.maximum(b * b - 4 * a * c, 0))
+        far, near = (-b - root) / (2 * a), (-b + root) / (2 * a)
     active = np.flatnonzero(met >= 0)
     end = np.full((n, 3), np.nan)
     while len(active):
         checkpoint()
         end[active] = (origin[active] + conic[0][active] + conic[1][active] * new_rho[active, None]
                        + conic[2][active] * new_height[active, None])
-        clear, atom, shift = crystal.nearest(end[active])
-        blocked = clear < new_rho[active] - EMPTY
-        edges = active[blocked]
-        if not len(edges):
-            break
-        found = first(edges, atom[blocked][:, None], shift[blocked][:, None])
-        earlier = found[0] < reach[edges]
-        # No earlier place: the start was not a vertex to within rounding. The edge is given up, and counted by the caller.
-        met[edges[~earlier]] = -1
-        active = edges[earlier]
-        keep(active, [x[earlier] for x in found])
+        settled, active = shorten(active, end[active], new_rho[active])
+        # The widest sphere of a closed way is looked at too: it bounds how far off an atom can matter.
+        round_ = closed[settled] & passes_widest(start[settled], way[settled] * reach[settled])
+        widest = settled[round_]
+        kept, nearer = shorten(widest, origin[widest] + conic[0][widest] + conic[1][widest] * far[widest, None], far[widest])
+        settled, active = np.concatenate([settled[~round_], kept]), np.concatenate([active, nearer])
+        # An edge whose end is empty may still have an atom that touches on the way and leaves again.
+        row, atom, shift = on_the_way(crystal, origin[settled], [x[settled] for x in conic], (centre[settled], rho[settled]),
+                                      (end[settled], new_rho[settled]), start[settled], way[settled] * reach[settled], seen[settled])
+        other = ~same(atom[:, None], shift[:, None], held[settled[row]], held_shift[settled[row]]).any(1)
+        row, atom, shift = row[other], atom[other], shift[other]
+        found = first(settled[row], atom[:, None], shift[:, None])
+        order = np.lexsort((found[0], row))
+        order = order[np.diff(row[order], prepend=-1) != 0]
+        order = order[found[0][order] < reach[settled[row[order]]]]
+        keep(settled[row[order]], [x[order] for x in found])
+        active = np.concatenate([active, settled[row[order]]])
+    return met, met_shift, end, new_rho, start, reach
+
+
+def follow(crystal, atoms, shifts, fourth, centre, rho):
+    """Follow edges to their far ends. `atoms`, `shifts` (n, 4) are the vertex each starts from, at `centre` with radius `rho`; the edge touches the three atoms other than column `fourth` and leaves it behind.
+
+    Returns the atom and shift met at the far end, its centre and radius, and the narrowest radius on the way and where it is."""
+    rows = np.arange(len(atoms))
+    others = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])[fourth]
+    held, held_shift = atoms[rows[:, None], others], shifts[rows[:, None], others]
+    corners = crystal.at(held, held_shift)
+    origin = corners[:, 0]
+    behind, behind_shift = atoms[rows, fourth], shifts[rows, fourth]
+    conic = conics(corners, crystal.radii[held])
+    along, grow = tangent(conic, rho, ((centre - origin) * conic[2]).sum(1))
+    leaving = ((centre - crystal.at(behind, behind_shift)) * along).sum(1) / np.maximum(rho + crystal.radii[behind], 1e-12)
+    way = np.where(leaving >= grow, 1.0, -1.0)
+    met, met_shift, end, new_rho, start, reach = travel(crystal, conic, held, held_shift, behind, behind_shift, centre, rho, way)
     a, b, c = conic[3:]
+    closed = a < 0
     with np.errstate(all="ignore"):
         root = np.sqrt(np.maximum(b * b - 4 * a * c, 0))
-        plane = np.where(np.abs(a) < 1e-14, -c / b, np.stack([(-b - root) / (2 * a), (-b + root) / (2 * a)], -1).max(-1))
-        plane = np.where(closed, np.minimum((-b - root) / (2 * a), (-b + root) / (2 * a)), plane)
+        one, two = (-b - root) / (2 * a), (-b + root) / (2 * a)
+        plane = np.where(np.abs(a) < 1e-14, -c / b, np.where(closed, np.minimum(one, two), np.maximum(one, two)))
         crossed = np.where(closed, np.mod(way * (np.pi - start), 2 * np.pi) < reach, start * (start + way * reach) < 0)
     bottleneck = np.minimum(rho, new_rho)
     in_plane = crossed & (plane < bottleneck)
@@ -231,45 +326,72 @@ def follow(crystal, atoms, shifts, fourth, centre, rho):
     return met, met_shift, end, new_rho, bottleneck, where
 
 
-def four_atom_spheres(corners, radii):
-    """Both spheres touching four atoms: centres (n, 2, 3) and radii (n, 2), the smaller first, nan where there is none."""
-    x0, r0 = corners[:, 0], radii[:, 0]
-    matrix = corners[:, 1:] - x0[:, None]
-    cross = np.cross(matrix[:, [1, 2, 0]], matrix[:, [2, 0, 1]])
-    det = (matrix[:, 0] * cross[:, 0]).sum(1)
-    solvable = np.abs(det) > 1e-12
-    cross /= np.where(solvable, det, 1.0)[:, None, None]
-    rhs = 0.5 * ((matrix ** 2).sum(-1) - radii[:, 1:] ** 2 + r0[:, None] ** 2)
-    u = np.einsum("nk,nkj->nj", rhs, cross)
-    v = np.einsum("nk,nkj->nj", r0[:, None] - radii[:, 1:], cross)
-    a, b, c = (v * v).sum(1) - 1, 2 * ((u * v).sum(1) - r0), (u * u).sum(1) - r0 ** 2
-    with np.errstate(all="ignore"):
-        q = -0.5 * (b + np.where(b >= 0, 1.0, -1.0) * np.sqrt(b * b - 4 * a * c))
-        rho = np.sort(np.stack([q / a, c / q], -1), axis=1)
-    rho[~solvable] = np.nan
-    return x0[:, None] + u[:, None] + v[:, None] * rho[..., None], rho
+def rise(crystal, points):
+    """A vertex above each point: the sphere there grows away from the atom that sets it until it touches a second, away from both until it touches a third, and along the edge of the three to a fourth."""
+    rho, first, first_shift = crystal.nearest(points)
+    origin, r0 = crystal.at(first, first_shift), crystal.radii[first]
+    away = points - origin
+    away[np.linalg.norm(away, axis=1) < 1e-9] = [1.0, 0.0, 0.0]
+    away /= np.linalg.norm(away, axis=1)[:, None]
+
+    def touches(atom, shift):
+        """The radius at which the sphere growing away from the first atom touches another."""
+        apart, radius = origin[:, None] - crystal.at(atom, shift), crystal.radii[atom]
+        along = (apart * away[:, None]).sum(-1)
+        closing = 2 * (radius - r0[:, None] - along)
+        gap = (apart * apart).sum(-1) + 2 * along * r0[:, None] + r0[:, None] ** 2 - radius ** 2
+        with np.errstate(all="ignore"):
+            size = gap / closing
+        return np.where((closing > 0) & (size > np.maximum(rho[:, None] - EMPTY, -radius)), size, np.inf)
+
+    # Copies of the first atom itself always stand in the way somewhere, so there is a first guess.
+    atom, shift = np.repeat(first[:, None], len(SHIFTS), 1), first_shift[:, None] + SHIFTS
+    size = touches(atom, shift)
+    rows, pick = np.arange(len(points)), size.argmin(1)
+    second, second_shift, wide = atom[rows, pick], shift[rows, pick], size[rows, pick]
+    while True:
+        clear, atom, shift = crystal.nearest(origin + away * (r0 + wide)[:, None])
+        size = touches(atom[:, None], shift[:, None])[:, 0]
+        nearer = (clear < wide - EMPTY) & (size < wide)
+        if not nearer.any():
+            break
+        second[nearer], second_shift[nearer], wide[nearer] = atom[nearer], shift[nearer], size[nearer]
+
+    centre = origin + away * (r0 + wide)[:, None]
+    line = crystal.at(second, second_shift) - origin
+    length = np.linalg.norm(line, axis=1)
+    line /= length[:, None]
+    level, slope = 0.5 * (length + (r0 ** 2 - crystal.radii[second] ** 2) / length), (r0 - crystal.radii[second]) / length
+    side = centre - origin
+    side -= (side * line).sum(1)[:, None] * line
+    flat = np.linalg.norm(side, axis=1) < 1e-9
+    side[flat] = np.cross(line[flat], np.eye(3)[np.abs(line[flat]).argmin(1)])
+    side /= np.linalg.norm(side, axis=1)[:, None]
+    conic = (line * level[:, None], line * slope[:, None], side, 1 - slope ** 2, 2 * (r0 - level * slope), r0 ** 2 - level ** 2)
+    held, held_shift = np.stack([first, second], 1), np.stack([first_shift, second_shift], 1)
+    nobody, nowhere = np.full(len(points), -1), np.zeros((len(points), 3), int)
+    for _ in range(2):
+        met, met_shift, centre, rho = travel(crystal, conic, held, held_shift, nobody[:len(held)], nowhere[:len(held)], centre, wide,
+                                             np.ones(len(held)) if held.shape[1] == 2 else np.where(grow >= 0, 1.0, -1.0))[:4]
+        kept = met >= 0
+        held = np.column_stack([held, met])[kept]
+        held_shift = np.concatenate([held_shift, met_shift[:, None]], 1)[kept]
+        centre, wide = centre[kept], rho[kept]
+        if held.shape[1] == 3:
+            corners = crystal.at(held, held_shift)
+            conic = conics(corners, crystal.radii[held])
+            grow = tangent(conic, wide, ((centre - corners[:, 0]) * conic[2]).sum(1))[1]
+    return held, held_shift, centre, wide
 
 
-def canonical(crystal, atoms, shifts, centres, rho):
-    """A name for each vertex that no lattice translation changes: its atoms in order, shifts taken from the first, and which of the two spheres touching them it is. Also the ordered atoms and that first shift.
-
-    The two are told apart by size, or, when they are of one size, mirrored in a plane the atoms nearly share, by their side of it."""
+def canonical(crystal, atoms, shifts, centres):
+    """A name for the atoms of each vertex that no lattice translation changes: the atoms in order and their shifts taken from the first. Also that order, the first shift, and the centre taken from the first atom."""
     order = np.lexsort((shifts[..., 2], shifts[..., 1], shifts[..., 0], atoms), axis=1)
     atoms = np.take_along_axis(atoms, order, 1)
     shifts = np.take_along_axis(shifts, order[..., None], 1)
     first = shifts[:, 0]
     relative = shifts - first[:, None]
-    corners = crystal.at(atoms, shifts)
-    both = four_atom_spheres(corners, crystal.radii[atoms])[1]
-    single = ~np.isfinite(both).all(1)
-    larger = np.abs(both[:, 1] - rho) < np.abs(both[:, 0] - rho)
-    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    above = ((centres - corners[:, 0]) * normal).sum(1) > 0
-    # Four atoms nearly in a plane leave the two sizes to rounding, and their spheres are mirror images: the side decides.
-    planar = np.abs(((corners[:, 3] - corners[:, 0]) * normal).sum(1)) <= FLAT
-    alike = planar | (~single & (np.nan_to_num(both[:, 1] - both[:, 0]) <= ALIKE))
-    which = np.where(alike, 2 + above, np.where(single, 0, larger))
-    return np.column_stack([atoms, relative[:, 1:].reshape(len(atoms), 9), which]), order, first
+    return np.column_stack([atoms, relative[:, 1:].reshape(len(atoms), 9)]), order, first, centres - crystal.at(atoms[:, 0], first)
 
 
 class Network:
@@ -285,12 +407,19 @@ class Network:
     def enter(self, atoms, shifts, centres, radii):
         """Number of each vertex and the lattice offset from the stored copy to this one; new ones are stored in the home cell."""
         crystal = self.crystal
-        key, order, first = canonical(crystal, atoms, shifts, centres, radii)
+        key, order, first, seat = canonical(crystal, atoms, shifts, centres)
         names = np.ascontiguousarray(key).view(np.dtype((np.void, key.dtype.itemsize * key.shape[1]))).reshape(-1)
         vertex, fresh, known = np.empty(len(names), int), [], len(self.centres)
-        for row, name in enumerate(names.tolist()):
-            number = vertex[row] = self.names.setdefault(name, len(self.names))
-            if number == known + len(fresh):
+        for row, (name, place) in enumerate(zip(names.tolist(), seat.tolist())):
+            # Two spheres can touch the same four atoms: they are told apart by where they are.
+            spheres = self.names.setdefault(name, [])
+            for number, there in spheres:
+                if dist(place, there) < SAME_PLACE:
+                    vertex[row] = number
+                    break
+            else:
+                vertex[row] = known + len(fresh)
+                spheres.append((known + len(fresh), place))
                 fresh.append(row)
         if fresh:
             home = np.floor(centres[fresh] @ crystal.inverse).astype(int)
@@ -326,23 +455,6 @@ class Network:
         return [np.concatenate(x) for x in zip(*self.found)] if self.found else []
 
 
-def seed_vertices(crystal, points, near=12):
-    """Vertices to start from: every empty sphere touching four of the `near` atoms whose surfaces are nearest to each point."""
-    atom, shift = crystal.near(points, min(4 * near, crystal.tree.n))
-    surface = np.linalg.norm(points[:, None] - crystal.at(atom, shift), axis=2) - crystal.radii[atom]
-    order = np.argsort(surface, axis=1)[:, :near]
-    atom, shift = np.take_along_axis(atom, order, 1), np.take_along_axis(shift, order[..., None], 1)
-    fours = np.array(list(combinations(range(atom.shape[1]), 4)))
-    atoms, shifts = atom[:, fours].reshape(-1, 4), shift[:, fours].reshape(-1, 4, 3)
-    centres, radii = four_atom_spheres(crystal.at(atoms, shifts), crystal.radii[atoms])
-    found = []
-    for column in (0, 1):
-        rows = np.flatnonzero(np.isfinite(radii[:, column]) & (radii[:, column] > 0))
-        rows = rows[np.abs(crystal.nearest(centres[rows, column])[0] - radii[rows, column]) < 0.1 * EMPTY]
-        found.append((atoms[rows], shifts[rows], centres[rows, column], radii[rows, column]))
-    return [np.concatenate(x) for x in zip(*found)]
-
-
 def covered(crystal, points, centres, radii):
     """Whether each point lies inside one of the empty spheres or their lattice copies."""
     inside = np.zeros(len(points), bool)
@@ -365,17 +477,24 @@ def skeleton(cell, frac, radii, workers=1, tries=6):
     """The whole network of a crystal, and how far out atom copies were needed. Tries another displacement when rounding made an edge impossible to follow."""
     counts = np.maximum(1, np.round(np.linalg.norm(cell, axis=1) / 3.0)).astype(int)
     starts = (np.stack(np.meshgrid(*[np.arange(k) for k in counts], indexing="ij"), -1).reshape(-1, 3) + 0.37) / counts @ cell
+    # No place is farther than half a step's diagonal from a start, and clearance changes by no more than the distance.
+    apart = np.linalg.norm(np.array([[1, 1, 1], [1, 1, -1], [1, -1, 1], [-1, 1, 1]]) / counts @ cell, axis=1).max() / 2
     margin, best = 6.0, None
     for attempt in range(tries):
-        displaced = frac + np.random.default_rng(attempt).uniform(-JITTER, JITTER, frac.shape) @ np.linalg.inv(cell)
-        crystal = Crystal(cell, displaced, radii, margin, workers)
+        shake = np.random.default_rng(attempt)
+        displaced = frac + shake.uniform(-JITTER, JITTER, frac.shape) @ np.linalg.inv(cell)
+        crystal = Crystal(cell + shake.uniform(-JITTER, JITTER, (3, 3)), displaced, radii, margin, workers)
         while True:
             network = Network(crystal)
             clear = crystal.nearest(starts)[0]
+            if clear.max() + apart + radii.max() > margin:
+                margin = clear.max() + apart + radii.max()
+                crystal.spread(margin)
+                clear = crystal.nearest(starts)[0]
             waiting = starts[np.argsort(-clear, kind="stable")][:max(1, int((clear > 0).sum()))]
             # The widest places reach the whole network; a place none of its spheres covers may belong to a part not reached yet.
             while len(waiting) and network.radii.max(initial=0.0) + radii.max() <= margin:
-                network.explore(seed_vertices(crystal, waiting[:START_PLACES]))
+                network.explore(rise(crystal, waiting[:START_PLACES]))
                 waiting = waiting[START_PLACES:]
                 waiting = waiting[~covered(crystal, waiting, network.centres, network.radii)]
             needed = network.radii.max(initial=0.0) + radii.max()
@@ -388,7 +507,11 @@ def skeleton(cell, frac, radii, workers=1, tries=6):
             best = network
         if best.given_up == 0 and len(best.radii):
             break
-    return (best.centres, best.radii, best.edges(), best.given_up), margin
+    straight = best.crystal.inverse @ cell
+    edges = best.edges()
+    if edges:
+        edges[4] = edges[4] @ straight
+    return (best.centres @ straight, best.radii, edges, best.given_up), margin
 
 
 def basins(radii, edges, tolerance):

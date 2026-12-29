@@ -6,6 +6,10 @@ import { useScene, type PanelPlace } from "../state/store";
 import { IconButton } from "../ui/controls";
 import { Appearing } from "../ui/Appearing";
 import { Resizer } from "./Resizer";
+import { DrawerGrip } from "./DrawerGrip";
+import { cornerRoom } from "./corner-room";
+import { isCovering } from "../viewer/cover";
+import { useSelection } from "../state/selection";
 import { usePanelTiles, type Tile } from "./tiles";
 import { inPane } from "../shell/protocol";
 import { mark } from "../lib/timeline";
@@ -122,7 +126,7 @@ export function Panel() {
   }, [settings.panelWidth]);
 
   useRowClearance(paneRef, open && settings.showChrome);
-  useCornerClearance(open);
+  useCornerRoom();
 
   return (
     <>
@@ -133,6 +137,7 @@ export function Panel() {
         {open && settings.showChrome && (
           <Resizer width={settings.panelWidth} onWidth={(panelWidth) => patch({ panelWidth })} target={paneRef} />
         )}
+        {open && settings.showChrome && <DrawerGrip label="Resize the panel" onShut={() => patch({ panelOpen: false })} />}
         <div
           ref={paneRef}
           className="panel-pane glass"
@@ -223,7 +228,10 @@ export function Panel() {
       {settings.showPanelToggle && settings.showChrome && (
         <IconButton
           title="Open the panel (P)"
-          onClick={() => patch({ panelOpen: true })}
+          onClick={() => {
+            patch({ panelOpen: true });
+            if (!inPane(runtime) && isCovering(runtime)) useSelection.of(runtime).getState().setOpen(false);
+          }}
           size={36}
           // No opacity of its own when shown: a utility would outrank the
           // full-screen rule that fades it with the rest of the chrome.
@@ -295,52 +303,57 @@ function useRowClearance(pane: React.RefObject<HTMLDivElement | null>, open: boo
   }, [runtime, pane, open]);
 }
 
+/** The row's pieces in the order they are put away, as a split page's row does (`FOLDS` in `shell/chrome.ts`). */
+const ROW_PIECES = [".strip-steps", ".window-toggle", ".playback-split"];
+
 /**
- * Keep the panel's button and the badges beside it out from under the list's row of controls in a viewer of its own:
- * where the row reaches across to them, as in a viewer narrower than the row and the corner together, they stand below
- * the row instead (`--corner-drop`), as a split page's pane's corner buttons do (`--pane-corner-drop`, `shell/pane.ts`).
+ * Keep the panel's button on the line of the list's row, clear of it, at every width in a viewer of its own: the badges beside the button go under it (`data-corner-stacked`) and then the row puts its own pieces away (`data-row-fold`), by the viewer's width alone (`cornerRoom`). A button never goes to a second line.
  */
-function useCornerClearance(open: boolean): void {
+function useCornerRoom(): void {
   const runtime = useRuntime();
   useLayoutEffect(() => {
     const root = rootElement(runtime);
     if (inPane(runtime)) return;
-    let said = -1;
+    // A piece put away has no width, so each keeps the one it was last drawn at.
+    const drawn = ROW_PIECES.map(() => 0);
     const measure = () => {
-      const row = root.querySelector<HTMLElement>(".strip-controls")?.getBoundingClientRect();
-      const ground = root.getBoundingClientRect();
-      let left = Infinity;
-      for (const corner of root.querySelectorAll<HTMLElement>(".panel-toggle, .corner-extras-float > *")) {
-        const box = corner.getBoundingClientRect();
-        if (box.width > 0) left = Math.min(left, box.left);
-      }
-      const over = row && row.width > 0 && row.right + CLEARANCE > left;
-      const drop = over ? Math.ceil(row.bottom + CLEARANCE - ground.top - PANEL_INSET_PX) : 0;
-      if (drop === said) return;
-      said = drop;
-      root.toggleAttribute("data-corner-dropped", drop > 0);
-      if (drop) root.style.setProperty("--corner-drop", `${drop}px`);
-      else root.style.removeProperty("--corner-drop");
+      const row = root.querySelector<HTMLElement>(".strip-controls");
+      const pieces: number[] = [];
+      ROW_PIECES.forEach((selector, index) => {
+        const piece = row?.querySelector<HTMLElement>(selector);
+        if (piece?.offsetWidth) drawn[index] = piece.offsetWidth;
+        pieces.push(piece ? drawn[index]! : 0);
+      });
+      const { stacked, folded } = cornerRoom(root.clientWidth, {
+        inset: CORNER_X_PX,
+        gap: row ? Number.parseFloat(getComputedStyle(row).columnGap) || 0 : 0,
+        button: root.querySelector<HTMLElement>(".panel-toggle")?.offsetWidth ?? 0,
+        list: row?.querySelector<HTMLElement>(".strip-toggle")?.offsetWidth ?? 0,
+        pieces,
+      });
+      root.toggleAttribute("data-corner-stacked", stacked);
+      if (folded) root.dataset.rowFold = String(folded);
+      else delete root.dataset.rowFold;
     };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(root);
     const row = root.querySelector<HTMLElement>(".strip-controls");
     if (row) watch.observe(row);
-    const extras = root.querySelector<HTMLElement>(".corner-extras-float");
-    if (extras) watch.observe(extras);
     return () => {
       watch.disconnect();
-      root.removeAttribute("data-corner-dropped");
-      root.style.removeProperty("--corner-drop");
+      root.removeAttribute("data-corner-stacked");
+      delete root.dataset.rowFold;
     };
-  }, [runtime, open]);
+  }, [runtime]);
 }
 
 /** The gap kept between the row and the card, as between any two floating surfaces here. */
 const CLEARANCE = 8;
 /** The stylesheet's `--panel-inset`. */
 const PANEL_INSET_PX = 12;
+/** The stylesheet's `--corner-x` over a scene. */
+const CORNER_X_PX = 20;
 
 function PanelTitle({ title }: { title: string }) {
   return <h2 className="panel-title min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{title}</h2>;
@@ -408,10 +421,10 @@ function PanelHeader({
       </IconButton>
       {search}
       <IconButton title="Close the panel (P)" onClick={onClose} size={36}>
-        {/* Where the panel covers the viewer it closes like a window; a
+        {/* Where the panel covers the viewer or is its drawer it closes like a window; a
             pane's panel is always the card beside its scene. */}
-        <PanelRight size={16} strokeWidth={1.75} className={inPane(runtime) ? "" : "[[data-cover]_&]:hidden"} />
-        {!inPane(runtime) && <X size={16} strokeWidth={1.75} className="hidden [[data-cover]_&]:block" />}
+        <PanelRight size={16} strokeWidth={1.75} className={inPane(runtime) ? "" : "[[data-cover]_&]:hidden [[data-drawer]_&]:hidden"} />
+        {!inPane(runtime) && <X size={16} strokeWidth={1.75} className="hidden [[data-cover]_&]:block [[data-drawer]_&]:block" />}
       </IconButton>
       </div>
       {searchField}

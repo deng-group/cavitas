@@ -63,6 +63,21 @@ export function lensBeside(
   return { scale, x: after - scale * before, y: 0 };
 }
 
+/** The least of the scene a drawer leaves that the picture is still scaled down to fit; higher than that, the drawer goes over it. */
+const LEAST_ABOVE = 160;
+
+/**
+ * The move that carries a picture framed in the whole canvas `box` into the part of it above `drawerTop`, where the panel or the list is a drawer along its foot (`fitOf` in `cover-rule.ts`): scaled to the shorter side of what is left over the canvas's own, its middle on the middle of what is left. In the same CSS pixels as `lensBeside`.
+ */
+export function lensAbove(box: { top: number; width: number; height: number }, drawerTop: number | null): Lens {
+  if (drawerTop === null) return NO_LENS;
+  const height = Math.max(1, box.height);
+  const width = Math.max(1, box.width);
+  const free = Math.max(LEAST_ABOVE, drawerTop - box.top);
+  if (free >= height) return NO_LENS;
+  return { scale: Math.min(width, free) / Math.min(width, height), x: 0, y: 1 - free / height };
+}
+
 /** A pointer at normalised device coordinates on the canvas, as the projection put it before `lens` moved the picture. */
 export function unlensed(x: number, y: number, lens: Lens): { x: number; y: number } {
   return { x: (x - lens.x) / lens.scale, y: (y - lens.y) / lens.scale };

@@ -17,6 +17,43 @@ export function covers(width: number, height: number, cardWidth: number): boolea
   return cardWidth > width * CARD_SHARE_OF_WIDTH || CARD_HEIGHT > height * CARD_SHARE_OF_HEIGHT;
 }
 
+/** The least height of a viewer whose surfaces open as a drawer; in a lower one half the height holds no page, and they cover it. */
+export const DRAWER_VIEWER_HEIGHT = 400;
+
+/** The least height a drawer rests at: its grip, the panel's header and two rows. */
+export const DRAWER_LEAST = 160;
+
+/** A drawer let go lower than this is shut. */
+export const DRAWER_SHUT = 110;
+
+/** What a drawer pulled all the way up leaves of the viewer's top: the corner rows of buttons. */
+export const DRAWER_CLEARANCE = 64;
+
+/** The share of the viewer's height a drawer opens at, until a hand drags it. */
+export const DRAWER_SHARE = 0.5;
+
+/** The scene left above a drawer under which the playhead and the axis key stand down: they would meet the corner rows. */
+export const DRAWER_SCENE_LEAST = 240;
+
+/** How a viewer's panel and list open: a floating card beside the scene, a drawer along its foot, or the whole viewer. */
+export type Fit = "card" | "drawer" | "whole";
+
+/** Where a floating card does not fit (`covers`) for want of width, the surfaces are a drawer, with the scene above it; for want of height, the whole viewer. */
+export function fitOf(width: number, height: number, cardWidth: number): Fit {
+  if (!covers(width, height, cardWidth)) return "card";
+  return cardWidth > width * CARD_SHARE_OF_WIDTH && height >= DRAWER_VIEWER_HEIGHT ? "drawer" : "whole";
+}
+
+/** The highest a drawer can be pulled in a viewer `viewerHeight` tall. */
+export function drawerMost(viewerHeight: number): number {
+  return Math.max(DRAWER_LEAST, viewerHeight - DRAWER_CLEARANCE);
+}
+
+/** The height a drawer rests at for the share of the viewer it was left at. */
+export function drawerHeight(viewerHeight: number, share: number): number {
+  return Math.round(Math.min(drawerMost(viewerHeight), Math.max(DRAWER_LEAST, viewerHeight * share)));
+}
+
 /** The width the list opens at: the frame strip's, until a hand drags it. */
 export const LIST_WIDTH = 328;
 

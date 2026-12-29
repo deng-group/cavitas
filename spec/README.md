@@ -121,7 +121,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | `panel/` | `tooltips.md` | No native tooltips: names in `aria-label`, longer words in `aria-description`, never the browser's box |
 | `panel/` | `widgets.md` | Settings kept on the scene as widgets on a grid; the editor, its gallery and named sets |
 | `panel/` | `controls-on-hover.md` | `chrome_on_hover` (off by default): on, the buttons fade out until the pointer is over the scene |
-| `panel/` | `card-or-cover.md` | The panel and the list are a floating card of at most 45% of the viewer or the whole viewer, never in between |
+| `panel/` | `card-or-cover.md` | The panel and the list are a floating card of at most 45% of the viewer, a drawer dragged up and down where the viewer is narrow, or the whole viewer; the buttons along the top keep one line |
 | `panel/` | `edge-repeat.md` | Dragging an outer cell edge out repeats the cell that way, in takes cells back (on by default); repeated cells drawn opaque by default |
 | `desktop/` | `app.md` | Native Tauri file viewer, indexed readers, protocol, export and platform checks; the Mac app: tabs, any file, matte glass, menus, agent native |
 | | `launch.md` | The first picture first: columns before chemistry, polyhedra when shown, hashing in the background (proposed) |

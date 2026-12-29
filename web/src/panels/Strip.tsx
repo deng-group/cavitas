@@ -10,6 +10,9 @@ import { IconButton } from "../ui/controls";
 import { CopyButton } from "../ui/CopyButton";
 import { Formula } from "../ui/Formula";
 import { StripResizer } from "./StripResizer";
+import { DrawerGrip } from "./DrawerGrip";
+import { useDrawer } from "../state/drawer";
+import { isCovering } from "../viewer/cover";
 import { PlaybackControls } from "./PlaybackControls";
 import { FrameRail } from "./FrameRail";
 import { inPane, isShell } from "../shell/protocol";
@@ -142,13 +145,14 @@ function Pane() {
           {/* The fixed corner controls stand over this space. The selected
               member names itself in its row below, so repeating that title in
               a header would make the same identifier compete with itself. */}
-          <div className="h-[3.25rem] shrink-0" aria-hidden />
+          <div className="strip-head h-[3.25rem] shrink-0" aria-hidden />
 
           <div className="strip-list scroll-stable min-h-0 min-w-0 flex-1 overflow-x-hidden pr-1.5 pb-3">
             <MemberList members={members} open={open} playing={playing} />
           </div>
         </div>
         {open && <StripResizer width={width} onWidth={setWidth} target={paneRef} />}
+        {open && <DrawerGrip label="Resize the list" onShut={() => setOpen(false)} />}
       </div>
 
       {selectionOf(runtime) && (!sceneFrames(runtime) || rowsAreMembers(runtime)) && <SelectionSync />}
@@ -185,13 +189,19 @@ function StripControls({
   const runtime = useRuntime();
   const { index: cursor, count } = usePlayhead();
   const playing = usePlayback((state) => state.playing);
+  // Over a drawer the row stands on the scene, open or shut, so its buttons keep their glass.
+  const drawer = useDrawer((state) => state.on);
+  const floating = !open || drawer;
   return (
     <div className="strip-controls left-controls" data-cursor={cursor}>
       <IconButton
         title={`${open ? "Close" : "Open"} the list (L)`}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+          if (!open && !isShell(runtime) && isCovering(runtime)) useScene.of(runtime).getState().patch({ panelOpen: false });
+        }}
         size={36}
-        className={`strip-toggle ${open ? "" : "glass"}`}
+        className={`strip-toggle ${floating ? "glass" : ""}`}
       >
         <PanelLeft
           size={16}
@@ -204,14 +214,14 @@ function StripControls({
           material behind these controls, never their position, size, or
           meaning. The arrows remain present while the clock runs but are
           disabled until it stops. */}
-      <PlaybackControls floating={!open}>
+      <PlaybackControls floating={floating}>
         <div className="strip-steps">
           <IconButton
             title="Previous (left or up arrow)"
             onClick={() => stepFrame(-1, runtime)}
             disabled={playing || cursor === 0}
             size={36}
-            className={open ? "" : "glass"}
+            className={floating ? "glass" : ""}
           >
             <ChevronLeft size={16} strokeWidth={2} aria-hidden />
           </IconButton>
@@ -220,13 +230,13 @@ function StripControls({
             onClick={() => stepFrame(1, runtime)}
             disabled={playing || cursor === count - 1}
             size={36}
-            className={open ? "" : "glass"}
+            className={floating ? "glass" : ""}
           >
             <ChevronRight size={16} strokeWidth={2} aria-hidden />
           </IconButton>
         </div>
       </PlaybackControls>
-      <RowEnd floating={!open} />
+      <RowEnd floating={floating} />
     </div>
   );
 }

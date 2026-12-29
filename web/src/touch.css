@@ -11,6 +11,8 @@
     /* Two buttons of a corner's row stand 44 apart, and each half of the transport capsule is 44 wide (`lib/pointer.ts` says the same gap). */
     --corner-gap: 8px;
     --playback-split-w: calc(var(--touch) * 2);
+    /* The grip is 44 tall, most of it over the scene, so it takes none of the header buttons' reach. */
+    --drawer-grip-out: 30px;
   }
 
   button:not([class*="ws-"])::after,

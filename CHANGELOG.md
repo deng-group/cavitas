@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **In a narrow window the panel and the list are a drawer** along the foot, dragged up and down by its top edge, with the structure moved into the space above it. They covered the whole viewer.
+- **The buttons along the top stay on one line** at every width; the panel's button went to a second line and back as a run loaded or played.
+- **The L key opens the list of a run**, as its button says; it opened only a list of structures.
+
 ## 0.4.3 (2026-12-27)
 
 - **A large structure takes about half the memory it took**: a scene's coordinates, atoms and bonds are held once, a file opened by `cavitas/io` lets its bytes go once it is mounted, what only WebGL draws from is made when WebGL draws, and what goes to the card goes in small steps. 1.1 million atoms of aluminium formate rest at 221 MB in Chrome on an Apple M1, where they rested at 448 MB.

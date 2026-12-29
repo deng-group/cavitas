@@ -321,8 +321,11 @@ consistent with the one being edited.
 The panel's left border drags to resize it and the button above it collapses it;
 pass `show_panel_toggle=False` to remove that button altogether. Where
 a floating panel would take more than 45% of the viewer's width or need more
-than 85% of its height, it opens as the whole viewer rather than a card, and
-there it starts collapsed, even if it was open last time, so the scene is what
+than 85% of its height, it is not a card: in a narrow viewer at least 400 px
+tall it is a drawer along the foot, with the scene above it, whose top edge
+drags up and down and shuts it near the bottom, and otherwise it opens as the
+whole viewer. The list does the same, one of the two at a time. There
+it starts collapsed, even if it was open last time, so the scene is what
 opens; `panel_open=True` overrides that as it does anywhere else.
 
 **The scene stands beside the open panel.** Opening the panel glides the

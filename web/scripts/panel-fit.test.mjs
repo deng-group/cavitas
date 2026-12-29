@@ -1,9 +1,10 @@
 /**
- * A surface is a floating card or the whole viewer, never in between (`viewer/cover.ts`), and nothing floating over the
- * scene stands on another: an exported run is opened at a sweep of sizes, with its panel open, its list open and both,
- * and at each size every open card is either at most 45% of the viewer's width and inside its height or the whole
- * viewer, as `covers` says it should be, and no two visible controls overlap. Then the chrome's fade: while the
- * controls fade, no container of a frosted surface goes below full opacity, which is what kept the frost on.
+ * A surface is a floating card, a drawer along the viewer's foot or the whole viewer (`viewer/cover.ts`), and nothing
+ * floating over the scene stands on another: an exported run is opened at a sweep of sizes, with its panel open, its
+ * list open and both, and at each size every open surface is what `fitOf` says, no two visible controls overlap, and
+ * the panel's button is on the line of the list's row. Then the drawer under a hand: its top edge follows the pointer,
+ * rests where it is let go, and shuts by the viewer's foot. Then the chrome's fade: while the controls fade, no
+ * container of a frosted surface goes below full opacity, which is what kept the frost on.
  */
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -20,6 +21,8 @@ const PANEL_WIDTH = 400;
 const CARD_SHARE_OF_WIDTH = 0.45;
 const CARD_SHARE_OF_HEIGHT = 0.85;
 const CARD_HEIGHT = 362;
+const DRAWER_VIEWER_HEIGHT = 400;
+const DRAWER_CLEARANCE = 64;
 
 const REPO = resolve(import.meta.dirname, "../..");
 const folder = mkdtempSync(join(tmpdir(), "cavitas-fit-"));
@@ -97,17 +100,24 @@ const LAYOUT = () => {
 const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 
 function judge(label, layout, width, height) {
-  const cover = PANEL_WIDTH > width * CARD_SHARE_OF_WIDTH || CARD_HEIGHT > height * CARD_SHARE_OF_HEIGHT;
+  const narrow = PANEL_WIDTH > width * CARD_SHARE_OF_WIDTH;
+  const drawer = narrow && height >= DRAWER_VIEWER_HEIGHT;
+  const cover = !drawer && (narrow || CARD_HEIGHT > height * CARD_SHARE_OF_HEIGHT);
   const cards = [];
   if (layout.panel) cards.push(["panel", layout.panel]);
   if (layout.list) cards.push(["list", layout.list]);
   for (const [name, card] of cards) {
     const whole = Math.abs(card.width - layout.viewer.width) <= 1 && Math.abs(card.height - layout.viewer.height) <= 1;
     const small = card.width <= layout.viewer.width * CARD_SHARE_OF_WIDTH + 1 && card.bottom <= layout.viewer.bottom + 1;
-    check(`${label}: the ${name} is ${cover ? "the whole viewer" : "a card of at most 45%"}`, cover ? whole : small && !whole, JSON.stringify(card));
+    const low = Math.abs(card.width - layout.viewer.width) <= 1 && Math.abs(card.bottom - layout.viewer.bottom) <= 1 && Math.abs(card.height - layout.viewer.height / 2) <= 1;
+    const wanted = cover ? "the whole viewer" : drawer ? "a drawer half the viewer tall" : "a card of at most 45%";
+    check(`${label}: the ${name} is ${wanted}`, cover ? whole : drawer ? low : small && !whole, JSON.stringify(card));
   }
-  // Covering, both open is a sheet over a sheet: the panel lies on the list, which is whole under it.
-  if (layout.panel && layout.list && !cover) check(`${label}: the panel and the list do not overlap`, !overlap(layout.panel, layout.list));
+  const button = layout.controls.find((control) => control.name === "panel button");
+  const line = layout.controls.find((control) => control.name === "list row");
+  if (button && line) check(`${label}: the panel's button is on the line of the list's row`, Math.abs(button.top - line.top) <= 1, JSON.stringify([button, line]));
+  // Covering or a drawer, both open is a sheet over a sheet: the panel lies on the list, which is whole under it.
+  if (layout.panel && layout.list && !cover && !drawer) check(`${label}: the panel and the list do not overlap`, !overlap(layout.panel, layout.list));
   for (const control of layout.controls) {
     // The list's row and its playhead are the list's own header and edge.
     if (layout.panel && overlap(control, layout.panel)) check(`${label}: the ${control.name} stays off the panel`, false, JSON.stringify(control));
@@ -150,6 +160,40 @@ try {
         judge(`${width} x ${height}, ${state}`, layout, width, height);
       }
     }
+  }
+
+  await page.locator("#view").evaluate((element) => { element.style.width = "420px"; element.style.height = "800px"; });
+  await page.waitForTimeout(300);
+  const surfaces = [["panel", ".panel-frame"], ["list", ".strip-frame"]];
+  for (const [name, selector] of surfaces) {
+    await setOpen("panel", name === "panel");
+    await setOpen("list", name === "list");
+    const grip = view.locator(`${selector} .drawer-grip`);
+    const heightNow = async () => (await frame.evaluate(LAYOUT))[name]?.height ?? 0;
+    const drag = async (by, letGo = true) => {
+      const box = await grip.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + by / 2);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + by);
+      await page.waitForTimeout(120);
+      const held = await heightNow();
+      if (letGo) await page.mouse.up();
+      await page.waitForTimeout(120);
+      return held;
+    };
+    const opened = await heightNow();
+    const held = await drag(-150);
+    check(`the ${name}'s drawer follows the pointer up`, Math.abs(held - opened - 150) <= 1, JSON.stringify([opened, held]));
+    check(`the ${name}'s drawer rests where it is let go`, Math.abs((await heightNow()) - held) <= 1, String(await heightNow()));
+    await drag(-700);
+    check(`the ${name}'s drawer stops under the corner rows`, Math.abs((await heightNow()) - (800 - DRAWER_CLEARANCE)) <= 1, String(await heightNow()));
+    await drag(330);
+    await drag(700);
+    check(`the ${name}'s drawer shuts by the viewer's foot`, (await heightNow()) === 0, String(await heightNow()));
+    await setOpen(name, true);
+    await page.waitForTimeout(120);
+    check(`the ${name}'s drawer opens again where it stood`, Math.abs((await heightNow()) - (800 - DRAWER_CLEARANCE - 330)) <= 1, String(await heightNow()));
   }
 
   await page.locator("#view").evaluate((element) => { element.style.width = "1200px"; element.style.height = "700px"; });

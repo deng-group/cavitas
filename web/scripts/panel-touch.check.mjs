@@ -67,10 +67,13 @@ async function open(context, file, size) {
   return page;
 }
 
-/** The share of the viewer's width the open panel and list take, 0 when neither is open. */
+/** The share of the viewer the open panel and list take, 0 when neither is open: of its width as a card, of its height as a drawer. */
 const COVERED = () => {
   let share = 0;
-  for (const pane of document.querySelectorAll(".panel-frame-open .panel-pane, .strip-frame-open .strip-pane")) share += pane.getBoundingClientRect().width / innerWidth;
+  for (const pane of document.querySelectorAll(".panel-frame-open .panel-pane, .strip-frame-open .strip-pane")) {
+    const box = pane.getBoundingClientRect();
+    share += document.documentElement.hasAttribute("data-drawer") ? box.height / innerHeight : box.width / innerWidth;
+  }
   return share;
 };
 
@@ -90,9 +93,13 @@ async function visits() {
   check("a panel pressed open at 1440 px is open", (await page.evaluate(COVERED)) > 0);
   await page.setViewportSize({ width: 860, height: 900 });
   await page.waitForTimeout(300);
-  check("narrowed to where it would cover, the viewer gives the structure back", (await page.evaluate(COVERED)) === 0);
-  await page.keyboard.press("p");
+  check("narrowed to where a card does not fit, the panel is a drawer over half the viewer", Math.abs((await page.evaluate(COVERED)) - 0.5) < 0.01);
   await page.setViewportSize({ width: 780, height: 900 });
+  await page.waitForTimeout(300);
+  check("the drawer stays while the width changes", Math.abs((await page.evaluate(COVERED)) - 0.5) < 0.01);
+  await page.setViewportSize({ width: 860, height: 360 });
+  await page.waitForTimeout(300);
+  await page.setViewportSize({ width: 780, height: 360 });
   await page.waitForTimeout(300);
   check("a panel opened as the whole viewer stays while the width changes", (await page.evaluate(COVERED)) > 0.99);
   await page.waitForTimeout(800);
@@ -101,7 +108,7 @@ async function visits() {
   check("left open last time, it does not open where it would cover", (await again.evaluate(COVERED)) === 0);
   await context.close();
   const phone = await contextFor(700, 900);
-  check("panel_open=True opens it at any width", (await (await open(phone, "named")).evaluate(COVERED)) > 0.99);
+  check("panel_open=True opens it at any width", Math.abs((await (await open(phone, "named")).evaluate(COVERED)) - 0.5) < 0.01);
   await phone.close();
 }
 

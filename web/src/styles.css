@@ -106,6 +106,9 @@
   --corner-btn: 36px;
   --corner-gap: 5px;
   --corner-btn-half: 18px;
+  /* How far a drawer's grip reaches out over the scene, and down into the pane (`.drawer-grip`). */
+  --drawer-grip-out: 8px;
+  --drawer-grip-in: 14px;
   /* The playhead stands in a column of its own, the width of the buttons in
      the row above it and on the same vertical line, because it is the same kind
      of thing: something to take hold of. */
@@ -604,8 +607,7 @@
   .panel-toggle,
   .corner-extras-float {
     position: absolute;
-    /* Below the list's row where the row reaches across to them (`useCornerClearance` in panels/Panel.tsx). */
-    top: calc(var(--corner-x) + var(--corner-drop, 0px));
+    top: var(--corner-x);
     right: var(--corner-x);
     z-index: var(--z-overlay);
     border-radius: var(--radius-xl);
@@ -617,6 +619,26 @@
   .corner-extras-float {
     right: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap));
     z-index: var(--z-popover);
+  }
+
+  /* Where the viewer is too narrow for the row, the panel's button and the badges on one line, the badges stand under
+     the button and the buttons keep their line; narrower still, the row puts its pieces away, the arrows first
+     (`useCornerRoom` in panels/Panel.tsx). */
+  [data-corner-stacked] .corner-extras-float {
+    top: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap));
+    right: var(--corner-x);
+    flex-direction: column;
+    gap: var(--corner-gap);
+  }
+
+  [data-corner-stacked] .corner-extras-float > .appearing[data-away] {
+    display: none;
+  }
+
+  [data-row-fold] .strip-steps,
+  :is([data-row-fold="2"], [data-row-fold="3"]) .strip-controls .window-toggle,
+  [data-row-fold="3"] .strip-controls .playback-controls {
+    display: none;
   }
 
   /* Controls fade out until the pointer reaches any window edge; hiding them
@@ -1500,7 +1522,7 @@
   }
 
   /* The slots taken in the other corner: the panel's button, and past it whatever stands in the row beside it
-     (`panels/Panel.tsx`). Where that corner has gone below the list's row, the caption has the line to itself. */
+     (`panels/Panel.tsx`). Where the badges stand under the button, what is left of the line holds a letter or two, and the caption is gone. */
   .app-ground:has(.panel-toggle) .scene-title {
     --corner-slots: 1;
   }
@@ -1513,22 +1535,22 @@
     --corner-slots: 3;
   }
 
-  [data-corner-dropped] .app-ground .scene-title {
-    --title-end: var(--corner-x);
+  [data-corner-stacked] .app-ground .scene-title {
+    display: none;
   }
 
   /* An open panel is wider than the slot its button held, and the caption may
      not run under it. Its width is published to the document by the panel for
      the reason the list publishes its own: they are two surfaces over one
      canvas with nothing between them but the window. */
-  .app-ground:has(.panel-frame-open) .scene-title {
+  :where(html, [data-cavitas-root]):where(:not([data-drawer])) .app-ground:has(.panel-frame-open) .scene-title {
     --title-end: calc(var(--panel-inset) * 2 + var(--panel-open-w, 328px));
   }
 
   /* The same on the other edge. Without it the caption begins at the window and
      the open list stands on top of it, which is a heading nobody can read and a
      frosted box showing under the list's own corner. */
-  .app-ground:has(.strip-frame-open) .scene-title {
+  :where(html, [data-cavitas-root]):where(:not([data-drawer])) .app-ground:has(.strip-frame-open) .scene-title {
     --title-x: calc(var(--panel-inset) * 2 + var(--strip-open-w, 328px));
   }
 
@@ -1625,7 +1647,7 @@
     left: calc(var(--corner-x) + var(--rail-col) + var(--corner-gap));
   }
 
-  .app-ground:has(.strip-frame-open) .scene-gizmo {
+  :where(html, [data-cavitas-root]):where(:not([data-drawer])) .app-ground:has(.strip-frame-open) .scene-gizmo {
     left: calc(var(--panel-inset) * 2 + var(--strip-open-w, 0px));
   }
 
@@ -1980,6 +2002,96 @@
     margin-right: var(--glass-edge-w);
   }
 
+  /*
+   * A viewer too narrow for a card beside its scene, and tall enough to halve, opens its panel and its list as a drawer
+   * along its foot (`data-drawer`, viewer/cover.ts), `--drawer-h` tall, dragged up and down by its top edge
+   * (`panels/DrawerGrip.tsx`). The scene, the corner rows, the playhead and the axis key stand above it.
+   */
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) :is(.panel-frame, .strip-frame) {
+    inset: auto 0 0;
+    height: var(--drawer-h);
+    max-width: none;
+    padding: 0;
+  }
+
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) :is(.panel-pane, .strip-pane).glass {
+    width: 100%;
+    height: 100%;
+    border-width: 1px 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .panel-pane {
+    padding-top: var(--drawer-grip-in);
+  }
+
+  /* The row that heads the floating list stands over the scene here, and so does the playhead, so the rows start at the
+     grip and at the edge. */
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .strip-head {
+    height: calc(var(--drawer-grip-in) + 4px);
+  }
+
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .strip-list {
+    padding-left: 0.375rem;
+  }
+
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .panel-resizer {
+    display: none;
+  }
+
+  .drawer-grip {
+    position: absolute;
+    inset: calc(-1 * var(--drawer-grip-out)) 0 auto;
+    z-index: 1;
+    display: grid;
+    height: calc(var(--drawer-grip-out) + var(--drawer-grip-in));
+    padding-top: calc(var(--drawer-grip-out) + 6px);
+    align-content: start;
+    justify-content: center;
+    cursor: ns-resize;
+    touch-action: none;
+    opacity: var(--chrome-shown);
+  }
+
+  .drawer-grip::before {
+    content: "";
+    width: 36px;
+    height: 4px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-ink) 25%, transparent);
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  .drawer-grip:is(:hover, :active, :focus-visible)::before {
+    background: color-mix(in srgb, var(--color-ink) 50%, transparent);
+  }
+
+  .drawer-grip:focus-visible {
+    outline: none;
+  }
+
+  .drawer-grip:focus-visible::before {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .app-ground:is(:has(.panel-frame-open), :has(.strip-frame-open)) .frame-rail {
+    bottom: calc(var(--drawer-h) + var(--drawer-grip-out) + 4px);
+  }
+
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .app-ground:is(:has(.panel-frame-open), :has(.strip-frame-open)) .scene-gizmo {
+    bottom: calc(var(--drawer-h) + max(var(--drawer-grip-out) + 4px, var(--gizmo-margin, var(--panel-inset))));
+  }
+
+  /* Pulled up until the scene left above is too low for them, the drawer sends the playhead and the axis key away; the
+     widgets, which keep to a grid of the whole scene, stand down while it is open. */
+  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .app-ground:is(:has(.panel-frame-open), :has(.strip-frame-open)) .widget-layer,
+  :is(html, [data-cavitas-root])[data-drawer-tall]:not([data-split]) .app-ground:is(:has(.panel-frame-open), :has(.strip-frame-open)) :is(.frame-rail, .scene-gizmo) {
+    display: none;
+  }
 
   /*
    * The save dialog: the one window in this application that is a window.

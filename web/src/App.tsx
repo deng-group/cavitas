@@ -15,7 +15,7 @@ import { hasSelection, useSelection } from "./state/selection";
 import { adaptiveChrome, hostedChrome } from "./lib/color";
 import { followFullscreen, immersiveClasses, useImmersive } from "./state/immersive";
 import { isCovering } from "./viewer/cover";
-import { roomBeside } from "./viewer/cover-rule";
+import { fitOf, roomBeside } from "./viewer/cover-rule";
 import { inPane, paneBootstrap } from "./shell/protocol";
 import { useShell } from "./shell/store";
 import { settleCut } from "./viewer/cut-turn";
@@ -88,10 +88,10 @@ export function App() {
     };
   }, [chrome, ground]);
 
-  // A viewer narrowed past the point where an open surface floats beside the structure (`roomBeside`) gives the scene
-  // back rather than leaving the picture under a pane. A surface a hand opened as the whole viewer stays, and nothing
-  // is reopened on the way back out: widening the viewer must not undo a close somebody chose. Only the width is
-  // watched: a phone hiding its address bar changes the height on every scroll.
+  // A viewer narrowed gives the scene back as it runs short of width: the panel shuts where the open list no longer
+  // leaves it room to float (`roomBeside`), and where a card fits no more, one surface becomes the drawer, the panel
+  // before the list. Nothing is reopened on the way back out: widening the viewer must not undo a close somebody chose.
+  // Only the width is watched: a phone hiding its address bar changes the height on every scroll.
   useEffect(() => {
     const root = rootElement(runtime);
     let was = 0;
@@ -106,12 +106,14 @@ export function App() {
       if (!state.settings.showChrome) return;
       const strip = useSelection.of(runtime).getState();
       const list = strip.open && (hasSelection(runtime) || framesInScene(runtime));
-      const room = (across: number) => roomBeside(across, viewHeight(runtime), state.settings.panelWidth, list ? strip.width : 0);
-      const had = room(before);
-      const has = room(width);
-      const covered = had.list && !has.list;
-      if (state.settings.panelOpen && (covered || (had.panel && !has.panel))) state.patch({ panelOpen: false });
-      if (list && covered) strip.setOpen(false);
+      if (!list || !state.settings.panelOpen) return;
+      const { panelWidth } = state.settings;
+      if (fitOf(width, viewHeight(runtime), Math.max(panelWidth, strip.width)) === "drawer") {
+        strip.setOpen(false);
+        return;
+      }
+      const room = (across: number) => roomBeside(across, viewHeight(runtime), panelWidth, strip.width).panel;
+      if (room(before) && !room(width)) state.patch({ panelOpen: false });
     };
     const observer = new ResizeObserver(onResize);
     observer.observe(root);
@@ -130,7 +132,7 @@ export function App() {
       const pane = paneBootstrap(runtime);
       if (pane && (useShell.getState().active !== pane.index || PAGE_KEYS.has(event.key))) return;
       const state = useScene.of(runtime).getState();
-      // Where a surface covers the viewer there is room for one, not two, so opening either closes the other.
+      // Where a surface is a drawer or covers the viewer there is room for one, not two, so opening either closes the other.
       const cover = !inPane(runtime) && isCovering(runtime);
       switch (event.key) {
         case "p": {
@@ -152,7 +154,7 @@ export function App() {
           break;
         }
         case "l": {
-          if (!hasSelection(runtime)) return;
+          if (!hasSelection(runtime) && !framesInScene(runtime)) return;
           const open = !useSelection.of(runtime).getState().open;
           useSelection.of(runtime).getState().setOpen(open);
           if (open && cover) state.patch({ panelOpen: false });

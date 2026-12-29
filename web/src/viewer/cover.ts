@@ -1,22 +1,41 @@
 import { onDispose, rootElement, type Runtime } from "../state/runtime";
+import { useDrawer } from "../state/drawer";
 import { useScene } from "../state/store";
 import { useSelection } from "../state/selection";
-import { covers } from "./cover-rule";
+import { DRAWER_SCENE_LEAST, drawerHeight, fitOf } from "./cover-rule";
 
 /**
- * Mark a lone viewer's root `data-cover` while its panel and list open as the whole viewer (`covers`).
+ * Mark a lone viewer's root with how its panel and list open (`fitOf`): `data-drawer` as a drawer along its foot, `--drawer-h` tall, `data-cover` as the whole viewer, neither as floating cards.
  *
  * Measured on the viewer, not the window: a viewer drawn in a card, a cell or another page's element is as large as its own box, however large the window around it, and a library mount draws in a shadow root, where a rule on `html` never matches. A split's panes say the same of themselves (`measureRoom` in `shell/pane.ts`).
  */
 export function watchCover(runtime: Runtime): void {
   const root = rootElement(runtime);
+  const drawer = useDrawer.of(runtime);
+  const stand = () => {
+    const { on, share, held } = drawer.getState();
+    if (!on) {
+      root.style.removeProperty("--drawer-h");
+      root.removeAttribute("data-drawer-tall");
+      return;
+    }
+    const height = held ?? drawerHeight(root.clientHeight, share);
+    root.style.setProperty("--drawer-h", `${height}px`);
+    root.toggleAttribute("data-drawer-tall", root.clientHeight - height < DRAWER_SCENE_LEAST);
+  };
   const measure = () => {
     const cardWidth = Math.max(useScene.of(runtime).getState().settings.panelWidth, useSelection.of(runtime).getState().width);
-    root.toggleAttribute("data-cover", covers(root.clientWidth, root.clientHeight, cardWidth));
+    const fit = fitOf(root.clientWidth, root.clientHeight, cardWidth);
+    const on = fit === "drawer";
+    if (drawer.getState().on !== on) drawer.getState().setOn(on);
+    stand();
+    root.toggleAttribute("data-cover", fit === "whole");
+    root.toggleAttribute("data-drawer", on);
   };
   measure();
   const observer = new ResizeObserver(measure);
   observer.observe(root);
+  const stopDrawer = drawer.subscribe(stand);
   const stopScene = useScene.of(runtime).subscribe((now, before) => {
     if (now.settings.panelWidth !== before.settings.panelWidth) measure();
   });
@@ -25,13 +44,16 @@ export function watchCover(runtime: Runtime): void {
   });
   onDispose(runtime, () => {
     observer.disconnect();
+    stopDrawer();
     stopScene();
     stopSelection();
-    root.removeAttribute("data-cover");
+    for (const name of ["data-cover", "data-drawer", "data-drawer-tall"]) root.removeAttribute(name);
+    root.style.removeProperty("--drawer-h");
   });
 }
 
-/** Whether this viewer opens its panel and its list as the whole viewer. */
+/** Whether this viewer has room for one surface at a time, a drawer or the whole viewer, so opening one shuts the other. */
 export function isCovering(runtime: Runtime): boolean {
-  return rootElement(runtime).hasAttribute("data-cover");
+  const root = rootElement(runtime);
+  return root.hasAttribute("data-cover") || root.hasAttribute("data-drawer");
 }

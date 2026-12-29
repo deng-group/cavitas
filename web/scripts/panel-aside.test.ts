@@ -4,6 +4,7 @@
  * floating panel, whether the cover turns off alone or with the viewer's size.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useDrawer } from "../src/state/drawer";
 import { createRuntime, disposeRuntime, type Runtime } from "../src/state/runtime";
 import { lensBeside, NO_LENS, type Lens } from "../src/viewer/lens";
 import { watchPanelAside } from "../src/viewer/panel-aside";
@@ -149,6 +150,22 @@ describe("the scene beside a panel whose viewer was covered first", () => {
     changed(view.root);
     runFrames();
     expect(view.lensNow()).toEqual(view.beside());
+    stop();
+  });
+
+  it("carries the scene above a drawer, and along with it while it is dragged", () => {
+    const view = page(400, 800, 400);
+    let top = 400;
+    view.root.hasAttribute = (name: string) => name === "data-drawer";
+    view.root.querySelector = ((selector: string) =>
+      selector === ".strip-frame-open .strip-pane" ? { getBoundingClientRect: () => ({ ...rect(0, 400, 800 - top), top, bottom: 800 }) } : null) as typeof view.root.querySelector;
+    const stop = watchPanelAside(runtime, view.viewer);
+    runFrames();
+    expect(view.lensNow()).toEqual({ scale: 1, x: 0, y: 0.5 });
+    top = 200;
+    useDrawer.of(runtime).getState().hold(600);
+    runFrames();
+    expect(view.lensNow()).toEqual({ scale: 0.5, x: 0, y: 0.75 });
     stop();
   });
 

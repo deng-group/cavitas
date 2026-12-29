@@ -1,23 +1,25 @@
 import { rootOf, type Runtime } from "../state/runtime";
+import { useDrawer } from "../state/drawer";
 import { useScene } from "../state/store";
 import { useSelection } from "../state/selection";
 import { motionWanted, ease } from "./blend";
 import { usableBand } from "./frame";
 import type { Viewer } from "./gl/viewer";
-import { lensBeside, lensBetween, NO_LENS, setFramesBesidePanel, type Lens } from "./lens";
+import { lensAbove, lensBeside, lensBetween, NO_LENS, setFramesBesidePanel, type Lens } from "./lens";
 
 /** How long the picture takes to move aside as the panel opens, and back as it closes. */
 export const ASIDE_MS = 280;
 
 /**
- * Keep the scene framed in the free space beside the open panel (`frameBesidePanel`, `viewer/lens.ts`).
+ * Keep the scene framed in the free space beside the open panel, or above it or the list where they are a drawer
+ * (`frameBesidePanel`, `viewer/lens.ts`).
  *
  * Measured off the drawn surfaces after the panel has been laid out, a frame after anything that decides it changed:
  * the panel's width, the list's, a pane's free band and whether the panel is the whole viewer are facts about the page,
  * not the store. So it follows the store (the panel and the list opening, their widths, the chrome, the setting), the
  * viewer's own size and the canvas's (an iframe or a cell laid out after the first frame), and the viewer's
- * `data-cover` (`viewer/cover.ts`), which can turn off with nothing else changing; a panel that covers the viewer moves
- * nothing. Opening and closing glide over `ASIDE_MS`; a resize, a cover change, a dragged width and the first
+ * `data-cover` and `data-drawer` (`viewer/cover.ts`), which can turn off with nothing else changing; a panel that covers
+ * the viewer moves nothing, and a drawer carries the picture with it while it is dragged. Opening and closing glide over `ASIDE_MS`; a resize, a cover change, a dragged width and the first
  * measurement jump, since nothing about them is a movement a person made. Returns the way to stop.
  */
 export function watchPanelAside(runtime: Runtime, viewer: Viewer): () => void {
@@ -33,6 +35,10 @@ export function watchPanelAside(runtime: Runtime, viewer: Viewer): () => void {
     if (!settings.frameBesidePanel || root.hasAttribute("data-cover")) return NO_LENS;
     const panel = root.querySelector<HTMLElement>(".panel-frame-open .panel-pane")?.getBoundingClientRect();
     const box = canvas.getBoundingClientRect();
+    if (root.hasAttribute("data-drawer")) {
+      const drawer = panel ?? root.querySelector<HTMLElement>(".strip-frame-open .strip-pane")?.getBoundingClientRect();
+      return lensAbove(box, drawer ? drawer.top : null);
+    }
     return lensBeside(box, usableBand(canvas), panel ? panel.left : null);
   };
 
@@ -73,11 +79,14 @@ export function watchPanelAside(runtime: Runtime, viewer: Viewer): () => void {
     if (now.open !== before.open) measure(true);
     else if (now.width !== before.width) measure(false);
   });
+  const stopDrawer = useDrawer.of(runtime).subscribe((now, before) => {
+    if (now.held !== before.held || now.share !== before.share) measure(false);
+  });
   const sizes = new ResizeObserver(() => measure(false));
   sizes.observe(canvas);
   sizes.observe(root);
   const cover = new MutationObserver(() => measure(false));
-  cover.observe(root, { attributes: true, attributeFilter: ["data-cover"] });
+  cover.observe(root, { attributes: true, attributeFilter: ["data-cover", "data-drawer"] });
   return () => {
     window.cancelAnimationFrame(glide);
     window.cancelAnimationFrame(measuring);
@@ -85,5 +94,6 @@ export function watchPanelAside(runtime: Runtime, viewer: Viewer): () => void {
     cover.disconnect();
     stopScene();
     stopList();
+    stopDrawer();
   };
 }

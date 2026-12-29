@@ -1,6 +1,6 @@
 """Names the cavity component exports, for type checkers and editors; `__init__.py` loads each on first use."""
 
-from .engine import Cavities, Map, Policy, ase_frames, batch, cavities, from_ase
+from .engine import Cavities, Map, Policy, ase_frames, batch, cavities, filled_volumes, from_ase
 from .analysis import CavityAnalysis, CavitySearchSettings, analyze_cavities
 from .configurations import (
     ConfigurationSet,

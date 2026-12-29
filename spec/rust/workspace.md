@@ -87,7 +87,7 @@
 - Until it is published, `cavitas-native` stays the `native` extra, and the Python path stays the oracle.
   - A scene of 10,000 sites or more built without it warns once with the install command
     (`cavitas/native.py`, `without_native`).
-  - An installed extension too old to hold the cavity kernels warns once with the command that builds it again: its
+  - An installed extension too old to hold the cavity grid warns once with the command that builds it again: its
     searches fall back to Python and are several times slower, with nothing else to show for it
     (`cavitas/cavity/engine/native.py`, `_say_outdated`). *(from design, 2026-12-23)*
   - Once wheels exist for these platforms, `cavitas` depends on it exactly pinned, with a platform marker, as

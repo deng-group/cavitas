@@ -16,6 +16,7 @@ found.table                                       # one row per cavity: label, c
 found.windows                                     # the windows between cavities, with clearance and position
 found.labels                                      # cavity number per grid point on the stored cell, -1 outside
 found.spheres                                     # one sphere per cavity, at its widest point
+space.filled_volumes(found)                       # what the probe fills in each cavity, cubic angstrom
 
 space.cavities(probe=1.26, depth=0.2)             # shallower spaces count as cavities too (a fraction)
 space.cavities(probe=1.26, separation=1.8)        # windows of 1.8 A or wider join spaces
@@ -35,16 +36,34 @@ The three radii:
   way.
 
 Two more rules need no setting. Cavities whose widest points are nearer than two probe radii, with a window a guest
-centre can cross between them, are one cavity: two guest centres cannot both sit there. And every window is a
-measured passage: the point in the plane of three neighbouring atoms equally far from their three surfaces, joining
-the two widest points reached by walking uphill in clearance from either side of it. A relative depth within 0.03 of its
-threshold, or a distance within 0.02 A of two probe radii, is listed in `close_calls`.
+centre can cross between them, are one cavity: two guest centres cannot both sit there. And a bulge tied between two
+equally wide spaces belongs to neither alone: where all three join, as in a straight channel with mirrors across it,
+they are one, else its points go to the nearer side. A relative depth within 0.03 of its threshold, or a distance
+within 0.02 A of two probe radii, is listed in `close_calls`.
+
+## What is measured
+
+The map is the network of the empty space: every empty sphere that touches four atoms, and the paths between them on
+which a sphere goes on touching three. Every widest point is one of those spheres and every window is the narrowest
+place of one of those paths, both worked out in closed form (the Voronoi diagram for spheres of different sizes, also
+called the Apollonius diagram). There is no sampling step and no limit on how many atoms are looked at. Atoms are
+shaken by a millionth of an angstrom to settle ties, and the widest points are then taken from the atoms where they are.
+
+| Number | What it is | Comparable with |
+| --- | --- | --- |
+| `widest_clearance_A` | Radius of the largest sphere that fits in the cavity | Half of Zeo++'s largest included sphere |
+| a window's `clearance_A` | Radius of the largest sphere that passes | Half of Zeo++'s largest free sphere, for the widest way through |
+| `centre_volume_A3` | Where the probe's centre can be | Zeo++ `-vol` |
+| `filled_volumes(found)` | What the probe covers from there | PLATON's void volume, Zeo++ `-volpo`, a pore volume from an isotherm |
+| `volume_A3` | The region that is drawn: the centre volume grown to half the probe's clearance | Nothing: for the picture only |
+
+The radii are Alvarez's unless `radii=` gives one an atom (`cavity.Map(cell, frac, numbers, radii=...)`); every length
+above moves with them, so compare with another program at the same radii.
 
 Cavities are named by symmetry: a family letter per class of cavities related by a space-group operation and of equal
 widest clearance, then a number. A cavity's `kind` is `channel` when it connects to its own copy in a neighbouring
 cell through windows that would join the two (with `periodic_dimensions` 1-3), else `pocket`, so a unit cell and its
-supercells agree. Later cuts with other radii reuse the map. Grid points are placed in their tetrahedra
-only where a probe reaches them.
+supercells agree. Later cuts at another probe reuse the map.
 
 Many frames at once, one process each:
 
@@ -55,16 +74,15 @@ every = cavity.batch(cavity.ase_frames(images), probe=1.26)   # or frames as (ce
 returns a `Cavities` per frame in frame order, or the exception a frame raised in its place. A frame whose symmetry
 is broken (an MD snapshot) names every cavity as its own class, since names come from the space group.
 
-The automatic thread/process budget is available CPUs (including affinity and `NCPUS`), capped at 16.
+The automatic thread or process budget is the available CPUs (including affinity and `NCPUS`), capped at 16.
 Use `cavity.from_ase(atoms, workers=4)` for four threads inside a map, or
-`cavity.batch(frames, probe=1.26, processes=4)` for four frames at once. Batch workers each use one geometry
-thread and are spawned safely even after a native pool has run. Call a batch from a script under
-`if __name__ == "__main__":` so spawned processes do not run that script again.
+`cavity.batch(frames, probe=1.26, processes=4)` for four frames at once, each on one thread. The processes are
+spawned: call a batch from a script under `if __name__ == "__main__":`, so they do not run that script again.
 
-An installed `cavitas_native.geometry.CavityKernels` automatically accelerates the map's gradient and triangle
-calculations with Rust. The viewer's Find cavities search uses this same map; it needs no extra argument.
-An absent or older extension keeps the Python implementation; an older one is named in a warning, once. To compare against that oracle, start Python
-with `CAVITAS_CAVITY_BACKEND=python`. This changes implementation only, not cavity policy or accuracy.
+An installed `cavitas_native` fills the grid (labels and volumes) in Rust, several times faster on a large cell and with
+the same answer. The viewer's Find cavities search uses this same map; it needs no extra argument. Without the extension
+the grid is filled in Python; one too old to hold the grid is named in a warning, once. Start Python with
+`CAVITAS_CAVITY_BACKEND=python` to leave the extension out.
 
 Build the extension in a checkout with Python 3.12 and rustup (on Mac, activate the clone's `.venv`):
 
@@ -72,22 +90,27 @@ Build the extension in a checkout with Python 3.12 and rustup (on Mac, activate 
 source .venv/bin/activate
 python -m pip install 'maturin>=1.15,<2'
 maturin develop --release --manifest-path rust/cavitas-py/Cargo.toml
-python -c 'import cavitas_native; print(cavitas_native.geometry.CavityKernels)'
+python -c 'from cavitas.cavity.engine.native import kernels; print(kernels(1))'
 ```
 
-Restart any running Python search helper after rebuilding. A direct check of the engine is
-`python -c 'from cavitas.cavity.engine.native import kernels; print(type(kernels(1)))'`;
-it prints the native `CavityKernels` type when available and `NoneType` on the fallback.
+The last line prints a `CavityKernels` object when the extension is used and `None` when it is not. Restart any running
+Python search helper after rebuilding.
 
-For portable GPU triangle enumeration, build with
-`maturin develop --release --manifest-path rust/cavitas-py/Cargo.toml --features cavity-gpu`
-(Rust 1.87 or newer). This uses wgpu's Metal backend on Mac and Vulkan on Linux. The GPU intersects integer
-neighbour lists; triangle areas and all cavity decisions remain double precision on the CPU. Large meshes
-automatically try a hardware adapter. An unavailable adapter or unsupported buffer size falls back to the
-parallel CPU kernels. `CAVITAS_CAVITY_BACKEND=cpu` forces CPU, while `gpu` also tries small meshes and software
-adapters for verification. After triangle enumeration, `space.clearance.kernels.triangle_backend` reports the
-selected adapter or the CPU fallback reason. GPU acceleration on a given machine needs measurement; enabling
-the feature does not establish a speed gain.
+## Coming from 0.4.3 or before
+
+| Before | Now | What to do |
+| --- | --- | --- |
+| The largest cavity could come out up to 0.8 A too wide in frameworks with wide pores (Mg-MOF-74: 11.49 A for 10.66 A) | Exact | Search again; do not mix the two in one table |
+| Some windows were missed or too narrow (zeolite LTA was given as sealed; its window is 3.8 A) | Exact | Search again; a pocket may now be a channel |
+| `radii=` on `analyze_cavities` was ignored; its default read `"pymatgen"` | Honoured; the default `None` is Alvarez, the radii every search really used | Leave it out for the radii of old results |
+| `volume_A3` was the only volume | The same number, beside `centre_volume_A3` and `filled_volumes` | Quote one of the new two |
+| A site partly occupied stopped the search | Searched as if full, with a warning that names the sites | Leave solvent out with `excluded_indices=` |
+| `Policy` took `core_A`, `margin_A`, `same_point_A`, `snap_A`, `gate_step_A`, `seed_reach_A` and `line_step_A` | Gone with the sampling they steered; `same_top_A` is new | Remove them; they are refused |
+| `Map.containing_nodes`; the points `Map.grid` returned | Gone; `Map.grid` returns clearance and node, `Map.place` gives positions | Use `Map.place(shape, index)` |
+| `CAVITAS_CAVITY_BACKEND` took `cpu`, `gpu` and `legacy`; the extension had a `cavity-gpu` feature | Only `python` means anything; the feature is gone | Remove them |
+
+Names, positions and radii of aluminium formate's cavities, supercells included, are the same as before. Records in an
+export's cache are not reused from an older engine: `cavitas.export` computes them again.
 
 From a shell, every frame of every file:
 

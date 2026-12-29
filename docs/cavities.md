@@ -12,7 +12,8 @@ view = cavitas.View(structure, cavity_mode="regions", cavity_region_probe=1.26, 
 ```
 
 Every search runs the cavity engine (`from cavitas import cavity`, [cavity-component.md](cavity-component.md)). It
-maps the structure's empty space from atom contact spheres, with Alvarez radii, and cuts it into cavities:
+maps the structure's empty space exactly, from every sphere that fits between the atoms at Alvarez radii, and cuts it
+into cavities:
 
 - **probe**: the clearance a guest centre needs. It is half the guest's kinetic radius, at least 0.3 Å, less 0.05 Å
   of tolerance; `region_probe=` (`cavity_region_probe=` on a view) sets it directly.

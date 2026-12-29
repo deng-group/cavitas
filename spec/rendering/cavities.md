@@ -268,7 +268,8 @@
   - The engine is part of the cavity component, `from cavitas import cavity` (`../library/components.md`), and
     imports nothing from the rest of cavitas; `cavitas.components.cavity` is its retired spelling
     *(user, 2026-10-31: "it should be more of a component than package")*.
-  - The map is built once per frame from atom contact spheres, with Alvarez radii *(user: "Alvarez worked well")*.
+  - The map is built once per frame, exactly, from every empty sphere that touches four atoms and the paths between
+    them that touch three, with Alvarez radii *(user: "Alvarez worked well")*. How: `../rust/cavity-search.md`.
   - Views cut it with three radii. **Each has an automatic default that a person can change.** *(user: "should
     with a default automatic method to determine one and can be tuned by human")*
     - **Probe p:** the smallest clearance a guest's centre needs. It comes from the guest with a small tolerance
@@ -280,12 +281,13 @@
       could not keep the 1.5 Å pockets of the offset hosts apart while joining the 2.39 Å lobe of the no-D3
       centred hosts to its pocket; the gap-based default before it flipped between hosts.
     - **Windows are measured passages** *(user, 2026-10-31, on the no-D3 Zr offset cell: "C and D should be B";
-      "do it now")*: the narrowest point between two spaces, in the plane of three neighbouring atoms, joining the
-      two widest points reached uphill from either side. A space barely above its real neck to a wider one is part
+      "do it now")*: the narrowest place on the widest way between two widest points, where the sphere touches
+      three atoms. A space barely above its real neck to a wider one is part
       of it.
-    - **Widest points nearer than two probe radii are one cavity** when a guest centre can pass between them; a
-      cavity tied between two wider ones (a mirror) stays on its own, so symmetric copies agree *(user,
-      2026-10-31: "do it now")*. Decisions within 0.02 Å of a threshold are reported as close calls.
+    - **Widest points nearer than two probe radii are one cavity** when a guest centre can pass between them *(user,
+      2026-10-31: "do it now")*. A bulge tied between two equally wide spaces (a mirror) goes to neither alone, so
+      symmetric copies agree: where all three join they are one, as in a straight channel, else its points go to the
+      nearer side *(from design, 2026-12-29: AFI's channel was cut in two)*. Decisions within 0.02 Å of a threshold are reported as close calls.
       Behind a window narrower than p, a space is its own cavity only when it stands at least the noise depth
       (0.05 Å) above that window; a bulge whose neck is a hair narrower than p stays with its space *(user,
       2026-10-31, on two pieces of one cavity labelled B and C: "B and C should be classfied as the same cavity",

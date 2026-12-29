@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Cavities and windows are exact.** Both are read off the network of every sphere that fits between the atoms, where they were found by walking uphill from sampled points. Of 28 known frameworks, 12 had a largest cavity 0.1 to 0.8 Å too wide (Mg-MOF-74: 11.49 Å, now 10.66 Å), and zeolite LTA was given as sealed when its window is 3.8 Å. Search again before comparing with older numbers; aluminium formate's are unchanged. What an upgrade changes, option by option: [docs/cavity-component.md](docs/cavity-component.md#coming-from-043-or-before).
+- **A straight channel is one channel**: one with mirrors across it was cut into pieces, and a wide ring between two equal cages was listed as a cavity.
+- **Cavities have the volumes other programs give**: `centre_volume_A3` on each row, where the probe's centre can be, and `space.filled_volumes(found)`, what the probe fills, the one an adsorption isotherm measures. `volume_A3` is still the region that is drawn.
+- **Finding cavities is several times faster**, on one structure and on a run, whose frames now share processes with the compiled extension too. Large frameworks that did not finish in minutes take seconds.
+- **`radii=` on a cavity search is honoured**; it was ignored. Left out, it is Alvarez's, as every search has been.
+- **A structure with partly occupied sites is searched**, with a warning naming them; it stopped the search.
+- **An export does not reuse records an older cavity engine wrote** to its cache.
+- **Removed**: the `cavity-gpu` build of `cavitas-native`, `CAVITAS_CAVITY_BACKEND=cpu`, `gpu` and `legacy`, `Map.containing_nodes`, and the `Policy` fields that steered the sampling.
 - **In a narrow window the panel and the list are a drawer** along the foot, dragged up and down by its top edge, with the structure moved into the space above it. They covered the whole viewer.
 - **The buttons along the top stay on one line** at every width; the panel's button went to a second line and back as a run loaded or played.
 - **The L key opens the list of a run**, as its button says; it opened only a list of structures.

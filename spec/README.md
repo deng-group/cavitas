@@ -91,7 +91,7 @@ GPU** (`rendering/`). How the scene looks (lighting band, palette, fog) is in
 | | `shapes.md` | Shapes placed by hand (`shapes=`): sphere, cube, octahedron, tetrahedron, a mesh or a solid or dashed line between two points, each with a text label and a legend label |
 | | `covering.md` | What stands in front of a target (atoms, a part, shapes, a cavity marker) on the canvas: detection only, as a list; `view.covering`, `cavitas.covering`, `window.cavitas.covering` |
 | `rust/` | `workspace.md` | The compiled layer: one Cargo workspace, a crate a job, Python as the oracle |
-| | `cavity-search.md` | Parallel cavity geometry, Python oracle and optional native kernels |
+| | `cavity-search.md` | The cavity engine: the exact network of the empty space, the grid, many frames, and the page's own |
 | | `columns.md` | The columns crates exchange; run and selection identity |
 | | `store.md` | A streamed run's pieces, kept on disk under its RunId and built once |
 | `settings/` | `component.md` | The settings component: each setting declared once, where it belongs, validation at every door, who changed it, newest-wins merging |

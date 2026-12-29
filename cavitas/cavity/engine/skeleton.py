@@ -16,6 +16,8 @@ from .stopping import checkpoint
 JITTER = 1e-6
 FIRST_GUESS = 24
 START_PLACES = 16
+ALIKE = 1e-3
+FLAT = 1e-2
 EMPTY = 1e-10
 """How far inside a sphere another surface may reach before the sphere counts as not empty: rounding, far below JITTER."""
 
@@ -248,16 +250,26 @@ def four_atom_spheres(corners, radii):
     return x0[:, None] + u[:, None] + v[:, None] * rho[..., None], rho
 
 
-def canonical(crystal, atoms, shifts, rho):
-    """A name for each vertex that no lattice translation changes: its atoms in order, shifts taken from the first, and which of the two spheres touching them it is. Also the ordered atoms and that first shift."""
+def canonical(crystal, atoms, shifts, centres, rho):
+    """A name for each vertex that no lattice translation changes: its atoms in order, shifts taken from the first, and which of the two spheres touching them it is. Also the ordered atoms and that first shift.
+
+    The two are told apart by size, or, when they are of one size, mirrored in a plane the atoms nearly share, by their side of it."""
     order = np.lexsort((shifts[..., 2], shifts[..., 1], shifts[..., 0], atoms), axis=1)
     atoms = np.take_along_axis(atoms, order, 1)
     shifts = np.take_along_axis(shifts, order[..., None], 1)
     first = shifts[:, 0]
     relative = shifts - first[:, None]
-    both = four_atom_spheres(crystal.at(atoms, relative), crystal.radii[atoms])[1]
-    larger = np.abs(both[:, 1] - rho) < np.nan_to_num(np.abs(both[:, 0] - rho), nan=np.inf)
-    return np.column_stack([atoms, relative[:, 1:].reshape(len(atoms), 9), larger]), order, first
+    corners = crystal.at(atoms, shifts)
+    both = four_atom_spheres(corners, crystal.radii[atoms])[1]
+    single = ~np.isfinite(both).all(1)
+    larger = np.abs(both[:, 1] - rho) < np.abs(both[:, 0] - rho)
+    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    above = ((centres - corners[:, 0]) * normal).sum(1) > 0
+    # Four atoms nearly in a plane leave the two sizes to rounding, and their spheres are mirror images: the side decides.
+    planar = np.abs(((corners[:, 3] - corners[:, 0]) * normal).sum(1)) <= FLAT
+    alike = planar | (~single & (np.nan_to_num(both[:, 1] - both[:, 0]) <= ALIKE))
+    which = np.where(alike, 2 + above, np.where(single, 0, larger))
+    return np.column_stack([atoms, relative[:, 1:].reshape(len(atoms), 9), which]), order, first
 
 
 class Network:
@@ -273,7 +285,7 @@ class Network:
     def enter(self, atoms, shifts, centres, radii):
         """Number of each vertex and the lattice offset from the stored copy to this one; new ones are stored in the home cell."""
         crystal = self.crystal
-        key, order, first = canonical(crystal, atoms, shifts, radii)
+        key, order, first = canonical(crystal, atoms, shifts, centres, radii)
         names = np.ascontiguousarray(key).view(np.dtype((np.void, key.dtype.itemsize * key.shape[1]))).reshape(-1)
         vertex, fresh, known = np.empty(len(names), int), [], len(self.centres)
         for row, name in enumerate(names.tolist()):

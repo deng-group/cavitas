@@ -11,7 +11,7 @@
 import { Crystal, reachOf, type Cell } from "./crystal";
 
 export const JITTER = 1e-6;
-const EMPTY = 1e-10, GUESS = 16, SEED_ATOMS = 12, TRIES = 6;
+const EMPTY = 1e-10, GUESS = 16, SEED_ATOMS = 12, TRIES = 6, ALIKE = 1e-3, FLAT = 1e-2;
 
 /** A growing list of numbers kept from frame to frame. */
 class Column<T extends Float64Array | Int32Array> {
@@ -129,6 +129,7 @@ export class Network {
     const x0 = p[0]!, y0 = p[1]!, z0 = p[2]!, r0 = radii[t[0]!]!;
     const ax = p[3]! - x0, ay = p[4]! - y0, az = p[5]! - z0, bx = p[6]! - x0, by = p[7]! - y0, bz = p[8]! - z0, gx = p[9]! - x0, gy = p[10]! - y0, gz = p[11]! - z0;
     const c0x = by * gz - bz * gy, c0y = bz * gx - bx * gz, c0z = bx * gy - by * gx, det = ax * c0x + ay * c0y + az * c0z;
+    this.det = det;
     if (Math.abs(det) < 1e-12) return false;
     const c1x = gy * az - gz * ay, c1y = gz * ax - gx * az, c1z = gx * ay - gy * ax, c2x = ay * bz - az * by, c2y = az * bx - ax * bz, c2z = ax * by - ay * bx;
     const r1 = radii[t[4]!]!, r2 = radii[t[8]!]!, r3 = radii[t[12]!]!;
@@ -142,6 +143,7 @@ export class Network {
     return true;
   }
   private readonly p4 = new Float64Array(12);
+  private det = 0;
 
   /** The number of the vertex whose atoms are in `t`, stored if new. The lattice offset from the stored copy goes to `placed`, and `t` is left in order. */
   private enter(x: number, y: number, z: number, rho: number): number {
@@ -157,7 +159,7 @@ export class Network {
     for (let held = this.table[slot]!; held; held = this.table[slot]!) {
       const v = held - 1;
       if (this.same(v, a, b, g)) {
-        if (which < 0) which = this.whichSphere(rho);
+        if (which < 0) which = this.whichSphere(x, y, z, rho);
         if (this.larger.values[v] === which) {
           const s = this.shifts.values;
           placed[0] = a - s[12 * v]!; placed[1] = b - s[12 * v + 1]!; placed[2] = g - s[12 * v + 2]!;
@@ -166,7 +168,7 @@ export class Network {
       }
       slot = (slot + 1) % this.table.length;
     }
-    if (which < 0) which = this.whichSphere(rho);
+    if (which < 0) which = this.whichSphere(x, y, z, rho);
     const v = this.vertices++, inv = crystal.inverse, c = crystal.cell;
     const ha = Math.floor(x * inv[0]! + y * inv[3]! + z * inv[6]!), hb = Math.floor(x * inv[1]! + y * inv[4]! + z * inv[7]!), hc = Math.floor(x * inv[2]! + y * inv[5]! + z * inv[8]!);
     const centre = this.centre.room(3 * v + 3), atoms = this.atoms.room(4 * v + 4), shifts = this.shifts.room(12 * v + 12);
@@ -186,7 +188,16 @@ export class Network {
     }
     return true;
   }
-  private whichSphere(rho: number): number { return this.touchFour() && Math.abs(this.four[7]! - rho) < (Number.isFinite(this.four[3]!) ? Math.abs(this.four[3]! - rho) : Infinity) ? 1 : 0; }
+  /** The smaller or the larger of the two spheres touching four atoms; two of one size, mirrored in a plane the atoms nearly share, are told apart by their side of it. */
+  private whichSphere(x: number, y: number, z: number, rho: number): number {
+    const solved = this.touchFour(), { four, p4: p } = this, small = four[3]!, large = four[7]!;
+    // Four atoms nearly in a plane leave the two sizes to rounding, and their spheres are mirror images: the side decides.
+    if (solved && Math.abs(this.det) > FLAT && !(Number.isFinite(small) && Number.isFinite(large) && large - small <= ALIKE)) {
+      return Number.isFinite(small) && Number.isFinite(large) && Math.abs(large - rho) < Math.abs(small - rho) ? 1 : 0;
+    }
+    const ax = p[3]! - p[0]!, ay = p[4]! - p[1]!, az = p[5]! - p[2]!, bx = p[6]! - p[0]!, by = p[7]! - p[1]!, bz = p[8]! - p[2]!;
+    return (x - p[0]!) * (ay * bz - az * by) + (y - p[1]!) * (az * bx - ax * bz) + (z - p[2]!) * (ax * by - ay * bx) > 0 ? 3 : 2;
+  }
   private regrow(): void {
     const old = this.table, next = new Int32Array(old.length * 2), atoms = this.atoms.values, s = this.shifts.values;
     for (let v = 0; v < this.vertices; v++) {

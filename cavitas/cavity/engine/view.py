@@ -1,5 +1,6 @@
 """Cutting a map into cavities with a probe radius, a depth threshold and a separation radius."""
 
+import itertools
 import string
 import time
 from collections import Counter
@@ -8,15 +9,19 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 from .geometry import SHIFTS
+from .skeleton import settle
 from .stopping import checkpoint
 
 
-def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0, depths=None):
+def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0, depths=None, between=None):
     """Join nodes across windows from the widest down; between equal windows, the shorter one first, so a bulge
     between two copies of one cavity goes to the nearer copy. A bulge tied to two wider groups by windows equal in
-    width and length (a mirror between them) joins neither, so symmetric copies come out alike.
+    width and length (a mirror between them) joins neither, so symmetric copies come out alike: it is entered in
+    `between` as {its root: (its widest clearance, {each group it lies between: the window to it})}, to be shared. A window of at least
+    `separation` joins whatever it ties.
 
     Two groups join when the window is at least `separation`; when the lower group's widest clearance exceeds the
     window by less than `noise`; or, across a window of at least `floor` (one a guest centre can cross), when that
@@ -44,7 +49,7 @@ def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0,
         return i
 
     span = np.linalg.norm((map_.node_frac[b] + offset - map_.node_frac[a]) @ map_.cell, axis=1)
-    key = np.column_stack([-np.round(window, 6), np.round(span, 6)])
+    key = np.column_stack([-np.round(window, 6), np.round(settle(span, 1e-5), 6)])
     order = np.lexsort(key.T[::-1])
     starts = np.flatnonzero(np.r_[True, np.any(np.diff(key[order], axis=0) != 0, 1)])
 
@@ -60,10 +65,13 @@ def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0,
         partners = {}
         for e in tied:
             ri, rj = find(int(a[e])), find(int(b[e]))
-            if ri != rj and joins(e, ri, rj) and top[ri] != top[rj]:
+            if ri != rj and window[e] < separation and joins(e, ri, rj) and top[ri] != top[rj]:
                 low, high = (ri, rj) if top[ri] < top[rj] else (rj, ri)
-                partners.setdefault(low, set()).add(high)
+                partners.setdefault(low, {}).setdefault(high, int(e))
         contested = {low for low, high in partners.items() if len(high) > 1}
+        if between is not None:
+            for low in contested:
+                between.setdefault(low, (top[low], partners[low]))
         for e in tied:
             i, j = int(a[e]), int(b[e])
             ri, rj = find(i), find(j)
@@ -134,24 +142,50 @@ def join_within_a_guest(map_, root, nodes, reach, probe, tie=1e-3):
     return joined, np.array(compared)
 
 
+def share_out(root, spaces, between, active, heights):
+    """Settle the bulges that lie between equal groups. One whose groups ended up as one cavity belongs to it; of the
+    others, too shallow to be cavities, each is returned with the cavities that share it and the window to each."""
+    left = {}
+    for low, (top, partners) in between.items():
+        members = spaces == low
+        # A bulge that has since joined something wider is that space now.
+        if spaces[low] != low or top != heights[members].max() or not active[members].any() or not np.all(root[members] == low):
+            continue
+        sides = {}
+        for high, edge in partners.items():
+            if active[high] and root[high] != low:
+                sides.setdefault(int(root[high]), edge)
+        if len(sides) == 1:
+            root = np.where(root == low, next(iter(sides)), root)
+        elif sides:
+            left[low] = sides
+    # A bulge beside another bulge has no cavity to be shared by, and stays a space of its own.
+    return root, {low: sides for low, sides in left.items() if not any(side in left for side in sides)}
+
+
 def grown(labels, room):
     """Each cavity's grid labels grown outward, one grid step at a time, into the space where `room` holds (lower
     clearance than the probe needs), until it meets another cavity: the region is then the cavity's space, not only
     where a guest centre fits."""
     labels = labels.copy()
-    while True:
-        free = (labels < 0) & room
-        if not free.any():
-            return labels
-        claimed = np.full(labels.shape, -1)
+    flat, shape = labels.reshape(-1), np.array(labels.shape)
+    free = np.flatnonzero((flat < 0) & room.reshape(-1))
+    place = np.stack(np.unravel_index(free, labels.shape))
+    stride = np.array([shape[1] * shape[2], shape[2], 1])
+    while len(free):
+        claimed = np.full(len(free), -1, labels.dtype)
         for axis in range(3):
-            for step in (1, -1):
-                beside = np.roll(labels, step, axis)
-                take = free & (claimed < 0) & (beside >= 0)
-                claimed[take] = beside[take]
-        if not (claimed >= 0).any():
-            return labels
-        labels = np.where(claimed >= 0, claimed, labels)
+            for step in (-1, 1):
+                there = place[axis] + step
+                wrap = np.where(there < 0, shape[axis], np.where(there >= shape[axis], -shape[axis], 0))
+                beside = flat[free + (step + wrap) * stride[axis]]
+                claimed = np.where(claimed < 0, beside, claimed)
+        taken = claimed >= 0
+        if not taken.any():
+            break
+        flat[free[taken]] = claimed[taken]
+        free, place = free[~taken], place[:, ~taken]
+    return labels
 
 
 def family_name(i):
@@ -279,8 +313,11 @@ def cavities(map_, probe, depth=None, separation=None, spacing=0.3):
     depth = map_.policy.depth_fraction if depth is None else depth
     depths = []
     separation_A = np.inf if separation is None else separation
-    spaces, _ = merge_widest_first(map_, edges, depth, separation_A, probe, map_.policy.noise_depth_A, depths)
+    shared = {}
+    spaces, _ = merge_widest_first(map_, edges, depth, separation_A, probe, map_.policy.noise_depth_A, depths, shared)
     root, distances = join_within_a_guest(map_, spaces, nodes, reach, probe)
+    root, shared = share_out(root, spaces, shared, active, map_.node_height)
+    nodes = nodes[~np.isin(root[nodes], list(shared))]
     margin = map_.policy.close_call_A
     close_calls = sorted({("depth", round(float(d), 3)) for d in depths if abs(d - depth) < map_.policy.close_call_fraction}
                          | {("guest", round(float(d), 3)) for d in distances if abs(d - 2 * probe) < margin})
@@ -316,15 +353,25 @@ def cavities(map_, probe, depth=None, separation=None, spacing=0.3):
     for c in order:
         seen[families[c]] += 1
         names[c] = f"{families[c]}{seen[families[c]]}"
-    _, height, owner = map_.grid(spacing, probe)
-    labels = np.where((height >= probe) & (owner >= 0), cavity[np.maximum(owner, 0)], -1)
-    shape = np.array(labels.shape)
+    height, owner = map_.grid(spacing, probe)
+    shape = np.array(height.shape)
+    free = (height >= probe) & (owner >= 0)
+    labels = np.where(free, cavity[owner], -1).astype(np.int32)
+    for bulge, sides in shared.items():
+        rows = np.argwhere(free & np.isin(owner, np.flatnonzero(root == bulge)))
+        if not len(rows):
+            continue
+        tree, copy = map_.node_images(np.array([widest[s] for s in sides]))
+        place = {widest[s]: index[s] for s in sides}
+        labels[tuple(rows.T)] = [place[k] for k in copy[tree.query(map_.place(shape, rows))[1]].tolist()]
+    fits = np.bincount(labels[labels >= 0], minlength=len(roots))
     for c, r in enumerate(roots):
         at = tuple(np.floor((map_.node_frac[widest[r]] % 1) * shape).astype(int) % shape)
         if labels[at] < 0:
             labels[at] = c
     labels = grown(labels, height >= max(0.3, 0.5 * probe))
-    volume = np.bincount(labels[labels >= 0], minlength=len(roots)) * abs(np.linalg.det(map_.cell)) / labels.size
+    voxel = abs(np.linalg.det(map_.cell)) / labels.size
+    volume = np.bincount(labels[labels >= 0], minlength=len(roots)) * voxel
     members = np.bincount(cavity[nodes], minlength=len(roots))
 
     table = []
@@ -333,6 +380,7 @@ def cavities(map_, probe, depth=None, separation=None, spacing=0.3):
         frac = map_.node_frac[top] % 1
         table.append({"label": names[c], "id": ids[orbit[c]], "class": families[c], "kind": "channel" if rank[r] else "pocket",
                       "periodic_dimensions": rank[r], "volume_A3": float(volume[c]),
+                      "centre_volume_A3": float(fits[c] * voxel),
                       "widest_clearance_A": float(map_.node_height[top]), "widest_fractional": frac.round(4).tolist(),
                       "widest_cartesian_A": (frac @ map_.cell).round(4).tolist(),
                       "multiplicity": multiplicity[families[c]], "nodes": int(members[c])})
@@ -343,5 +391,45 @@ def cavities(map_, probe, depth=None, separation=None, spacing=0.3):
         pair = tuple(sorted((names[cavity[map_.edge_a[e]]], names[cavity[map_.edge_b[e]]])))
         windows.setdefault(pair, {"cavities": list(pair), "clearance_A": float(map_.edge_window[e]),
                                   "fractional": (map_.edge_point[e] % 1).round(4).tolist()})
+    for sides in shared.values():
+        for one, other in itertools.combinations(sides, 2):
+            edge = min(sides[one], sides[other], key=lambda e: map_.edge_window[e])
+            pair = tuple(sorted((names[index[one]], names[index[other]])))
+            windows.setdefault(pair, {"cavities": list(pair), "clearance_A": float(map_.edge_window[edge]),
+                                      "fractional": (map_.edge_point[edge] % 1).round(4).tolist()})
     return Cavities(probe, depth, separation, map_.symmetry()[2], table, list(windows.values()), labels,
                     conflicts, close_calls, time.perf_counter() - start)
+
+
+def filled_volumes(map_, found):
+    """What the probe fills in each cavity, in cubic angstroms: every point inside some empty sphere at least as wide
+    as the probe whose centre the cavity holds. This is the volume a measured pore volume and PLATON's void volume
+    mean; `centre_volume_A3` counts only where the probe's centre can be. Measured on the grid `found` was cut on."""
+    shape = np.array(found.labels.shape)
+    height = next(kept[1] for kept in map_._grids.values() if kept[1].shape == found.labels.shape)
+    step = np.linalg.norm(map_.cell / shape[:, None], axis=1).max()
+    fits = (found.labels >= 0) & (height >= found.probe)
+    owner = np.where(fits, found.labels, -1)
+    # Every centre deeper than two steps is surrounded by others, so the rim alone reaches outside.
+    rim = np.argwhere(fits & (height < found.probe + 2 * step))
+    waiting = np.argwhere(~fits & (height > 0) & (height < found.probe))
+    reach = (found.probe + 2 * step) * np.linalg.norm(np.linalg.inv(map_.cell), axis=0)
+    spheres, radii, cavity = [], [], []
+    frac = (rim + 0.5) / shape
+    for shift in SHIFTS:
+        near = np.all((frac + shift >= -reach) & (frac + shift <= 1 + reach), axis=1)
+        spheres.append((frac[near] + shift) @ map_.cell)
+        radii.append(height[tuple(rim[near].T)])
+        cavity.append(found.labels[tuple(rim[near].T)])
+    spheres, radii, cavity = np.concatenate(spheres), np.concatenate(radii), np.concatenate(cavity)
+    bounds = np.linspace(found.probe, found.probe + 2 * step, 9)
+    for low, high in zip(bounds[-2::-1], bounds[:0:-1]):
+        chosen = np.flatnonzero((radii >= low) & (radii < high))
+        if not len(chosen) or not len(waiting):
+            continue
+        distance, index = cKDTree(spheres[chosen]).query(map_.place(shape, waiting), distance_upper_bound=low, workers=map_.workers)
+        inside = np.isfinite(distance)
+        owner[tuple(waiting[inside].T)] = cavity[chosen[index[inside]]]
+        waiting = waiting[~inside]
+    counts = np.bincount(owner[owner >= 0], minlength=len(found.table))
+    return counts * abs(np.linalg.det(map_.cell)) / owner.size

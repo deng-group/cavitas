@@ -13,10 +13,10 @@ def nearest_sites(lattice, fractional, centres, kept, space):
     centres = np.asarray(centres, float).reshape(-1, 3)
     candidates = {}
     if (getattr(space, "copy_atom", None) is not None
-            and getattr(space.clearance, "kernels", None) is not None and len(centres)):
+            and len(centres)):
         cartesian = centres @ np.asarray(lattice.matrix)
         distance, _ = space.clearance.tree.query(cartesian, workers=space.workers)
-        safe = np.flatnonzero(distance + 1e-6 < space.policy.margin_A)
+        safe = np.flatnonzero(distance + 1e-6 < space.clearance.crystal.margin)
         found = space.clearance.tree.query_ball_point(cartesian[safe], distance[safe] + 1e-6,
                                                       workers=space.workers)
         candidates = {int(row): np.unique(space.copy_atom[images]) for row, images in zip(safe, found)}

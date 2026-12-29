@@ -31,6 +31,8 @@ mod python_scene;
 #[cfg(feature = "python")]
 mod python_cavity;
 #[cfg(feature = "python")]
+mod python_cavity_fields;
+#[cfg(feature = "python")]
 mod python_cavity_gradient;
 
 #[cfg(any(feature = "python", test))]

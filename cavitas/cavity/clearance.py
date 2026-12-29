@@ -17,10 +17,9 @@ def _dominant_element_symbol(site: Any) -> str:
     return species.symbol
 
 
-#: The van der Waals tables a cavity search can measure clearance from. ``pymatgen`` (pymatgen's table, with its
-#: atomic radius where that has none) is the default and what every search used before the choice existed;
-#: ``alvarez`` (Alvarez 2013) is the table the viewer draws atoms at and guest poses are searched with, and the one
-#: used by the calibrated reference cavity maps.
+#: The van der Waals tables a cavity search can measure clearance from. ``alvarez`` (Alvarez 2013) is what a search
+#: uses unless told otherwise, the table the viewer draws atoms at and guest poses are searched with; ``pymatgen`` is
+#: pymatgen's table, with its atomic radius where that has none.
 CLEARANCE_RADII = ("alvarez", "pymatgen")
 
 

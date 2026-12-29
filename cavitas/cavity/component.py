@@ -6,12 +6,14 @@ The component knows nothing of guests, pymatgen or cavitas's settings; this modu
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
 
 from . import engine as component
 from ..radii import guest_probe_radius
+from .clearance import _dominant_element_symbol, _van_der_waals_radius
 from .detection import Cavity
 from .grid import host_exclusions, region_floor
 from .regions import region_map
@@ -42,14 +44,33 @@ def _label_key(label: Any) -> tuple:
     return (head, int(tail) if tail else -1, text)
 
 
+def site_numbers(structure: Any, excluded: Any = ()) -> list[int]:
+    """Each site's atomic number: the most occupied element of a shared site, as bonds and drawing take it. A host site
+    that is empty part of the time is searched as if it were always there, which closes space it leaves open, so it is
+    named in a warning."""
+    from pymatgen.core import Element
+
+    left_out = set(excluded)
+    partial = [index for index, site in enumerate(structure)
+               if index not in left_out and sum(site.species.values()) < 0.999]
+    if partial:
+        named = ", ".join(f"{index} ({structure[index].species_string})" for index in partial[:5])
+        warnings.warn(f"{len(partial)} host sites are partly occupied and searched as if full, so cavities near them come "
+                      f"out too small: sites {named}{' ...' if len(partial) > 5 else ''}. If they are solvent, leave them "
+                      "out with excluded_indices= or auto_exclude_guests=True; otherwise give an ordered structure.",
+                      UserWarning, stacklevel=3)
+    return [Element(_dominant_element_symbol(site)).Z for site in structure]
+
+
 def component_cavities(structure: Any, settings: Any) -> tuple[list[Cavity], list[int], Any]:
     """The cavities of `structure` under `settings`: per cavity its widest-point sphere, per sphere its cavity, and
     the region map whose region `g + 1` is cavity `g`."""
     excluded = host_exclusions(structure, settings.excluded_indices, settings.auto_exclude_guests, settings.bonding,
                                settings.bonds)
     matrix = np.asarray(structure.lattice.matrix, dtype=float)
-    numbers = [site.specie.Z for site in structure]
-    space = component.Map(matrix, structure.frac_coords, numbers, excluded)
+    numbers = site_numbers(structure, excluded)
+    radii = None if settings.radii in (None, "alvarez") else [_van_der_waals_radius(site, settings.radii) for site in structure]
+    space = component.Map(matrix, structure.frac_coords, numbers, excluded, radii=radii)
     probe = settings.region_probe if settings.region_probe is not None else guest_probe(settings.min_radius,
                                                                                          settings.guest)
     found = space.cavities(probe, depth=settings.depth, separation=settings.separation,

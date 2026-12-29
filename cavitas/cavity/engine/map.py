@@ -74,9 +74,10 @@ class Map:
 
     cell: 3x3 lattice vectors as rows, angstrom. frac: (n, 3) fractional coordinates. numbers: (n,) atomic numbers.
     excluded: indices of atoms that are not framework (guests), left out of the map. workers: threads for the
-    geometry queries (-1 automatic, at most 16; 1 when frames are already built in parallel)."""
+    geometry queries (-1 automatic, at most 16; 1 when frames are already built in parallel). radii: a radius per atom, angstrom,
+    in place of the policy's table."""
 
-    def __init__(self, cell, frac, numbers, excluded=(), policy=Policy(), workers=-1):
+    def __init__(self, cell, frac, numbers, excluded=(), policy=Policy(), workers=-1, radii=None):
         start = time.perf_counter()
         if policy.radii not in RADII:
             raise ValueError(f"radii must be one of {', '.join(RADII)}; got {policy.radii!r}")
@@ -85,7 +86,7 @@ class Map:
         self.cell = np.asarray(cell, float)
         self.frac = np.mod(np.asarray(frac, float)[keep], 1.0)
         self.numbers = np.asarray(numbers)[keep]
-        self.radii = np.array([RADII[policy.radii][z] for z in self.numbers])
+        self.radii = RADII[policy.radii][self.numbers] if radii is None else np.asarray(radii, float)[keep]
         if np.isnan(self.radii).any():
             missing = sorted(set(self.numbers[np.isnan(self.radii)].tolist()))
             raise ValueError(f"no {policy.radii} radius for atomic numbers {missing}")

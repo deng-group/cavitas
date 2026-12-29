@@ -67,8 +67,9 @@ class CavitySearchSettings:
     """How much narrower than the smaller of two cavities a window between them has to be, in angstroms, before
     they are two cavities (:func:`cavitas.cavity.network.merge_network`)."""
 
-    radii: str = "pymatgen"
-    """The van der Waals table clearance is measured from (:data:`cavitas.cavity.clearance.CLEARANCE_RADII`)."""
+    radii: str | None = None
+    """The van der Waals table clearance is measured from (:data:`cavitas.cavity.clearance.CLEARANCE_RADII`); None is
+    the search's own, Alvarez's."""
 
     region_probe: float | None = None
     """The clearance, in angstroms, a cavity's region is drawn down to and where two cavities can meet; None is half
@@ -83,7 +84,7 @@ class CavitySearchSettings:
     """Windows at least this wide, in angstroms, always join the spaces on either side; None joins nothing this way."""
 
     def __post_init__(self) -> None:
-        if self.radii not in CLEARANCE_RADII:
+        if self.radii is not None and self.radii not in CLEARANCE_RADII:
             raise ValueError(f"radii must be one of {', '.join(CLEARANCE_RADII)}; got {self.radii!r}")
         if self.narrowing < 0 or (self.region_probe is not None and self.region_probe < 0):
             raise ValueError("narrowing and region_probe must not be negative")
@@ -126,7 +127,7 @@ class CavitySearchSettings:
                 min_separation=self.min_separation,
                 narrowing=self.narrowing,
                 region_probe=self.region_probe,
-                radii=self.radii,
+                radii=self.radii or "pymatgen",
                 label_symprec=self.label_symprec,
                 label_angle_symprec=self.label_angle_symprec,
             )
@@ -152,7 +153,7 @@ class CavitySearchSettings:
             label_symprec=self.label_symprec,
             label_position_tolerance=self.label_position_tolerance,
             label_angle_symprec=self.label_angle_symprec,
-            radii=self.radii,
+            radii=self.radii or "pymatgen",
         )
         return CavityAnalysis(
             tuple(cavities),
@@ -229,7 +230,7 @@ def analyze_cavities(
     accuracy: str = "exact",
     narrowing: float = NARROWING,
     region_probe: float | None = None,
-    radii: str = "pymatgen",
+    radii: str | None = None,
     depth: float | None = None,
     separation: float | None = None,
 ) -> CavityAnalysis:
@@ -290,8 +291,8 @@ def settings_digest(settings: CavitySearchSettings) -> str:
     """
     written = asdict(settings)
     # Left out at their defaults, so every digest written before they existed still names the same search.
-    # ``radii`` is left out at pymatgen's, the table every search used before the choice existed.
-    for name, default in (("accuracy", "exact"), ("narrowing", NARROWING), ("region_probe", None), ("radii", "pymatgen"),
+    # ``radii`` is left out when the search's own table is used, which is what every stored search was made with.
+    for name, default in (("accuracy", "exact"), ("narrowing", NARROWING), ("region_probe", None), ("radii", None),
                           ("depth", None), ("separation", None)):
         if written[name] == default:
             del written[name]

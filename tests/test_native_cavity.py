@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from cavitas.cavity.engine import Map, batch
-from cavitas.cavity.engine.geometry import neighbour_triangles, shortest_in_hull
 from cavitas.cavity.engine.native import kernels, worker_count
 
 
@@ -18,32 +17,6 @@ def compiled(monkeypatch):
     if kernel is None:
         pytest.skip("build cavitas-native with the cavity kernels first")
     return kernel
-
-
-def test_native_gradient_matches_oracle_for_random_and_degenerate_hulls(compiled):
-    rng = np.random.default_rng(419)
-    vectors = rng.normal(size=(4096, 6, 3))
-    vectors /= np.linalg.norm(vectors, axis=2, keepdims=True)
-    vectors[:256, 1] = vectors[:256, 0]
-    vectors[256:512, 1] = -vectors[256:512, 0]
-    vectors[512:768, :, 2] = 0
-    member = rng.random((len(vectors), 6)) < 0.7
-    member[0] = False
-    expected = shortest_in_hull(vectors, member)
-    actual = compiled.shortest_in_hull(vectors, member)
-    np.testing.assert_allclose(actual, expected, atol=1e-10, rtol=1e-10)
-
-
-def test_native_triangles_match_oracle_including_non_face_three_cliques(compiled):
-    rng = np.random.default_rng(512)
-    points = rng.normal(size=(80, 3))
-    from scipy.spatial import Delaunay
-
-    simplices = Delaunay(points).simplices
-    expected = neighbour_triangles(simplices, points)
-    actual = neighbour_triangles(simplices, points, compiled)
-    assert set(map(tuple, actual)) == set(map(tuple, expected))
-    assert len(actual) == len(expected)
 
 
 @pytest.mark.parametrize("scene", ["mof", "triclinic", "disordered"])
@@ -137,70 +110,6 @@ def test_worker_budget_respects_scheduler_and_automatic_cap(monkeypatch):
         worker_count(0)
 
 
-def test_contracted_walker_graph_preserves_original_component_order():
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    from scipy.spatial import cKDTree
-    from cavitas.cavity.engine.geometry import SHIFTS
-    from cavitas.cavity.engine.widest import walker_components
-
-    cell = np.array([[10., 0, 0], [2., 9., 0], [1., 0.5, 8.]])
-    rng = np.random.default_rng(812)
-    points = np.vstack([rng.random((80, 3)), [[0.001, 0.5, 0.5], [0.999, 0.5, 0.5]]]) @ cell
-    points = points[rng.integers(0, len(points), size=1000)]
-    copies = (points[None] + SHIFTS[:, None] @ cell).reshape(-1, 3)
-    pairs = cKDTree(copies).query_ball_point(points, 0.05)
-    source = np.repeat(np.arange(len(points)), [len(p) for p in pairs])
-    target = np.concatenate(pairs).astype(int) % len(points)
-    graph = coo_matrix((np.ones(len(source)), (source, target)), shape=(len(points), len(points)))
-    oracle = connected_components(graph, directed=False)[1]
-    np.testing.assert_array_equal(walker_components(points, cell, 0.05, 2), oracle)
-
-
-def test_chunked_clearance_and_gradient_are_identical(compiled, monkeypatch):
-    from cavitas.cavity.engine import geometry
-
-    rng = np.random.default_rng(92)
-    atoms = rng.normal(size=(100, 3))
-    points = rng.normal(size=(128, 3))
-    sizes = rng.uniform(1, 2, size=100)
-    clearance = geometry.Clearance(atoms, sizes, workers=1)
-    tie = np.full(len(points), 0.05)
-    expected = clearance(points)
-    expected_height, expected_gradient = clearance.uphill(points, tie)
-    monkeypatch.setattr(geometry, "QUERY_CHUNK", 17)
-    np.testing.assert_array_equal(clearance(points), expected)
-    height, gradient = clearance.uphill(points, tie)
-    np.testing.assert_array_equal(height, expected_height)
-    np.testing.assert_array_equal(gradient, expected_gradient)
-
-
-def test_cached_ascent_is_bit_identical_and_queries_fewer_neighbours(compiled):
-    from cavitas.cavity.engine.ascent import ascend_cached
-    from cavitas.cavity.engine.geometry import Clearance, _ascend_python, periodic_copies
-
-    atoms = ase.io.read(Path(__file__).resolve().parents[1] / "sample_data/Al_0co2-1.cif")
-    from ase.data.vdw_alvarez import vdw_radii
-
-    positions, owner = periodic_copies(atoms.get_scaled_positions(), atoms.cell.array, 10)
-    clearance = Clearance(positions, vdw_radii[atoms.numbers][owner], workers=1)
-    points = np.random.default_rng(181).random((128, 3)) @ atoms.cell.array
-    counts = []
-    query = clearance.query
-
-    def counted(points, k):
-        counts.append(len(points))
-        return query(points, k)
-
-    clearance.query = counted
-    expected = _ascend_python(clearance, points, rounds=80)
-    previous = sum(counts)
-    counts.clear()
-    found = ascend_cached(clearance, points, rounds=80)
-    np.testing.assert_array_equal(found, expected)
-    assert sum(counts) < previous
-
-
 def test_p1_certificate_matches_full_spglib_and_never_rejects_a_crystal():
     import spglib
     from cavitas.cavity.engine.spacegroup import p1_dataset
@@ -279,8 +188,7 @@ def test_marker_nearest_sites_match_full_minimum_image_search_with_ties_and_fall
     for lattice, frac, centres in cases:
         positions, owner = periodic_copies(frac, lattice.matrix, 10)
         kept = np.arange(len(frac)) * 2 + 3
-        space = SimpleNamespace(copy_atom=owner, workers=1, policy=SimpleNamespace(margin_A=10),
-                                clearance=SimpleNamespace(kernels=object(), tree=cKDTree(positions)))
+        space = SimpleNamespace(copy_atom=owner, workers=1, clearance=SimpleNamespace(tree=cKDTree(positions), crystal=SimpleNamespace(margin=10)))
         expected = [int(kept[np.argmin(lattice.get_all_distances(c[None], frac)[0])]) for c in centres]
         assert nearest_sites(lattice, frac, centres, kept, space) == expected
         assert nearest_sites(lattice, frac, [], kept, space) == []

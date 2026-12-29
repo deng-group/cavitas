@@ -19,7 +19,8 @@ from .stopping import checkpoint
 def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0, depths=None, between=None):
     """Join nodes across windows from the widest down; between equal windows, the shorter one first, so a bulge
     between two copies of one cavity goes to the nearer copy. A bulge tied to two wider groups by windows equal in
-    width and length (a mirror between them) joins neither, so symmetric copies come out alike: it is entered in
+    width and length (a mirror between them), which would not join each other across them, joins neither, so symmetric
+    copies come out alike: it is entered in
     `between` as {its root: (its widest clearance, {each group it lies between: the window to it})}, to be shared. A window of at least
     `separation` joins whatever it ties.
 
@@ -54,11 +55,13 @@ def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0,
     starts = np.flatnonzero(np.r_[True, np.any(np.diff(key[order], axis=0) != 0, 1)])
 
     def joins(e, ri, rj):
-        lower_top = min(top[ri], top[rj])
-        lower = lower_top - window[e]
-        if window[e] >= separation or lower < noise or lower_top < floor:
+        return may_join(window[e], min(top[ri], top[rj]))
+
+    def may_join(width, lower_top):
+        lower = lower_top - width
+        if width >= separation or lower < noise or lower_top < floor:
             return True
-        return window[e] >= floor and lower < depth * (lower_top - floor)
+        return width >= floor and lower < depth * (lower_top - floor)
 
     for tied in np.split(order, starts[1:]):
         checkpoint()
@@ -68,7 +71,9 @@ def merge_widest_first(map_, edges, depth, separation, floor=-np.inf, noise=0.0,
             if ri != rj and window[e] < separation and joins(e, ri, rj) and top[ri] != top[rj]:
                 low, high = (ri, rj) if top[ri] < top[rj] else (rj, ri)
                 partners.setdefault(low, {}).setdefault(high, int(e))
-        contested = {low for low, high in partners.items() if len(high) > 1}
+        # Groups that would join across this very window are one space with the bulge between them.
+        contested = {low for low, high in partners.items() if len(high) > 1
+                     and not may_join(window[tied[0]], sorted(top[h] for h in high)[-2])}
         if between is not None:
             for low in contested:
                 between.setdefault(low, (top[low], partners[low]))
@@ -326,7 +331,7 @@ def cavities(map_, probe, depth=None, separation=None, spacing=0.3):
     joining = (spaces[map_.edge_a] != spaces[map_.edge_b]) | (map_.edge_window >= separation_A) | (
         space_top[spaces[map_.edge_a]] - map_.edge_window < depth * (space_top[spaces[map_.edge_a]] - probe))
     crossable = reach & joining & (root[map_.edge_a] == root[map_.edge_b])
-    passage, passage_rank = merge_widest_first(map_, tuple(x[crossable] for x in edges), np.inf, np.inf)
+    passage, passage_rank = merge_widest_first(map_, tuple(x[crossable] for x in edges), np.inf, -np.inf)
     rank = Counter()
     for node in nodes:
         rank[int(root[node])] = max(rank[int(root[node])], passage_rank[int(passage[node])])

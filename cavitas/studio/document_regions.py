@@ -53,7 +53,7 @@ def cavity_grouping(structure: Any, cavities: Sequence[Any], excluded_indices: S
     points = float(np.prod(np.ceil(lengths / DISPLAY_SPACING)))
     spacing = DISPLAY_SPACING if points <= MOST_GRID_POINTS else DISPLAY_SPACING * (points / MOST_GRID_POINTS) ** (1 / 3)
     _clearance, grid, groups = _grouped(structure, list(cavities), narrowing, excluded_indices, floor, spacing,
-                                          getattr(settings, "radii", "pymatgen"))
+                                          getattr(settings, "radii", None) or "pymatgen")
     if points > MOST_GRID_POINTS:
         return groups, None, f"the cell needs {points:,.0f} grid points; regions are drawn up to {MOST_GRID_POINTS:,}"
     return groups, region_map(list(cavities), grid, groups, lattice, floor), None

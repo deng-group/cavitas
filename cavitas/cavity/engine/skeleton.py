@@ -161,10 +161,10 @@ def passes_widest(start, turn):
     return np.abs(np.mod(start + 0.5 * turn + np.pi, 2 * np.pi) - np.pi) <= 0.5 * np.abs(turn)
 
 
-def on_the_way(crystal, origin, conic, begin, end, start, turn, seen):
+def on_the_way(crystal, origin, held_radius, conic, begin, end, start, turn, seen):
     """Every atom that could touch a sphere on the way from one empty sphere to another, as edge number, atom and lattice shift.
 
-    `begin`, `end` are centres and radii, `start` the position on the conic (`position_on`) and `turn` how far the way goes from it; every atom whose centre is nearer to the beginning than `seen` has been tried already.
+    `origin` and `held_radius` are an atom the sphere touches all the way, `begin`, `end` are centres and radii, `start` the position on the conic (`position_on`) and `turn` how far the way goes from it; every atom whose centre is nearer to the beginning than `seen` has been tried already.
     Along an open conic that crosses the plane of its three atoms the radius is convex in the height, and the centre strays from the straight line between the ends by less than the radius falls below its own straight line. So a sphere on the way lies inside the ball interpolated between the two ends, and an atom touches one only if it reaches into such a ball: a quadratic in the place along the line. On the other two kinds of conic every sphere lies in a ball around the middle of the way, and the atoms that reach into it are all kept."""
     (centre, rho), (far, far_rho) = begin, end
     line, rise = far - centre, far_rho - rho
@@ -181,10 +181,13 @@ def on_the_way(crystal, origin, conic, begin, end, start, turn, seen):
         centre_rho, half = -b / (2 * a), np.sqrt(np.maximum(b * b - 4 * a * c, 0)) / (2 * -a)
         angle = start[closed] + 0.5 * turn[closed]
         widest = passes_widest(start[closed], turn[closed])
-        middle[closed] = (origin[closed] + p0[closed] + p1[closed] * (centre_rho + half * np.cos(angle))[:, None]
+        middle_rho = centre_rho + half * np.cos(angle)
+        middle[closed] = (origin[closed] + p0[closed] + p1[closed] * middle_rho[:, None]
                           + normal[closed] * (np.sqrt(-a) * half * np.sin(angle))[:, None])
-        around[closed] = (np.where(widest, centre_rho + half, np.maximum(rho[closed], far_rho[closed]))
-                          + np.linalg.norm(p1[closed], axis=1) * half * np.minimum(0.5 * np.abs(turn[closed]), 2.0))
+        most = np.where(widest, centre_rho + half, np.maximum(rho[closed], far_rho[closed]))
+        # How far a centre strays from the middle one: by the length of the way, and never farther than two spheres touching one atom can be apart.
+        around[closed] = most + np.minimum(np.linalg.norm(p1[closed], axis=1) * half * np.minimum(0.5 * np.abs(turn[closed]), 2.0),
+                                           most + middle_rho + 2 * held_radius[closed])
     unseen = np.flatnonzero(np.linalg.norm(middle - centre, axis=1) + around + crystal.radii.max() + ROOM > seen)
     row, atom, shift = crystal.within(middle[unseen], around[unseen] + ROOM)
     row = unseen[row]
@@ -283,7 +286,7 @@ def travel(crystal, conic, held, held_shift, behind, behind_shift, centre, rho, 
         kept, nearer = shorten(widest, origin[widest] + conic[0][widest] + conic[1][widest] * far[widest, None], far[widest])
         settled, active = np.concatenate([settled[~round_], kept]), np.concatenate([active, nearer])
         # An edge whose end is empty may still have an atom that touches on the way and leaves again.
-        row, atom, shift = on_the_way(crystal, origin[settled], [x[settled] for x in conic], (centre[settled], rho[settled]),
+        row, atom, shift = on_the_way(crystal, origin[settled], r0[settled], [x[settled] for x in conic], (centre[settled], rho[settled]),
                                       (end[settled], new_rho[settled]), start[settled], way[settled] * reach[settled], seen[settled])
         other = ~same(atom[:, None], shift[:, None], held[settled[row]], held_shift[settled[row]]).any(1)
         row, atom, shift = row[other], atom[other], shift[other]

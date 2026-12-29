@@ -56,4 +56,16 @@ describe("the page's cavity engine", () => {
     expect(only!.dimensions).toBe(3);
     expect(only!.radius).toBeCloseTo(3.13, 3);
   });
+
+  test("shaken frames, one after another, keep no more copies of the atoms than the widest sphere needs", () => {
+    const run = new CavityMap();
+    let seed = 7;
+    const shake = () => { seed = (seed * 48271) % 2147483647; return (seed / 2147483647 - 0.5) * 0.02; };
+    for (const name of ["LTA", "HKUST-1", "ZIF-8"]) for (let f = 0; f < 12; f++) {
+      const frame = FRAMES[name]!;
+      read(run, frame.cell, frame.frac.map((x) => x.map((v) => v + shake())), frame.numbers);
+      expect(run.network.givenUp).toBe(0);
+      expect(run.network.crystal.margin).toBeLessThan(25);
+    }
+  });
 });

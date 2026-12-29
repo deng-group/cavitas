@@ -315,10 +315,11 @@ export class Network {
   private measure(): void {
     const wide = Math.max(this.rho0, this.nextRho), root = Math.sqrt(Math.max(this.b * this.b - 4 * this.a * this.c, 0));
     if (this.closed) {
-      // The angle on a closed curve is zero at its widest sphere, and the centre moves by no more than the bend times half the radius's range for each radian.
+      // The angle on a closed curve is zero at its widest sphere, and the centre moves by no more than the bend times half the radius's range for each radian, nor farther than two spheres touching one atom can be apart.
       const half = root / (-2 * this.a), turn = this.reach, middle = this.begin + 0.5 * this.way * turn;
       this.widest0 = Math.abs(middle - 2 * Math.PI * Math.round(middle / (2 * Math.PI))) <= 0.5 * turn ? -this.b / (2 * this.a) + half : -Infinity;
-      this.needed = Math.max(wide, this.widest0) + this.bend * half * Math.min(turn, 2) + 1e-6;
+      const most = Math.max(wide, this.widest0);
+      this.needed = most + Math.min(this.bend * half * Math.min(turn, 2), most + this.rho0 + 2 * this.r0) + 1e-6;
       return;
     }
     const plane = Math.max((-this.b - root) / (2 * this.a), (-this.b + root) / (2 * this.a)), low = this.begin * this.nextHeight < 0 ? Math.min(plane, this.rho0, this.nextRho) : Math.min(this.rho0, this.nextRho);

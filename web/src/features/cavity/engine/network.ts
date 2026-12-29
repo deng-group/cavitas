@@ -11,7 +11,7 @@
 import { Crystal, reachOf, type Cell } from "./crystal";
 
 export const JITTER = 1e-6;
-const EMPTY = 1e-10, GUESS = 16, SEED_ATOMS = 12, TRIES = 6, ALIKE = 1e-3, FLAT = 1e-2;
+const EMPTY = 1e-10, SEED_ATOMS = 12, TRIES = 6, ALIKE = 1e-3, FLAT = 1e-2;
 
 /** A growing list of numbers kept from frame to frame. */
 class Column<T extends Float64Array | Int32Array> {
@@ -279,7 +279,40 @@ export class Network {
   private keep(atom: number, sa: number, sb: number, sc: number): void {
     this.reach = this.trial; this.nextRho = this.trialRho; this.nextHeight = this.trialHeight;
     this.met[0] = atom; this.met[1] = sa; this.met[2] = sb; this.met[3] = sc;
+    const r = this.trialRho, h = this.trialHeight;
+    this.gx = this.ox + this.px + this.qx * r + this.nx * h; this.gy = this.oy + this.py + this.qy * r + this.ny * h; this.gz = this.oz + this.pz + this.qz * r + this.nz * h;
   }
+  /** Centre of the sphere guessed so far. */
+  private gx = 0; private gy = 0; private gz = 0;
+  /** The start, how fast the way bends, how far from the straight line between start and guess an atom's surface can matter, and how far from the start that is. */
+  private x0 = 0; private y0 = 0; private z0 = 0; private rho0 = 0; private bend = 0; private bound = Infinity; private needed = Infinity;
+
+  /** How near an atom must come to be met before the end guessed so far. Along an open conic the radius is widest at an end, and the centre strays from the straight line by no more than the radius's change times the bend. */
+  private measure(): void {
+    if (this.closed) { this.bound = this.needed = Infinity; return; }
+    const wide = Math.max(this.rho0, this.nextRho), root = Math.sqrt(Math.max(this.b * this.b - 4 * this.a * this.c, 0));
+    const plane = Math.max((-this.b - root) / (2 * this.a), (-this.b + root) / (2 * this.a)), low = this.begin * this.nextHeight < 0 ? Math.min(plane, this.rho0, this.nextRho) : Math.min(this.rho0, this.nextRho);
+    this.bound = wide + this.bend * (wide - low) + 1e-6;
+    this.needed = this.bound + Math.hypot(this.gx - this.x0, this.gy - this.y0, this.gz - this.z0);
+  }
+  private readonly meet = (from: number, to: number, ha: number, hb: number, hc: number, sx: number, sy: number, sz: number): void => {
+    const { items, x, y, z, r, owner, shift } = this.crystal, { x0, y0, z0 } = this;
+    let lx = this.gx - x0, ly = this.gy - y0, lz = this.gz - z0, length = lx * lx + ly * ly + lz * lz;
+    for (let at = from; at < to; at++) {
+      const i = items[at]!, ax = x[i]! + sx, ay = y[i]! + sy, az = z[i]! + sz, radius = r[i]!;
+      if (this.bound < Infinity) {
+        const dx = ax - x0, dy = ay - y0, dz = az - z0, t = length > 0 ? Math.max(0, Math.min(1, (dx * lx + dy * ly + dz * lz) / length)) : 0, ex = dx - t * lx, ey = dy - t * ly, ez = dz - t * lz, near = this.bound + radius;
+        if (near <= 0 || ex * ex + ey * ey + ez * ez >= near * near) continue;
+      }
+      const sa = shift[3 * i]! + ha, sb = shift[3 * i + 1]! + hb, sc = shift[3 * i + 2]! + hc;
+      if (this.touch(owner[i]!, sa, sb, sc, ax, ay, az, radius) && this.trial < this.reach) {
+        this.keep(owner[i]!, sa, sb, sc);
+        this.measure();
+        lx = this.gx - x0; ly = this.gy - y0; lz = this.gz - z0; length = lx * lx + ly * ly + lz * lz;
+      }
+    }
+  };
+  private readonly complete = (seen: number): boolean => this.reach < Infinity && seen >= (this.closed ? 2 * (this.rho0 + this.crystal.largest) + 6 : this.needed + this.crystal.largest);
 
   /** Follow the edge of vertex `v` that leaves atom `fourth` behind. The far end goes to `end` (centre, radius, narrowest radius, where) and `met`; false when rounding made it impossible. */
   private follow(v: number, fourth: number): boolean {
@@ -304,22 +337,16 @@ export class Network {
     const rise = a < 0 ? -height / Math.sqrt(-a) : 2 * height / (2 * a * rho + b), lift = a < 0 ? Math.sqrt(-a) * (rho + b / (2 * a)) : 1;
     const leaving = ((x - p[9]!) * (qx * rise + nx * lift) + (y - p[10]!) * (qy * rise + ny * lift) + (z - p[11]!) * (qz * rise + nz * lift)) / Math.max(rho + radii[left[0]!]!, 1e-12);
     this.way = leaving >= rise ? 1 : -1;
-    this.reach = Infinity;
-    for (let k = GUESS; this.reach === Infinity; k *= 4) {
-      crystal.near(x, y, z, k);
-      const { ha, hb, hc, found, count, owner, shift } = crystal, sx = ha * g[0]! + hb * g[3]! + hc * g[6]!, sy = ha * g[1]! + hb * g[4]! + hc * g[7]!, sz = ha * g[2]! + hb * g[5]! + hc * g[8]!;
-      for (let n = 0; n < count; n++) {
-        const i = found[n]!, sa = shift[3 * i]! + ha, sb = shift[3 * i + 1]! + hb, sc = shift[3 * i + 2]! + hc;
-        if (this.touch(owner[i]!, sa, sb, sc, crystal.x[i]! + sx, crystal.y[i]! + sy, crystal.z[i]! + sz, crystal.r[i]!) && this.trial < this.reach) this.keep(owner[i]!, sa, sb, sc);
-      }
-      if (k > crystal.copies) break;
-    }
+    // Ring by ring outwards, until no atom farther off can come near any sphere on the way to the end found so far.
+    this.reach = this.bound = this.needed = Infinity; this.x0 = x; this.y0 = y; this.z0 = z; this.rho0 = rho; this.bend = Math.sqrt(qx * qx + qy * qy + qz * qz);
+    crystal.sweep(x, y, z, this.meet, this.complete);
     if (this.reach === Infinity) return false;
     const { end, met } = this;
     for (;;) {
-      const r = this.nextRho, h = this.nextHeight, cx = ox + px + qx * r + nx * h, cy = oy + py + qy * r + ny * h, cz = oz + pz + qz * r + nz * h;
+      const r = this.nextRho, cx = this.gx, cy = this.gy, cz = this.gz;
       end[0] = cx; end[1] = cy; end[2] = cz; end[3] = r;
-      if (crystal.nearest(cx, cy, cz) >= r - EMPTY) break;
+      // The sweep saw every atom that could matter unless it needed copies from beyond the margin, or the way is a closed curve.
+      if (!this.closed && this.needed + crystal.largest <= crystal.margin || crystal.nearest(cx, cy, cz) >= r - EMPTY) break;
       const { atom, sa, sb, sc } = crystal, u = frac[3 * atom]! + sa, w = frac[3 * atom + 1]! + sb, t = frac[3 * atom + 2]! + sc;
       if (met[0] === atom && met[1] === sa && met[2] === sb && met[3] === sc) return false;
       if (!this.touch(atom, sa, sb, sc, u * g[0]! + w * g[3]! + t * g[6]!, u * g[1]! + w * g[4]! + t * g[7]!, u * g[2]! + w * g[5]! + t * g[8]!, radii[atom]!) || this.trial >= this.reach) return false;

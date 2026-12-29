@@ -29,7 +29,7 @@ export class Crystal {
   private m = 0;
   x = new Float64Array(0); y = new Float64Array(0); z = new Float64Array(0); r = new Float64Array(0);
   owner = new Int32Array(0); shift = new Int8Array(0);
-  private start = new Int32Array(0); private items = new Int32Array(0);
+  private start = new Int32Array(0); items = new Int32Array(0);
   private low = [0, 0, 0]; private dims = [1, 1, 1];
 
   set(cell: Cell, frac: Float64Array, radii: Float64Array): void {
@@ -106,6 +106,13 @@ export class Crystal {
       }
       if (done(ring * BIN + edge)) return;
     }
+  }
+
+  /** Hand over the copies around a point, bin by bin and ring by ring, with the lattice shift and the vector to add to theirs, until `done` says enough has been seen. */
+  sweep(px: number, py: number, pz: number, take: (from: number, to: number, ha: number, hb: number, hc: number, sx: number, sy: number, sz: number) => void, done: (seen: number) => boolean): void {
+    this.home(px, py, pz);
+    const { ha, hb, hc, cell: c } = this, sx = ha * c[0]! + hb * c[3]! + hc * c[6]!, sy = ha * c[1]! + hb * c[4]! + hc * c[7]!, sz = ha * c[2]! + hb * c[5]! + hc * c[8]!;
+    this.rings((from, to) => { if (to > from) take(from, to, ha, hb, hc, sx, sy, sz); }, done);
   }
 
   private best = 0; private pick = 0;

@@ -115,7 +115,7 @@ export function drawn(index: number): boolean {
 
 export function setInset(index: number, inset: Inset): void {
   const said = insets[index];
-  if (said && said.edge === inset.edge && said.rail === inset.rail && said.top === inset.top && said.reach === inset.reach && said.corner === inset.corner) return;
+  if (said && said.edge === inset.edge && said.rail === inset.rail && said.top === inset.top && said.reach === inset.reach && said.corner === inset.corner && said.foot === inset.foot && said.low === inset.low) return;
   insets[index] = inset;
   toPane(index, { kind: "inset", ...inset });
   settle();
@@ -217,6 +217,9 @@ export function receive(index: number, message: ToShell): void {
       break;
     case "sheet":
       shell.read(index, { sheet: message.open });
+      break;
+    case "drawer":
+      shell.read(index, { drawer: message.height });
       break;
     case "timeline":
       startups[index] = message.marks;

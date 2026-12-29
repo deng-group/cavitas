@@ -22,7 +22,9 @@ import { handPlayhead } from "../sync/playhead";
 import { connectPane, receive as tellShell } from "./conversation";
 import { paneAt, paneBootstrap, paneSpread, placeOnPlayhead, type CameraChannel, type ToPane, type ToShell } from "./protocol";
 import type { PaneInset } from "./chrome";
-import { covers } from "../viewer/cover-rule";
+import { useDrawer } from "../state/drawer";
+import { placeDrawer } from "../viewer/cover";
+import { DRAWER_SCENE_LEAST, drawerHeight, fitOf } from "../viewer/cover-rule";
 
 /**
  * One pane of a split page: a whole viewer's scene, stepped and turned from
@@ -118,8 +120,9 @@ function paneSession(runtime: Runtime) {
    */
   let held: number[] | null = null;
   /** How far the page's chrome reaches into this pane, as the page last said; see `shell/chrome.ts`. */
-  let reached: PaneInset = { edge: 0, rail: 0, top: 0, reach: 0, corner: false };
+  let reached: PaneInset = { edge: 0, rail: 0, top: 0, reach: 0, corner: false, foot: 0, low: false };
   let saidSheet = false;
+  let saidDrawer = 0;
   let motion: Motion | null = null;
   let motionFrame = 0;
   let linkReceiver: ((message: LinkMessage) => void) | null = null;
@@ -197,8 +200,10 @@ function paneSession(runtime: Runtime) {
   }
 
   /**
-   * The panel opens as the whole free band where a floating card would not fit it (`covers` in `viewer/cover-rule.ts`), as a
-   * lone viewer's does. The free band is the pane less the page's rail, which a media query cannot subtract. The page is told
+   * Where a floating card would not fit the free band, the panel opens as a drawer along the pane's foot or as the whole band
+   * (`fitOf` in `viewer/cover-rule.ts`), as a lone viewer's does. A drawer takes the rail's column too where the pane stands on
+   * the page's foot, since the page ends its rail above it, and what stands at the pane's foot, the triad and the caption, stands
+   * above whichever drawer covers the foot, the pane's or the page's list (`--pane-foot`). The free band is the pane less the page's rail, which a media query cannot subtract. The page is told
    * while the panel stands open as the band, so it puts away the row it draws
    * over it. Where the row reaches over the panel, the panel starts below it,
    * and where it reaches the pane's own corner buttons, they go below it too.
@@ -208,7 +213,24 @@ function paneSession(runtime: Runtime) {
     const width = element.clientWidth;
     const { edge, top, reach, corner } = reached;
     const { panelOpen, panelWidth } = useScene.of(runtime).getState().settings;
-    const cover = covers(width - edge, element.clientHeight, panelWidth);
+    const height = element.clientHeight;
+    const fit = fitOf(width - edge, height, panelWidth);
+    const cover = fit === "whole";
+    const drawer = useDrawer.of(runtime).getState();
+    if (drawer.on !== (fit === "drawer")) drawer.setOn(fit === "drawer");
+    if (drawer.foot !== reached.foot) drawer.setFoot(reached.foot);
+    placeDrawer(runtime);
+    const { held, share } = useDrawer.of(runtime).getState();
+    const standing = fit === "drawer" && panelOpen && useScene.of(runtime).getState().settings.showChrome ? held ?? drawerHeight(height, share) : 0;
+    const foot = Math.max(standing, reached.foot);
+    element.style.setProperty("--drawer-left", `${reached.low && edge === reached.rail ? 0 : edge}px`);
+    element.style.setProperty("--pane-foot", `${foot}px`);
+    element.toggleAttribute("data-foot", foot > 0);
+    element.toggleAttribute("data-foot-tall", foot > 0 && height - foot < DRAWER_SCENE_LEAST);
+    if (standing !== saidDrawer) {
+      saidDrawer = standing;
+      toShell({ kind: "drawer", height: standing });
+    }
     element.toggleAttribute("data-cover", cover);
     const drop = cover ? top : Math.max(0, top - PANEL_INSET);
     const overPanel = top > 0 && (cover ? reach > edge : reach > width - PANEL_INSET - panelWidth);
@@ -410,7 +432,10 @@ function paneSession(runtime: Runtime) {
       if (announced && state.settings.background !== previous.settings.background) {
         toShell({ kind: "background", background: state.settings.background });
       }
-      if (!grouped && (state.settings.panelOpen !== previous.settings.panelOpen || state.settings.panelWidth !== previous.settings.panelWidth)) measureRoom();
+      if (!grouped && (state.settings.panelOpen !== previous.settings.panelOpen || state.settings.panelWidth !== previous.settings.panelWidth || state.settings.showChrome !== previous.settings.showChrome)) measureRoom();
+    }));
+    if (!grouped) onDispose(runtime, useDrawer.of(runtime).subscribe((state, previous) => {
+      if (state.held !== previous.held || state.share !== previous.share) measureRoom();
     }));
 
     let heard: (() => void) | null = null;

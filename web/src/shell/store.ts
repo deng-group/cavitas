@@ -27,6 +27,8 @@ export interface PaneReading {
   background: string;
   /** Its panel stands open as its whole free band. */
   sheet: boolean;
+  /** How tall its panel stands open as a drawer, 0 when it does not. */
+  drawer: number;
   /** A Workspace tab asked for while put away (its handle, an agent), so it is made without being shown. */
   woken?: boolean;
   /** A Workspace tab that has been closed. */
@@ -143,6 +145,7 @@ return create<ShellState>((set) => ({
     title: pane.title ?? pane.scene.title ?? `Pane ${index + 1}`,
     background: sceneBackground(index) ?? "#ffffff",
     sheet: false,
+    drawer: 0,
   })),
   busy: false,
   folded: 0,
@@ -174,7 +177,7 @@ return create<ShellState>((set) => ({
     set((state) => ({
       shown: [...state.shown, false],
       panes: [...state.panes, { ready: false, loading: entry.loading, count: 1, title: entry.title ?? entry.scene.title ?? `Pane ${index + 1}`,
-        background: sceneBackground(index) ?? "#ffffff", sheet: false }],
+        background: sceneBackground(index) ?? "#ffffff", sheet: false, drawer: 0 }],
     }));
     return index;
   },
@@ -190,7 +193,7 @@ return create<ShellState>((set) => ({
       shown: state.shown.map((on, index) => (index === pane ? false : on)),
       maximized: state.maximized === pane ? null : state.maximized,
       active: state.active === pane ? null : state.active,
-      panes: state.panes.map((reading, index) => (index === pane ? { ...reading, ready: false, gone: true, sheet: false } : reading)),
+      panes: state.panes.map((reading, index) => (index === pane ? { ...reading, ready: false, gone: true, sheet: false, drawer: 0 } : reading)),
     }));
   },
 }));

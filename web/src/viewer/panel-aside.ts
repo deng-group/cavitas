@@ -35,9 +35,14 @@ export function watchPanelAside(runtime: Runtime, viewer: Viewer): () => void {
     if (!settings.frameBesidePanel || root.hasAttribute("data-cover")) return NO_LENS;
     const panel = root.querySelector<HTMLElement>(".panel-frame-open .panel-pane")?.getBoundingClientRect();
     const box = canvas.getBoundingClientRect();
-    if (root.hasAttribute("data-drawer")) {
-      const drawer = panel ?? root.querySelector<HTMLElement>(".strip-frame-open .strip-pane")?.getBoundingClientRect();
-      return lensAbove(box, drawer ? drawer.top : null);
+    const inDrawer = root.hasAttribute("data-drawer");
+    const { foot } = useDrawer.of(runtime).getState();
+    if (inDrawer || foot > 0) {
+      const drawer = inDrawer ? panel ?? root.querySelector<HTMLElement>(".strip-frame-open .strip-pane")?.getBoundingClientRect() : undefined;
+      const tops: number[] = [];
+      if (drawer) tops.push(drawer.top);
+      if (foot > 0) tops.push(box.bottom - foot);
+      return lensAbove(box, tops.length ? Math.min(...tops) : null);
     }
     return lensBeside(box, usableBand(canvas), panel ? panel.left : null);
   };
@@ -81,6 +86,7 @@ export function watchPanelAside(runtime: Runtime, viewer: Viewer): () => void {
   });
   const stopDrawer = useDrawer.of(runtime).subscribe((now, before) => {
     if (now.held !== before.held || now.share !== before.share) measure(false);
+    else if (now.foot !== before.foot) measure(now.foot === 0 || before.foot === 0);
   });
   const sizes = new ResizeObserver(() => measure(false));
   sizes.observe(canvas);

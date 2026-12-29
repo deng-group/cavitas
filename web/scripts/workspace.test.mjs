@@ -851,6 +851,64 @@ try {
       await settle();
       for (const record of (await state()).tabs) await page.evaluate((one) => window.handle.close(one), record.pane);
       await settle();
+      // A narrow window: the panel and the list are one drawer at a time along its foot (`spec/panel/card-or-cover.md`).
+      await page.evaluate((path) => window.handle.open(path), NEB);
+      await page.waitForTimeout(1200);
+      await resize(600, 800);
+      const surfaces = () => page.evaluate(() => {
+        const root = document.querySelector("#ws").shadowRoot;
+        const at = (selector) => {
+          const element = root.querySelector(selector);
+          const rect = element?.getBoundingClientRect();
+          return rect && rect.height > 0 && element.checkVisibility({ visibilityProperty: true }) ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : null;
+        };
+        return { stage: at(".ws-stage"), panel: at(".panel-frame-open .panel-pane"), list: at(".strip-frame-open .strip-pane"), rail: at(".frame-rail"),
+          caption: at(".shell-pane .scene-title"), triad: at(".shell-pane .scene-gizmo"), row: at(".strip-controls"), toggle: at(".panel-toggle") };
+      });
+      const across = (surface, stage) => surface && surface.left === stage.left && surface.right === stage.right && Math.abs(surface.bottom - stage.bottom) <= 1;
+      const clear = (now, surface) => [now.rail, now.caption, now.triad].every((each) => !each || each.bottom <= surface.top);
+      const root = page.locator("#ws");
+      await root.locator(".panel-toggle:visible").first().click();
+      await settle();
+      const withPanel = await surfaces();
+      check("in a narrow window the panel is a drawer half the pane tall, the rail, the triad and the caption above it",
+        across(withPanel.panel, withPanel.stage) && Math.abs((withPanel.stage.bottom + withPanel.stage.top) / 2 - withPanel.panel.top) <= 1 && clear(withPanel, withPanel.panel), JSON.stringify(withPanel));
+      await shot("narrow-panel");
+      const pull = async (selector, by) => {
+        const grip = await root.locator(`${selector} .drawer-grip`).first().boundingBox();
+        await page.mouse.move(300, grip.y + grip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(300, grip.y + grip.height / 2 + by, { steps: 4 });
+        await page.mouse.up();
+        await settle();
+      };
+      await pull(".panel-frame-open", -120);
+      const pulled = await surfaces();
+      check("its top edge drags up with the pointer", Math.abs(withPanel.panel.top - pulled.panel.top - 120) <= 1, JSON.stringify(pulled.panel));
+      await root.locator(".strip-toggle").click();
+      await settle();
+      const withList = await surfaces();
+      check("the list opens as a drawer in the panel's place, and what stands at the foot goes above it",
+        !withList.panel && across(withList.list, withList.stage) && clear(withList, withList.list), JSON.stringify(withList));
+      await shot("narrow-list");
+      await root.locator(".panel-toggle:visible").first().click();
+      await settle();
+      const back = await surfaces();
+      check("the panel opened again shuts the list", !!back.panel && !back.list, JSON.stringify(back));
+      await pull(".panel-frame-open", 700);
+      check("let go by the foot the drawer shuts", !(await surfaces()).panel);
+      const off = [];
+      for (let width = 1000; width >= 480; width -= 20) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.waitForTimeout(120);
+        const { row, toggle } = await surfaces();
+        if (!row || !toggle || Math.abs(row.top + row.bottom - toggle.top - toggle.bottom) > 2 || row.right > toggle.left) off.push([width, row, toggle]);
+      }
+      check("the list's row and the panel's button keep one line at every width that shows them", off.length === 0, JSON.stringify(off));
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await settle();
+      for (const record of (await state()).tabs) await page.evaluate((one) => window.handle.close(one), record.pane);
+      await settle();
     }
 
     const pageErrors = await page.evaluate(() => window.errors);

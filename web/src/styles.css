@@ -1676,7 +1676,7 @@
     transition: none;
   }
 
-  .shell-pane[data-pane]:has(.panel-frame-open) .scene-title {
+  .shell-pane[data-pane]:where(:not([data-drawer])):has(.panel-frame-open) .scene-title {
     --title-end: calc(var(--panel-inset) * 2 + var(--panel-open-w, 328px));
   }
 
@@ -2007,14 +2007,16 @@
    * along its foot (`data-drawer`, viewer/cover.ts), `--drawer-h` tall, dragged up and down by its top edge
    * (`panels/DrawerGrip.tsx`). The scene, the corner rows, the playhead and the axis key stand above it.
    */
-  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) :is(.panel-frame, .strip-frame) {
-    inset: auto 0 0;
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell-pane[data-pane][data-drawer]) .panel-frame,
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell[data-list-drawer]) .strip-frame {
+    inset: auto 0 0 var(--drawer-left, 0px);
     height: var(--drawer-h);
     max-width: none;
     padding: 0;
   }
 
-  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) :is(.panel-pane, .strip-pane).glass {
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell-pane[data-pane][data-drawer]) .panel-pane.glass,
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell[data-list-drawer]) .strip-pane.glass {
     width: 100%;
     height: 100%;
     border-width: 1px 0 0;
@@ -2024,21 +2026,22 @@
     backdrop-filter: none;
   }
 
-  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .panel-pane {
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell-pane[data-pane][data-drawer]) .panel-pane {
     padding-top: var(--drawer-grip-in);
   }
 
   /* The row that heads the floating list stands over the scene here, and so does the playhead, so the rows start at the
      grip and at the edge. */
-  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .strip-head {
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell[data-list-drawer]) .strip-head {
     height: calc(var(--drawer-grip-in) + 4px);
   }
 
-  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .strip-list {
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell[data-list-drawer]) .strip-list {
     padding-left: 0.375rem;
   }
 
-  :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .panel-resizer {
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell-pane[data-pane][data-drawer]) .panel-resizer,
+  :is(:is(html, [data-cavitas-root])[data-drawer]:not([data-split]), .shell[data-list-drawer]) .strip-resizer {
     display: none;
   }
 
@@ -2084,6 +2087,22 @@
 
   :is(html, [data-cavitas-root])[data-drawer]:not([data-split]) .app-ground:is(:has(.panel-frame-open), :has(.strip-frame-open)) .scene-gizmo {
     bottom: calc(var(--drawer-h) + max(var(--drawer-grip-out) + 4px, var(--gizmo-margin, var(--panel-inset))));
+  }
+
+  /* In a split, and in the app's window, which is one: the page's rail ends above its list's drawer and above the panel's
+     drawer of a pane it stands over, and a pane's triad and caption stand above whichever covers its foot
+     (`measureRoom` in shell/pane.ts, `useRailFoot` in shell/Shell.tsx). */
+  .shell[data-rail-foot] .frame-rail {
+    bottom: calc(var(--rail-foot) + var(--drawer-grip-out) + 4px);
+  }
+
+  .shell-pane[data-pane][data-foot] :is(.scene-gizmo, .scene-title) {
+    bottom: calc(var(--pane-foot) + var(--drawer-grip-out) + 4px);
+  }
+
+  .shell[data-rail-foot="tall"] .frame-rail,
+  .shell-pane[data-pane][data-foot-tall] :is(.scene-gizmo, .scene-title) {
+    display: none;
   }
 
   /* Pulled up until the scene left above is too low for them, the drawer sends the playhead and the axis key away; the

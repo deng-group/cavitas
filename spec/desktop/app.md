@@ -61,8 +61,8 @@ the desktop native encoder is admitted only with Python-oracle checks.
   strip and the empty window; the title bar is that strip, with the traffic lights in it. Panels inside a pane
   keep the frosted material of `design.md`; the scene's canvas stays opaque, so colour still means chemistry.
 - **The window shrinks small.** *(user, 2026-11-04: "then reduce the min width and height", so the app can sit
-  beside another one)* Its least size is 360×280 points (it was 640×420). Below 640
-  points a pane's panel opens as a sheet over the whole pane, as the viewer already does on a narrow screen.
+  beside another one)* Its least size is 360×280 points (it was 640×420). Where a card
+  does not fit, a pane's panel and the window's list open as drawers (`../panel/card-or-cover.md`).
   Too small for its buttons, under 480 points wide or 360 tall, the window keeps only the picture *(user,
   2026-11-04: "when its too small, hide the buttons, tabs hide everything")*: the new-tab button, the list and
   play buttons and each pane's corner buttons hide; the frame rail, the keys (⌘T, ⌘W, ⌘1–9, ⌃Tab) and a panel

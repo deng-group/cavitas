@@ -93,6 +93,8 @@ export type ToShell =
   | { kind: "link"; message: LinkMessage }
   /** This pane's panel stands open as its whole free band, and the page's row over it must give way. */
   | { kind: "sheet"; open: boolean }
+  /** This pane's panel stands open as a drawer `height` tall, 0 when it does not; the page's rail ends above it. */
+  | { kind: "drawer"; height: number }
   /** When this pane reached each point of its startup; see `lib/timeline.ts`. */
   | { kind: "timeline"; marks: Marks }
   /** This pane has drawn what the page told it before its `settle`; see `settle` in `shell/conversation.ts`. */
@@ -111,9 +113,10 @@ export type ToPane =
   /**
    * How far the page's own chrome reaches into the pane: `edge` across, from
    * its left; `top` down, from its top, where the page's row stands over it;
-   * and whether that row reaches the pane's own top-right corner.
+   * whether that row reaches the pane's own top-right corner; how far up the
+   * page's list covers it, as a drawer; and whether it stands on the page's foot.
    */
-  | { kind: "inset"; edge: number; rail: number; top: number; reach: number; corner: boolean }
+  | { kind: "inset"; edge: number; rail: number; top: number; reach: number; corner: boolean; foot: number; low: boolean }
   /** What the same pane in the page's synchronized window said. */
   | { kind: "link"; message: LinkMessage }
   /** Whether the page has a synchronized window to say anything to. */

@@ -238,9 +238,9 @@ await page.waitForTimeout(500);
 const panel = await box(pane(0), ".panel-frame-open .panel-pane");
 const rail = await page.locator(".frame-rail").boundingBox();
 check(
-  "a narrow pane's panel is a card on its right, clear of the page's rail",
-  panel !== null && panel.x >= rail.x + rail.width && panel.x + panel.width <= panel.offset.x + panel.offset.width + 1,
-  panel && `${Math.round(panel.x)}..${Math.round(panel.x + panel.width)} rail ends ${Math.round(rail.x + rail.width)}`,
+  "a narrow pane's panel is a drawer across its foot, and the page's rail ends above it",
+  panel !== null && Math.abs(panel.width - panel.offset.width) <= 1 && Math.abs(panel.height - 350) <= 1 && rail.y + rail.height <= panel.y,
+  panel && `${Math.round(panel.x)}..${Math.round(panel.x + panel.width)} from ${Math.round(panel.y)}, rail ends ${Math.round(rail.y + rail.height)}`,
 );
 await pane(0).locator('button[aria-label="Close the panel (P)"]').click();
 

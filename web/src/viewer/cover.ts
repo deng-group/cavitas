@@ -4,6 +4,21 @@ import { useScene } from "../state/store";
 import { useSelection } from "../state/selection";
 import { DRAWER_SCENE_LEAST, drawerHeight, fitOf } from "./cover-rule";
 
+/** Write this scene's drawer on its root: its height as `--drawer-h`, and `data-drawer-tall` where little of the scene is left above it. */
+export function placeDrawer(runtime: Runtime): void {
+  const root = rootElement(runtime);
+  const { on, share, held } = useDrawer.of(runtime).getState();
+  root.toggleAttribute("data-drawer", on);
+  if (!on) {
+    root.style.removeProperty("--drawer-h");
+    root.removeAttribute("data-drawer-tall");
+    return;
+  }
+  const height = held ?? drawerHeight(root.clientHeight, share);
+  root.style.setProperty("--drawer-h", `${height}px`);
+  root.toggleAttribute("data-drawer-tall", root.clientHeight - height < DRAWER_SCENE_LEAST);
+}
+
 /**
  * Mark a lone viewer's root with how its panel and list open (`fitOf`): `data-drawer` as a drawer along its foot, `--drawer-h` tall, `data-cover` as the whole viewer, neither as floating cards.
  *
@@ -12,30 +27,18 @@ import { DRAWER_SCENE_LEAST, drawerHeight, fitOf } from "./cover-rule";
 export function watchCover(runtime: Runtime): void {
   const root = rootElement(runtime);
   const drawer = useDrawer.of(runtime);
-  const stand = () => {
-    const { on, share, held } = drawer.getState();
-    if (!on) {
-      root.style.removeProperty("--drawer-h");
-      root.removeAttribute("data-drawer-tall");
-      return;
-    }
-    const height = held ?? drawerHeight(root.clientHeight, share);
-    root.style.setProperty("--drawer-h", `${height}px`);
-    root.toggleAttribute("data-drawer-tall", root.clientHeight - height < DRAWER_SCENE_LEAST);
-  };
   const measure = () => {
     const cardWidth = Math.max(useScene.of(runtime).getState().settings.panelWidth, useSelection.of(runtime).getState().width);
     const fit = fitOf(root.clientWidth, root.clientHeight, cardWidth);
     const on = fit === "drawer";
     if (drawer.getState().on !== on) drawer.getState().setOn(on);
-    stand();
+    placeDrawer(runtime);
     root.toggleAttribute("data-cover", fit === "whole");
-    root.toggleAttribute("data-drawer", on);
   };
   measure();
   const observer = new ResizeObserver(measure);
   observer.observe(root);
-  const stopDrawer = drawer.subscribe(stand);
+  const stopDrawer = drawer.subscribe(() => placeDrawer(runtime));
   const stopScene = useScene.of(runtime).subscribe((now, before) => {
     if (now.settings.panelWidth !== before.settings.panelWidth) measure();
   });

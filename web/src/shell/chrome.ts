@@ -34,7 +34,15 @@ const PANE_CORNER = CORNER + BUTTON * 2 + GAP * 2;
 export const FOLDS = ["steps", "window", "transport"] as const;
 
 /** What one pane is told: how far the page's chrome reaches into it, in its own px. */
-export interface PaneInset {
+export interface PaneInset extends ChromeInset {
+  /** How far up the page's list covers it where the list is a drawer along the page's foot. */
+  foot: number;
+  /** Whether it stands on the page's foot, where the rail ends above its drawer and leaves it the whole width. */
+  low: boolean;
+}
+
+/** How far the row, the list beside the scene and the rail reach into a pane. */
+export interface ChromeInset {
   /** The strip down the left that the list, or the rail, takes. */
   edge: number;
   /** The strip the rail alone takes: the part of the pane that is never free, open list or not. */
@@ -65,7 +73,7 @@ export interface ChromePlan {
   folded: number;
   /** Whether the row has put away everything but the list's button, for a sheet under it. */
   covered: boolean;
-  insets: PaneInset[];
+  insets: ChromeInset[];
 }
 
 const ROW_BOTTOM = CORNER + BUTTON;
@@ -90,7 +98,7 @@ export function layoutChrome({ panes, sheets, edge, rail, pieces }: ChromeInput)
   const right = rowEnd(pieces, folded);
   const sheetUnder = (index: number) => sheets[index] === true && under(panes[index], right) && right > edge;
   const covered = panes.some((_, index) => sheetUnder(index));
-  const insets = panes.map((rect, index): PaneInset => {
+  const insets = panes.map((rect, index): ChromeInset => {
     const row = under(rect, right) && !sheetUnder(index);
     return {
       edge: rect && edge > rect.x ? edge - rect.x + GAP : 0,

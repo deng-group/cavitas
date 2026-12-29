@@ -16,6 +16,8 @@ import { useSelection } from "../state/selection";
 import { followFullscreen, immersiveClasses, useImmersive } from "../state/immersive";
 import { evenSplitAt, layoutRects, type Divider, type Rect } from "./layout";
 import { FOLDS, GAP, layoutChrome } from "./chrome";
+import { useDrawer } from "../state/drawer";
+import { DRAWER_SCENE_LEAST, drawerHeight, fitOf } from "../viewer/cover-rule";
 import { onPull } from "../lib/bridge";
 import { paneAt, panesPage, placeOnPlayhead } from "./protocol";
 import { useShell } from "./store";
@@ -107,14 +109,16 @@ export function Shell() {
   useSharedClock();
   usePageKeys();
 
-  const lead = useLeadingChrome();
+  const list = useListDrawer(size);
+  const lead = useLeadingChrome(list.on);
   const { panes: rects, dividers } = useMemo(
     () => layoutRects(layout, { x: 0, y: 0, width: size.width, height: size.height }, GUTTER),
     [layout, size],
   );
   const whole = { x: 0, y: 0, width: size.width, height: size.height };
   const placed = (index: number) => (maximized === index ? whole : shown[index] ? rects.get(index) : undefined);
-  const { folded, covered } = useInsets(lead, placed);
+  const { folded, covered } = useInsets(lead, placed, { height: size.height, list: list.standing });
+  const railFoot = useRailFoot(lead.rail, placed, size.height, list.standing);
 
   if (!page) return null;
   return (
@@ -125,7 +129,9 @@ export function Shell() {
       data-revealed={revealed ? "" : undefined}
       data-fold={folded || undefined}
       data-covered={covered ? "" : undefined}
-      style={{ ["--shell-canvas" as string]: background }}
+      data-list-drawer={list.on ? "" : undefined}
+      data-rail-foot={railFoot > 0 ? (size.height - railFoot < DRAWER_SCENE_LEAST ? "tall" : "") : undefined}
+      style={{ ["--shell-canvas" as string]: background, ["--drawer-h" as string]: `${list.height}px`, ["--rail-foot" as string]: `${railFoot}px` }}
     >
       {page.panes.map((entry, index) => {
         // A closed Workspace tab is unmounted, and its scene let go (`PaneRoot`); every other index stays put.
@@ -139,6 +145,50 @@ export function Shell() {
       <Notices />
     </div>
   );
+}
+
+/**
+ * The page's list as a drawer along the page's foot, where the page is too narrow for it as a card (`fitOf`): whether it is one, how tall it is, and how much of the page it covers now, 0 while it is shut. It and a pane's panel are never open as drawers together: the one opened last stays.
+ */
+function useListDrawer(size: { width: number; height: number }): { on: boolean; height: number; standing: number } {
+  const width = useSelection((state) => state.width);
+  const open = useSelection((state) => state.open) && playable(runtime());
+  const chrome = useScene((state) => state.settings.showChrome);
+  const share = useDrawer((state) => state.share);
+  const held = useDrawer((state) => state.held);
+  const on = fitOf(size.width, size.height, width) === "drawer";
+  useLayoutEffect(() => {
+    const drawer = useDrawer.of(runtime()).getState();
+    if (drawer.on !== on) drawer.setOn(on);
+  }, [on]);
+  const height = held ?? drawerHeight(size.height, share);
+  const standing = on && open && chrome ? height : 0;
+
+  const listOpen = standing > 0;
+  const panels = useShell((state) => state.panes.map((pane) => (pane.drawer > 0 ? 1 : 0)).join(""));
+  const before = useRef({ listOpen, panels });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { listOpen, panels };
+    if (!listOpen) return;
+    if (!was.listOpen) {
+      madePaneScenes().forEach((scene, index) => {
+        if (scene && panels[index] === "1") useScene.of(scene).getState().patch({ panelOpen: false });
+      });
+    } else if ([...panels].some((pane, index) => pane === "1" && was.panels[index] !== "1")) useSelection.of(runtime()).getState().setOpen(false);
+  }, [listOpen, panels]);
+  return { on, height, standing };
+}
+
+/** How far up from the page's foot the rail ends: above the list's drawer, and above the panel's of a pane it stands over. */
+function useRailFoot(rail: number, placed: (index: number) => Rect | undefined, height: number, list: number): number {
+  const drawers = useShell((state) => state.panes.map((pane) => pane.drawer).join(","));
+  let foot = list;
+  drawers.split(",").forEach((drawer, index) => {
+    const rect = placed(index);
+    if (rect && rect.x < rail && rect.y + rect.height >= height - 1) foot = Math.max(foot, Number(drawer));
+  });
+  return foot;
 }
 
 /** Each piece of the row the fold puts away, as the page draws it; see `FOLDS`. */
@@ -158,7 +208,7 @@ interface LeadingChrome {
 }
 
 /** What the strip draws down the left, and the width of each piece of the row, read after every render. */
-function useLeadingChrome(): LeadingChrome {
+function useLeadingChrome(listDrawer: boolean): LeadingChrome {
   const [lead, setLead] = useState<LeadingChrome>({ rail: 0, edge: 0, pieces: FOLDS.map(() => 0) });
   // Heard only so this renders, and measures, when the list opens, shuts or
   // is dragged wider: the list is drawn by the strip, not here.
@@ -169,7 +219,7 @@ function useLeadingChrome(): LeadingChrome {
     const rail = box(".frame-rail");
     const next: LeadingChrome = {
       rail: rail ? rail.right + GAP : 0,
-      edge: box(".strip-frame-open .strip-pane")?.right ?? rail?.right ?? 0,
+      edge: (listDrawer ? undefined : box(".strip-frame-open .strip-pane")?.right) ?? rail?.right ?? 0,
       pieces: FOLDS.map((piece, index) => box(PIECES[piece])?.width || lead.pieces[index]),
     };
     if (JSON.stringify(next) !== JSON.stringify(lead)) setLead(next);
@@ -188,6 +238,7 @@ function useLeadingChrome(): LeadingChrome {
 function useInsets(
   lead: LeadingChrome,
   placed: (index: number) => Rect | undefined,
+  page: { height: number; list: number },
 ): { folded: number; covered: boolean } {
   const sheets = useShell((state) => state.panes.map((pane) => (pane.sheet ? 1 : 0)).join(""));
   const plan = layoutChrome({
@@ -205,7 +256,11 @@ function useInsets(
   // Every render, because every render may have moved a pane; a pane is told
   // only when its own numbers change.
   useEffect(() => {
-    plan.insets.forEach((inset, index) => setInset(index, inset));
+    plan.insets.forEach((inset, index) => {
+      const rect = placed(index);
+      const bottom = rect ? rect.y + rect.height : 0;
+      setInset(index, { ...inset, foot: Math.max(0, bottom - (page.height - page.list)), low: bottom >= page.height - 1 });
+    });
   });
   return plan;
 }
